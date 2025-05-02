@@ -1,0 +1,1 @@
+.\make.bat clean & .\make.bat latex & cd _build\latex & xelatex wavesim_compare.tex & xelatex wavesim_compare.tex & cd .. & cd ..

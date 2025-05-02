@@ -1,0 +1,21 @@
+name: wavesim_compare
+channels:
+  - pytorch
+  - nvidia
+  - conda-forge
+dependencies:
+  - pytorch  # macromax
+  - pytorch-cuda  # macromax
+  - matplotlib  # macromax
+  - pymeep=*=mpi_mpich_*  # MEEP (parallel)
+  - petsc=*=*complex*  # FEniCSx
+  - fenics-dolfinx  # FEniCSx
+  - mpich  # FEniCSx
+  - pyvista  # FEniCSx
+  - pytest
+  - pip
+  - pip:
+      - macromax  # macromax
+      - gmsh  # FEniCSx
+      # - petsc 
+      # - petsc4py
