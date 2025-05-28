@@ -8,6 +8,8 @@ dependencies:
   - pytorch-cuda  # macromax
   - matplotlib  # macromax
   - pymeep=*=mpi_mpich_*  # MEEP (parallel)
+  - vispy  # MEEP
+  - scikit-image  # MEEP
   - petsc=*=*complex*  # FEniCSx
   - fenics-dolfinx  # FEniCSx
   - mpich  # FEniCSx
