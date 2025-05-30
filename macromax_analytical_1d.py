@@ -11,23 +11,23 @@ import matplotlib.pyplot as plt
 import macromax
 from macromax import log
 from wavesim_compare.utilities import analytical_solution, relative_error
+from wavesim_compare.utilities.plotting import plot_computed_and_reference
 
 def analytical_1d():
     wavelength = 1e-6  # Wavelength in meters (1 um)
 
     # Set the sampling grid
     n_size = 512
-    ppw = 8
+    sample_pitch = wavelength / 8
     source_position = n_size // 2  # Source position in the grid
 
     # Compute the analytical solution
-    c = 1/ppw * np.arange(n_size)
+    c = sample_pitch * np.arange(n_size)
     c = c - c[source_position]
-    e_analytical = analytical_solution(c, 1)
+    e_analytical = analytical_solution(c, wavelength)
 
     # Macromax grid
-    sample_pitch = wavelength / ppw
-    boundary_thickness = 5e-6
+    boundary_thickness = 4 * wavelength  # Boundary thickness in wavelengths
     boundary_width = int(boundary_thickness / sample_pitch)
     nb_samples = n_size + 2 * boundary_width  # Add boundary thickness on both sides
     x_range = sample_pitch * np.arange(nb_samples)
@@ -38,15 +38,13 @@ def analytical_1d():
     # # define a point source at the center of the grid
     source = np.full(x_range.shape, False)
     source[x_range.shape[0] // 2] = True
-    print(f"source shape: {source.shape}")
 
     # define the medium
     permittivity = np.ones(len(x_range), dtype=np.complex64) ** 2
-    print(f"permittivity shape: {permittivity.shape}")
 
     # The actual work is done here:
     start_time = time.perf_counter()
-    solution = macromax.solve(x_range, vacuum_wavelength=wavelength, current_density=source,
+    solution = macromax.solve(x_range, vacuum_wavelength=wavelength, source_distribution=source,
                               epsilon=permittivity, bound=bound, 
                               dtype=np.complex64)
     log.info("Calculation time: %0.3fs." % (time.perf_counter() - start_time))
@@ -62,48 +60,12 @@ def analytical_1d():
     assert e_analytical.shape == e_solution.shape, \
         f"Shape mismatch: e_analytical {e_analytical.shape}, e_solution {e_solution.shape}"
 
-    # There are two factors causing a difference between the analytical and numerical solutions:
-    # 1. A factor of -1.0j
-    e_solution = e_solution * -1.0j
-
-    # 2. A scaling factor (unknown, but likely related to unit conversion or normalization)
-
     # Calculate the relative error
     re = relative_error(e_solution, e_analytical)
     print(f"Relative error: {re:.2e}")
 
     # Plot the results
-    plt.figure(dpi=120, figsize=(12, 7))
-
-    ax0 = plt.subplot(221)
-    plt.plot(c, e_analytical.real)
-    plt.title('Analytical solution')
-    ax0.set_xticklabels([])
-    plt.grid()
-
-    ax1 = plt.subplot(222)
-    plt.plot(c, e_analytical.imag)
-    plt.title('Analytical solution (imaginary part)')
-    ax1.set_xticklabels([])
-    ax1.set_yticklabels([])
-    plt.grid()
-
-    plt.subplot(223)
-    plt.plot(c, e_solution.real)
-    plt.title('Numerical solution')
-    plt.xlabel('x  [$\\mu$m]')
-    plt.grid()
-
-    ax3 = plt.subplot(224)
-    plt.plot(c, e_solution.imag)
-    plt.title('Numerical solution (imaginary part)')
-    ax3.set_yticklabels([])
-    plt.xlabel('x  [$\\mu$m]')
-    plt.grid()
-
-    plt.suptitle(f'Relative error: {re:.2e}')
-    plt.tight_layout()
-    plt.show()
+    plot_computed_and_reference(e_solution, e_analytical, re)
 
 
 if __name__ == '__main__':
