@@ -6,54 +6,44 @@ import matplotlib.pyplot as plt
 import macromax
 from macromax.bound import LinearBound  # for absorbing boundary
 from wavesim_compare.utilities import relative_error
-
-# # Define the sampling grid
-# # x_range = 50e-9 * np.arange(1000)  # 1000 points from 0 to 4.995e-5 m with 50 nm spacing
-# ## OR
-# data_shape = (200, 400)
-# sample_pitch = 50e-9  # or (50e-9, 50e-9) for separate x and y pitches
-# grid = macromax.Grid(data_shape, sample_pitch)
+from wavesim_compare.utilities.plotting import plot_computed_and_reference
 
 wavelength = 1e-6  # Wavelength in meters (1 um)
-grid = macromax.Grid(shape=[60, 40, 30], step=wavelength/5)
+sample_pitch = wavelength / 5
+
+boundary_thickness = 10 * wavelength  # Boundary thickness in wavelengths
+boundary_width = int(boundary_thickness / sample_pitch)
+
+# Define the grid shape
+grid_shape = (60 + 2 * boundary_width, 40 + 2 * boundary_width, 30 + 2 * boundary_width)
+
+grid = macromax.Grid(shape=grid_shape, step=sample_pitch)
 print(f"Grid shape: {grid.shape}")
-bound = LinearBound(grid, thickness=wavelength * 5)  # Absorbing boundary
+bound = LinearBound(grid, thickness=boundary_thickness, max_extinction_coefficient=0.25)
 
 # Import the refractive index distribution from a .mat file
 refractive_index = loadmat('n_sphere.mat')['n_sphere'].astype(np.complex64)
+refractive_index = np.pad(refractive_index,
+                         ((boundary_width, boundary_width),
+                          (boundary_width, boundary_width),
+                          (boundary_width, boundary_width)), 
+                         mode='constant', constant_values=1)  # Pad with 1 (vacuum refractive index)
 print(f"Refractive index shape: {refractive_index.shape}")
 refractive_index = refractive_index[np.newaxis, np.newaxis, ...]  # Define an isotropic material
 print(f"Refractive index shape after adding new axes: {refractive_index.shape}")
 
-# # Defining the refractive index distrubution by constructing a glass cylinder
-# sphere_r = 5 * wavelength
-# sphere_offset_in_meters = 10 * wavelength
-# refractive_index = 1 + 0.5 * (np.sqrt(grid[0] ** 2 + (grid[1] - sphere_offset_in_meters) ** 2) < sphere_r)  # Glass cylinder on the right-hand side
-
-# # Displaying the created refractive index distribution
-# im = plt.imshow(refractive_index)
-# plt.colorbar(im)
-# plt.show()
-
 # Define the source on the same grid
 source_polarization = np.array([1, 0, 0])[:, np.newaxis, np.newaxis, np.newaxis]  # x-polarized
-source = np.zeros(grid.shape, dtype=np.complex64)  # Our source is zero everywhere but in the next point
+source = np.zeros(grid.shape, dtype=np.complex64)
 source_amplitude = loadmat('source_amplitude.mat')['source_amplitude']
+source_amplitude = np.pad(source_amplitude,
+                         ((boundary_width, boundary_width),
+                          (boundary_width, boundary_width)),
+                         mode='constant', constant_values=0)  # Pad with 0
 source[..., 0] = source_amplitude.T
 print(f"Source shape: {source.shape}")
 source = source_polarization * source  # The source is a vectorial source, so we need to multiply it by the polarization vector
 print(f"Source shape after polarization multiplication: {source.shape}")
-
-# print(source_amplitude)
-# print(source_amplitude.shape)
-
-# plt.imshow(source_amplitude.real.T, cmap='inferno')
-# plt.colorbar()
-# plt.show()
-
-# exit(0)
-
-# source[grid.shape[0] // 2, grid.shape[1] // 4] = 1  # A plane wave source could be defined by a complex-valued distribution on one side of the calculation volume.
 
 # The electric field calculation is done here
 callback=lambda s: s.residue > 1e-6 and s.iteration < 1e4  # Optional callback to monitor the convergence of the iterative solver.
@@ -86,42 +76,59 @@ print(f"Background field shape: {solution_bg.E.shape}")
 background = solution_bg.E
 print(f"Background shape: {background.shape}")
 
-# E_scattered = field - background  # Extract the scattered field
-E_scattered = (field - background) * 1e12  # Extract the scattered field and convert to pW/m^2
+E_scattered = field - background  # Extract the scattered field
+E_scattered = E_scattered * 1e12
 print(f"E_scattered shape: {E_scattered.shape}")
+
+roi = (slice(boundary_width, -boundary_width) for i in range(3))
+E_scattered = E_scattered[:, *roi]
+print(f"E_scattered shape after ROI: {E_scattered.shape}")
 
 E_theory = loadmat('mie_sphere_theory.mat')['E_theory']
 print(f"E_theory shape: {E_theory.shape}")
 E_theory = np.moveaxis(E_theory, -1, 0)  # Move the first axis to the last position to match the shape of E_scattered
 print(f"E_theory shape after moveaxis: {E_theory.shape}")
 
-print(f"Relative error: {relative_error(E_scattered, E_theory):.2e}")
+assert E_scattered.shape == E_theory.shape, \
+    f"Shape mismatch: E_scattered {E_scattered.shape} vs E_theory {E_theory.shape}"
 
-# Displaying the real part of the field
-plt.subplot(121)
-plt.imshow(E_theory[0, ..., 14].T.real, cmap='inferno')
-plt.title('Analytical solution')
-plt.colorbar(fraction=0.031, pad=0.04)
+re = relative_error(E_scattered, E_theory)
+print(f"Relative error: {re:.2e}")
 
-plt.subplot(122)
-plt.imshow(E_scattered[0, ..., 14].T.real, cmap='inferno')
-plt.title('Numerical solution')
-plt.colorbar(fraction=0.031, pad=0.04)
+# Plot the results
+plot_computed_and_reference(E_scattered[0, ..., 14], E_theory[0, ..., 14], re, normalize_x=False)
 
-plt.tight_layout()
-plt.show()
+# # Plotting the results
+# plt.figure(dpi=150, figsize=(8, 6))
 
+# ax0 = plt.subplot(221)
+# plt.imshow(E_theory[0, ..., 14].T.real, cmap='inferno', extent=[0, 60/5, 0, 40/5])
+# plt.title('Analytical solution')
+# ax0.set_xticklabels([])
+# plt.ylabel('y [$\\mu$m]')
+# plt.colorbar(fraction=0.031, pad=0.04)
 
-# fig, axs = plt.subplots(dpi=150)
-# im = axs.imshow(field[...,14].T.real, cmap='inferno')
-# fig.colorbar(im, ax=axs)
-# axs.set_title(r"$\Re (E)$")
-# plt.show()
+# ax1 = plt.subplot(222)
+# plt.imshow(E_theory[0, ..., 14].T.imag, cmap='inferno', extent=[0, 60/5, 0, 40/5])
+# plt.title('Analytical solution (imaginary part)')
+# ax1.set_xticklabels([])
+# ax1.set_yticklabels([])
+# plt.colorbar(fraction=0.031, pad=0.04)
 
+# plt.subplot(223)
+# plt.imshow(E_scattered[0, ..., 14].T.real, cmap='inferno', extent=[0, 60/5, 0, 40/5])
+# plt.title('Numerical solution')
+# plt.xlabel('x  [$\\mu$m]')
+# plt.ylabel('y [$\\mu$m]')
+# plt.colorbar(fraction=0.031, pad=0.04)
 
-# from macromax.utils.display import complex2rgb, grid2extent
+# ax3 = plt.subplot(224)
+# plt.imshow(E_scattered[0, ..., 14].T.imag, cmap='inferno', extent=[0, 60/5, 0, 40/5])
+# plt.title('Numerical solution (imaginary part)')
+# ax3.set_yticklabels([])
+# plt.xlabel('x  [$\\mu$m]')
+# plt.colorbar(fraction=0.031, pad=0.04)
 
-# fig, axs = plt.subplots(dpi=150)
-# axs.imshow(complex2rgb(field, normalization=3), extent=grid2extent(grid) / 1e-6)  # Display the field amplitude as brightness and its phase as color hue.
-# axs.set(xlabel=r'$x [\mu m]$', ylabel=r'$y [\mu m]$', title='scattered field')
+# plt.suptitle(f'Relative error: {re:.2e}')
+# plt.tight_layout()
 # plt.show()
