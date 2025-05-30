@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 #
-# Example code showing reflection at a glass-air interface in one dimension
+# Macromax 1D analytical solution example
 
 
 import time
@@ -9,151 +9,104 @@ import numpy as np
 import matplotlib.pyplot as plt
 
 import macromax
-from macromax import Grid
-try:
-    from examples import log
-except ImportError:
-    from macromax import log  # Fallback in case this script is not started as part of the examples package.
-from wavesim_compare.utilities import analytical_solution
+from macromax import log
+from wavesim_compare.utilities import analytical_solution, relative_error
 
-def analytical_1d(impedance_matched=False, birefringent=False):
+def analytical_1d():
     wavelength = 1e-6  # Wavelength in meters (1 um)
 
     # Set the sampling grid
-    nb_samples = 512
-    sample_pitch = wavelength / 4
-    x_range = sample_pitch * np.arange(nb_samples)
-    # print(f"x_range: {x_range}")
-    e_analytical = analytical_solution(x_range, wavelength)
-    # plt.plot(x_range * 1e6, e_analytical.real, label='real(E)')
-    # plt.xlabel('x  [$\\mu$m]')
-    # plt.ylabel('E  [a.u.]')
-    # plt.title('Analytical solution')
-    # plt.legend()
-    # plt.show()
-    # exit(0)
+    n_size = 512
+    ppw = 8
+    source_position = n_size // 2  # Source position in the grid
 
-    # define the source
-    source = (np.abs(x_range) < sample_pitch / 2)  # point source at x=0
+    # Compute the analytical solution
+    c = 1/ppw * np.arange(n_size)
+    c = c - c[source_position]
+    e_analytical = analytical_solution(c, 1)
+
+    # Macromax grid
+    sample_pitch = wavelength / ppw
+    boundary_thickness = 5e-6
+    boundary_width = int(boundary_thickness / sample_pitch)
+    nb_samples = n_size + 2 * boundary_width  # Add boundary thickness on both sides
+    x_range = sample_pitch * np.arange(nb_samples)
+
+    # absorbing boundary
+    bound = macromax.bound.LinearBound(x_range, thickness=boundary_thickness, max_extinction_coefficient=0.25)
+
+    # # define a point source at the center of the grid
+    source = np.full(x_range.shape, False)
+    source[x_range.shape[0] // 2] = True
     print(f"source shape: {source.shape}")
-    # source = source[np.newaxis, :]
-    # print(f"source shape: {source.shape}")
 
     # define the medium
     permittivity = np.ones(len(x_range), dtype=np.complex64) ** 2
     print(f"permittivity shape: {permittivity.shape}")
-    # permittivity = permittivity[np.newaxis, np.newaxis, :]  # Add new axes for vectorial source
-    # print(f"permittivity shape after adding new axes: {permittivity.shape}")
-    # exit(0)
 
-    # absorbing boundary
-    boundary_thickness = 10 * wavelength
-    bound = macromax.bound.LinearBound(x_range, thickness=boundary_thickness)#, max_extinction_coefficient=0.25)
-    
-    # if impedance_matched:
-    #     # Impedance matched everywhere
-    #     permeability = permittivity
-    # else:
-    #     # Non-impedance matched glass
-    #     permeability = 1.0  # The display function below wouldn't expect a scalar
-
-    # Prepare the display
-    # fig, ax = plt.subplots(2, 1, frameon=False, figsize=(12, 9), sharex='all')
-    # abs_line = ax[0].plot(x_range * 1e6, x_range * 0, color=[0, 0, 0])[0]
-    # poynting_line = ax[0].plot(x_range * 1e6, x_range * 0, color=[1, 0, 1])[0]
-    # energy_line = ax[0].plot(x_range * 1e6, x_range * 0, color=[0, 1, 1])[0]
-    # real_line = ax[0].plot(x_range * 1e6, x_range * 0, color=[0, 0.7, 0])[0]
-    # imag_line = ax[0].plot(x_range * 1e6, x_range * 0, color=[1, 0, 0])[0]
-    # ax[0].set_xlabel('x  [$\\mu$m]')
-    # ax[0].set_ylabel('E, S  [a.u.]')
-    # ax[0].set_xlim(x_range[[0, -1]] * 1e6)
-
-    # ax[1].plot(x_range[-1] * 2e6, 0, color=[0, 0, 0], label='|E|')
-    # ax[1].plot(x_range[-1] * 2e6, 0, color=[1, 0, 1], label='S')
-    # ax[1].plot(x_range[-1] * 2e6, 0, color=[0, 1, 1], label='u')
-    # ax[1].plot(x_range[-1] * 2e6, 0, color=[0, 0.7, 0], label='$E_{real}$')
-    # ax[1].plot(x_range[-1] * 2e6, 0, color=[1, 0, 0], label='$E_{imag}$')
-    # ax[1].plot(x_range * 1e6, permittivity[0, 0].real, color=[0, 0, 1], linewidth=2.0, label='$\\epsilon_{real}$')
-    # ax[1].plot(x_range * 1e6, permittivity[0, 0].imag, color=[0, 0.5, 0.5], linewidth=2.0, label='$\\epsilon_{imag}$')
-    # if impedance_matched:
-    #     ax[1].plot(x_range * 1e6, permeability[0, 0].real, color=[0.5, 0.25, 0], label='$\\mu_{real}$')
-    #     ax[1].plot(x_range * 1e6, permeability[0, 0].imag, color=[0.5, 1, 0], label='$\\mu_{imag}$')
-    # ax[1].set_xlabel('x  [$\\mu$m]')
-    # ax[1].set_ylabel('$\\epsilon$, $\\mu$')
-    # ax[1].set_xlim(x_range[[0, -1]] * 1e6)
-    # ax[1].legend(loc='upper right')
-
-    # plt.ion()
-
-    # def display(s):
-    #     E = s.E[1, :]
-    #     # H = s.H[2, :]
-    #     S = s.S[0, :]
-    #     u = s.energy_density
-
-    #     log.info("1D: Displaying iteration %0.0f: error %0.1f%%" % (s.iteration, 100 * s.residue))
-    #     field_to_display = E  # The source is polarized along this dimension
-    #     max_val_to_display = np.maximum(np.max(np.abs(field_to_display)), np.finfo(field_to_display.dtype).eps)
-    #     poynting_normalization = np.max(np.abs(S)) / max_val_to_display
-    #     energy_normalization = np.max(np.abs(u)) / max_val_to_display
-
-    #     abs_line.set_ydata(np.abs(field_to_display) ** 2 / max_val_to_display)
-    #     poynting_line.set_ydata(np.real(S) / poynting_normalization)
-    #     energy_line.set_ydata(np.real(u) / energy_normalization)
-    #     real_line.set_ydata(np.real(field_to_display))
-    #     imag_line.set_ydata(np.imag(field_to_display))
-    #     ax[0].set_ylim(np.array((-1, 1)) * np.maximum(np.max(np.abs(field_to_display)), np.max(abs(field_to_display) ** 2 / max_val_to_display)) * 1.05 )
-    #     figure_title = "Iteration %d, " % s.iteration
-    #     ax[0].set_title(figure_title)
-
-    #     plt.pause(0.001)
-
-    # #
-    # # What to do after each iteration
-    # #
-    # def update_function(s):
-    #     if np.mod(s.iteration, 100) == 0:
-    #         log.info("Iteration %0.0f: rms error %0.1f%%" % (s.iteration, 100 * s.residue))
-    #     if np.mod(s.iteration, 100) == 0:
-    #         display(s)
-
-    #     return s.residue > 1e-5 and s.iteration < 1e4
-
-    #     # The actual work is done here:
+    # The actual work is done here:
     start_time = time.perf_counter()
-    solution = macromax.solve(x_range, vacuum_wavelength=wavelength, source_distribution=source,
+    solution = macromax.solve(x_range, vacuum_wavelength=wavelength, current_density=source,
                               epsilon=permittivity, bound=bound, 
-                            #   mu=permeability, callback=update_function, 
                               dtype=np.complex64)
     log.info("Calculation time: %0.3fs." % (time.perf_counter() - start_time))
     print("Calculation time: %0.3fs." % (time.perf_counter() - start_time))
-    print(f'solution.vectorial: {solution.vectorial}')
-
-    # Show final result
+    print(f'solution.vectorial: {solution.vectorial}')  # Should be False for this example
     log.info('Displaying final result.')
-    # display(solution)
-    # plt.show(block=False)
 
-    print(e_analytical.shape, solution.E.shape, solution.E[0, :].shape)
+    # Crop the solution to the region of interest, excluding the boundaries
+    # print(e_analytical.shape, solution.E.shape, solution.E[0, :].shape)
+    roi = (slice(boundary_width, -boundary_width),)  # Region of interest excluding the boundaries
+    e_solution = solution.E[0, *roi]
+    # print(e_analytical.shape, e_solution.shape)
+    assert e_analytical.shape == e_solution.shape, \
+        f"Shape mismatch: e_analytical {e_analytical.shape}, e_solution {e_solution.shape}"
 
-    plt.subplot(211)
-    plt.plot(x_range * 1e6, e_analytical.real, label='Analytical solution')
-    plt.ylabel('E  [a.u.]')
-    plt.legend()
+    # There are two factors causing a difference between the analytical and numerical solutions:
+    # 1. A factor of -1.0j
+    e_solution = e_solution * -1.0j
 
-    plt.subplot(212)
-    plt.plot(x_range * 1e6, solution.E[0, :].real, label='Numerical solution')
-    # plt.plot(x_range * 1e6, solution.E[0, :].imag, label='imag')
+    # 2. A scaling factor (unknown, but likely related to unit conversion or normalization)
+
+    # Calculate the relative error
+    re = relative_error(e_solution, e_analytical)
+    print(f"Relative error: {re:.2e}")
+
+    # Plot the results
+    plt.figure(dpi=120, figsize=(12, 7))
+
+    ax0 = plt.subplot(221)
+    plt.plot(c, e_analytical.real)
+    plt.title('Analytical solution')
+    ax0.set_xticklabels([])
+    plt.grid()
+
+    ax1 = plt.subplot(222)
+    plt.plot(c, e_analytical.imag)
+    plt.title('Analytical solution (imaginary part)')
+    ax1.set_xticklabels([])
+    ax1.set_yticklabels([])
+    plt.grid()
+
+    plt.subplot(223)
+    plt.plot(c, e_solution.real)
+    plt.title('Numerical solution')
     plt.xlabel('x  [$\\mu$m]')
-    plt.ylabel('E  [a.u.]')
-    plt.legend()
+    plt.grid()
 
+    ax3 = plt.subplot(224)
+    plt.plot(c, e_solution.imag)
+    plt.title('Numerical solution (imaginary part)')
+    ax3.set_yticklabels([])
+    plt.xlabel('x  [$\\mu$m]')
+    plt.grid()
+
+    plt.suptitle(f'Relative error: {re:.2e}')
+    plt.tight_layout()
     plt.show()
-
 
 
 if __name__ == '__main__':
     start_time = time.perf_counter()
-    analytical_1d(impedance_matched=False, birefringent=False)
-    # log.info(f'Total time: {time.perf_counter() - start_time:0.3f}s.')
-    # plt.show(block=True)
+    analytical_1d()
+    log.info(f'Total time: {time.perf_counter() - start_time:0.3f}s.')
