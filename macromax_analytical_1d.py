@@ -6,6 +6,7 @@
 
 import time
 import numpy as np
+import matplotlib.pyplot as plt
 
 import macromax
 from macromax import log
@@ -21,9 +22,9 @@ def analytical_1d():
     source_position = n_size // 2  # Source position in the grid
 
     # Compute the analytical solution
-    c = sample_pitch * np.arange(n_size)
+    c = 1/8 * np.arange(n_size)
     c = c - c[source_position]
-    e_analytical = analytical_solution(c, wavelength)
+    e_analytical = analytical_solution(c, 1)
 
     # Macromax grid
     boundary_thickness = 4 * wavelength  # Boundary thickness in wavelengths
@@ -59,6 +60,8 @@ def analytical_1d():
     assert e_analytical.shape == e_solution.shape, \
         f"Shape mismatch: e_analytical {e_analytical.shape}, e_solution {e_solution.shape}"
 
+    e_solution = e_solution * 1e12
+
     # Calculate the relative error
     re = relative_error(e_solution, e_analytical)
     print(f"Relative error: {re:.2e}")
@@ -66,6 +69,38 @@ def analytical_1d():
     # Plot the results
     plot_computed_and_reference(e_solution, e_analytical, re)
 
+    plt.figure(dpi=120, figsize=(12, 7))
+
+    ax0 = plt.subplot(221)
+    plt.plot(c, e_analytical.real)
+    plt.title('Analytical solution')
+    ax0.set_xticklabels([])
+    plt.grid()
+
+    ax1 = plt.subplot(222)
+    plt.plot(c, e_analytical.imag)
+    plt.title('Analytical solution (imaginary part)')
+    ax1.set_xticklabels([])
+    ax1.set_yticklabels([])
+    plt.grid()
+
+    plt.subplot(223)
+    plt.plot(c, e_solution.real)
+    plt.title('Macromax solution')
+    plt.xlabel('x  [$\\mu$m]')
+    plt.grid()
+
+    ax3 = plt.subplot(224)
+    plt.plot(c, e_solution.imag)
+    plt.title('Macromax solution (imaginary part)')
+    ax3.set_yticklabels([])
+    plt.xlabel('x  [$\\mu$m]')
+    plt.legend()
+    plt.grid()
+
+    plt.suptitle(f'Relative error: {re:.2e}')
+    plt.tight_layout()
+    plt.show()
 
 if __name__ == '__main__':
     start_time = time.perf_counter()
