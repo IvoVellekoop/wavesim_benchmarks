@@ -1,17 +1,16 @@
 """
-Meep analytical 1d (frequency domain)
-=====================================
-Test to compare Meep's frequency domain solver with the analytical 
-solution for the propagation of a point source through a 1D 
+Meep analytical 1d
+==================
+Test to compare Meep (both time and frequency domain solvers) with the 
+analytical solution for the propagation of a point source through a 1D 
 homogeneous medium.
 
-Does not work yet. Error of some factor and extra samples in solution.
+Both do not work yet. Error in scaling and extra samples in solutions.
 """
 
 import meep as mp
 import numpy as np
 import matplotlib.pyplot as plt
-from ufl import j
 
 from wavesim_compare.utilities import analytical_solution, relative_error
 
@@ -78,16 +77,53 @@ e_solution = sim.get_array(vol=nonpml_vol, component=mp.Ex)
 # # The factor below gives the best match with the analytical solution
 # e_solution *= (-1j * 1e-2 * 0.78)
 
-print('--------------------')
-print(f"e_analytical shape: {e_analytical.shape}")
-print(f"e_analytical dtype: {e_analytical.dtype}")
 
-print(f"e_solution shape: {e_solution.shape}")  # Should be (num_samples,), but is (num_samples+2, 1)
-print(f"e_solution dtype: {e_solution.dtype}")
+# Reset Meep and compute the time domain solution
+sim.reset_meep()
 
-# # Calculate the relative error
-# re = relative_error(e_solution, e_analytical)
-# print(f"Relative error: {re:.2e}")
+sources_t = [
+    mp.Source(
+        mp.GaussianSource(frequency=1 / wavelength, width=1),
+        component=mp.Ex,
+        center=mp.Vector3(),
+    )
+]
+
+sim = mp.Simulation(
+    cell_size=cell_size,
+    geometry=[],
+    sources=sources_t,
+    resolution=resolution,
+    force_complex_fields=True,  # adding it here (time-domain solver) gives same scaling as frequency domain solver solution
+    boundary_layers=pml_layers,
+    dimensions=1
+)
+
+# Take the Fourier transform of Ex using add_dft_fields
+dft_obj = sim.add_dft_fields([mp.Ex], 1 / wavelength, 0, 1, where=nonpml_vol)
+
+sim.run(until_after_sources=100)  # Default 100 in example https://meep.readthedocs.io/en/stable/Python_Tutorials/Frequency_Domain_Solver/
+
+# Access the frequency-domain field using get_dft_array
+e_solution_t = sim.get_dft_array(dft_obj, mp.Ex, 0)
+
+# # The numerical solution needs the following tweaks to somewhat match the analytic solution
+# e_solution_t = e_solution_t[1:-1]
+# e_solution_t *= (-1j * 1e-2 * 0.78)  # 1.56 instead of 0.78 if force_complex_fields=False (default)
+
+print('####################')
+print(f"e_analytical shape: \t {e_analytical.shape} \t dtype: {e_analytical.dtype}")
+print(f"e_solution shape: \t {e_solution.shape} \t dtype: {e_solution.dtype}")  # Should be (num_samples,), but is (num_samples+2, 1)
+print(f"e_solution_t shape: \t {e_solution_t.shape} \t dtype: {e_solution_t.dtype}")  # Should be (num_samples,), but is (num_samples+2, 1)
+print('####################')
+
+# Calculate the relative error
+if e_solution.shape == e_analytical.shape:
+    re = relative_error(e_solution, e_analytical)
+    print(f"Relative error: {re:.2e}")
+if e_solution_t.shape == e_analytical.shape:
+    re_t = relative_error(e_solution_t, e_analytical)
+    print(f"Relative error: {re_t:.2e}")
 
 # Plot the results
 plt.figure(dpi=120, figsize=(12, 7))
@@ -105,17 +141,20 @@ ax1.set_xticklabels([])
 plt.grid()
 
 plt.subplot(223)
-plt.plot(e_solution.real)
+plt.plot(e_solution.real, label='frequency domain solver')
+plt.plot(e_solution_t.real, label='time domain, dft')
 plt.title('Meep solution (real part)')
 plt.xlabel('x')
+plt.legend()
 plt.grid()
 
 ax3 = plt.subplot(224)
-plt.plot(e_solution.imag)
+plt.plot(e_solution.imag, label='frequency domain solver')
+plt.plot(e_solution_t.imag, label='time domain, dft')
 plt.title('Meep solution (imaginary part)')
 plt.xlabel('x')
+plt.legend()
 plt.grid()
 
-# plt.suptitle(f'Relative error: {re:.2e}')
 plt.tight_layout()
 plt.show()
