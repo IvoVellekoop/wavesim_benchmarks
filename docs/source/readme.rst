@@ -22,6 +22,8 @@ Which tools are compared?
 Installation
 ----------------------------------------------
 
+Meep only works with (64-bit) Linux, MacOS, or the `Windows Subsystem for Linux (WSL) <https://learn.microsoft.com/en-us/windows/wsl/#get-started>`_, so ensure that you have the correct operating system to proceed with the installation.
+
 First, clone the repository and navigate to the directory::
 
     git clone https://github.com/swapnilsmache/wavesim_compare.git
@@ -68,8 +70,12 @@ Meep is installed using conda, available in the conda-forge channel. The Meep co
 
 FEniCS is installed using conda, available in the conda-forge channel. 
 
-FEniCS uses PyVista for plotting, which requires the installation of some packages for the pyvista.start_xvfb() function:
+FEniCS uses PyVista for plotting, which might require the installation of some packages for the pyvista.start_xvfb() function:
     
     sudo apt install libgl1-mesa-glx xvfb
+
+Some users may also encounter the error ``OSError: libXft.so.2: cannot open shared object file: No such file or directory``. This error can be solved by installing the libxft2 package:
+
+    sudo apt-get install libxft2
 
 %endmatter%
