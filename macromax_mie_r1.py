@@ -94,7 +94,7 @@ E_scattered = field - background  # Extract the scattered field
 E_scattered = E_scattered * 1e12
 print(f"E_scattered shape: {E_scattered.shape}")
 
-roi = (slice(boundary_width, -boundary_width) for i in range(3))
+roi = (slice(boundary_width, -boundary_width) for _ in range(3))
 E_scattered = E_scattered[:, *roi]
 print(f"E_scattered shape after ROI: {E_scattered.shape}")
 
@@ -116,34 +116,36 @@ print(f"Relative error: {re:.2e}")
 # plot_computed_and_reference(E_scattered[1, ..., 14], E_theory[1, ..., 14], re, normalize_x=False)
 
 # Plotting the results
-plt.figure(dpi=150, figsize=(8, 6))
+plt.figure()
+cmap = 'inferno'
+extent = [0, E_theory.shape[3]/5, 0, E_theory.shape[1]/5]
 
 ax0 = plt.subplot(221)
-plt.imshow(E_theory[1, ..., E_theory.shape[-1]//2].T.real, cmap='inferno', extent=[0, 60/5, 0, 40/5])
-plt.title('Analytical solution')
+plt.imshow(np.abs(E_theory[0, :, E_theory.shape[2]//2, :]), cmap=cmap, extent=extent)
+plt.title('x-polarization (Mie theory)')
 ax0.set_xticklabels([])
-plt.ylabel('y [$\\mu$m]')
+plt.ylabel('x [$\\mu$m]')
 plt.colorbar(fraction=0.031, pad=0.04)
 
 ax1 = plt.subplot(222)
-plt.imshow(E_theory[1, ..., E_theory.shape[-1]//2].T.imag, cmap='inferno', extent=[0, 60/5, 0, 40/5])
-plt.title('Analytical solution (imaginary part)')
+plt.imshow(np.abs(E_theory[2, :, E_theory.shape[2]//2, :]), cmap=cmap, extent=extent)
+plt.title('z-polarization (Mie theory)')
 ax1.set_xticklabels([])
 ax1.set_yticklabels([])
 plt.colorbar(fraction=0.031, pad=0.04)
 
 plt.subplot(223)
-plt.imshow(E_scattered[1, ..., E_scattered.shape[-1]//2].T.real, cmap='inferno', extent=[0, 60/5, 0, 40/5])
-plt.title('Numerical solution')
-plt.xlabel('x  [$\\mu$m]')
-plt.ylabel('y [$\\mu$m]')
+plt.imshow(np.abs(E_scattered[0, :, E_scattered.shape[2]//2, :]), cmap=cmap, extent=extent)
+plt.title('x-polarization (Macromax)')
+plt.xlabel('z [$\\mu$m]')
+plt.ylabel('x [$\\mu$m]')
 plt.colorbar(fraction=0.031, pad=0.04)
 
 ax3 = plt.subplot(224)
-plt.imshow(E_scattered[1, ..., E_scattered.shape[-1]//2].T.imag, cmap='inferno', extent=[0, 60/5, 0, 40/5])
-plt.title('Numerical solution (imaginary part)')
+plt.imshow(np.abs(E_scattered[2, :, E_scattered.shape[2]//2, :]), cmap=cmap, extent=extent)
+plt.title('z-polarization (Macromax)')
 ax3.set_yticklabels([])
-plt.xlabel('x  [$\\mu$m]')
+plt.xlabel('z [$\\mu$m]')
 plt.colorbar(fraction=0.031, pad=0.04)
 
 plt.suptitle(f'Relative error: {re:.2e}')
