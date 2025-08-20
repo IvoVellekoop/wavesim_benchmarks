@@ -16,23 +16,26 @@ from macromax.bound import LinearBound  # for absorbing boundary
 from wavesim_compare.utilities import relative_error
 from wavesim_compare.utilities.plotting import plot_computed_and_reference
 
+mie_sphere_theory = loadmat('mie_sphere_theory_r1.mat')
+
 wavelength = 1e-6  # Wavelength in meters (1 μm)
 sample_pitch = wavelength / 5
 
 boundary_thickness = 4 * wavelength  # Boundary thickness in wavelengths
 boundary_width = int(boundary_thickness / sample_pitch)
+n_size = (60, 40, 30)  # Size of the simulation domain in pixels
 
 # Define the grid shape
-grid_shape = (60 + 2 * boundary_width, 
-              40 + 2 * boundary_width, 
-              30 + 2 * boundary_width)
+grid_shape = (n_size[0] + 2 * boundary_width, 
+              n_size[1] + 2 * boundary_width, 
+              n_size[2] + 2 * boundary_width)
 
 grid = macromax.Grid(shape=grid_shape, step=sample_pitch)
 print(f"Grid shape: {grid.shape}")
 bound = LinearBound(grid, thickness=boundary_thickness, max_extinction_coefficient=0.25)
 
 # Import the refractive index distribution from a .mat file
-refractive_index = loadmat('n_sphere.mat')['n_sphere'].astype(np.complex64)
+refractive_index = mie_sphere_theory['n_sphere'].astype(np.complex64)
 refractive_index = np.pad(refractive_index,
                          ((boundary_width, boundary_width),
                           (boundary_width, boundary_width),
@@ -47,7 +50,7 @@ print(f"Refractive index shape after adding new axes: {refractive_index.shape}")
 source_polarization = np.array([0, 1, 0])[:, np.newaxis, np.newaxis, np.newaxis]  # y-polarized
 source = np.zeros(grid.shape, dtype=np.complex64)
 print(f"Source shape: {source.shape}")
-source_amplitude = loadmat('source_amplitude.mat')['source_amplitude']
+source_amplitude = mie_sphere_theory['source_amplitude']
 print(f"(Imported) Source amplitude shape: {source_amplitude.shape}")
 source_amplitude = np.pad(source_amplitude,
                          ((boundary_width, boundary_width),
@@ -99,7 +102,7 @@ E_scattered = E_scattered[:, *roi]
 print(f"E_scattered shape after ROI: {E_scattered.shape}")
 
 # Load analytical solution
-E_theory = loadmat('mie_sphere_theory_r1.mat')['E_theory']
+E_theory = mie_sphere_theory['E_theory']
 print(f"E_theory shape: {E_theory.shape}")
 E_theory = np.moveaxis(E_theory, -1, 0)  # Move the first axis to the last position to match the shape of E_scattered
 print(f"E_theory shape after moveaxis: {E_theory.shape}")

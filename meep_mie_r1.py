@@ -158,14 +158,14 @@ extent_ = [0, e_solution_x.shape[2]/resolution, 0, e_solution_x.shape[0]/resolut
 
 plt.subplot(223)
 plt.imshow(np.abs(e_solution_x[:, e_solution_x.shape[2]//2, :]), cmap=cmap, extent=extent_)
-plt.title('x-polarization (Macromax)')
+plt.title('x-polarization (Meep)')
 plt.xlabel('z [$\\mu$m]')
 plt.ylabel('x [$\\mu$m]')
 plt.colorbar(fraction=0.031, pad=0.04)
 
 ax3 = plt.subplot(224)
 plt.imshow(np.abs(e_solution_z[:, e_solution_x.shape[2]//2, :]), cmap=cmap, extent=extent_)
-plt.title('z-polarization (Macromax)')
+plt.title('z-polarization (Meep)')
 ax3.set_yticklabels([])
 plt.xlabel('z [$\\mu$m]')
 plt.colorbar(fraction=0.031, pad=0.04)
