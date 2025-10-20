@@ -4,10 +4,12 @@
 # Macromax 1D analytical solution example
 
 
+import sys
 import time
 import numpy as np
 import matplotlib.pyplot as plt
 
+sys.path.append('.')
 import macromax
 from macromax import log
 from wavesim_compare.utilities import analytical_solution, relative_error
@@ -18,11 +20,12 @@ def analytical_1d():
 
     # Set the sampling grid
     n_size = 512
-    sample_pitch = wavelength / 8
+    ppw = 4
+    sample_pitch = wavelength / ppw
     source_position = n_size // 2  # Source position in the grid
 
     # Compute the analytical solution
-    c = 1/8 * np.arange(n_size)
+    c = wavelength * 1.e+6 / ppw * np.arange(n_size)
     c = c - c[source_position]
     e_analytical = analytical_solution(c, 1)
 
@@ -42,15 +45,20 @@ def analytical_1d():
     # define the medium
     permittivity = np.ones(len(x_range), dtype=np.complex64) ** 2
 
+    callback=lambda s: s.residue > 1.e-6
+
     # The actual work is done here:
     start_time = time.perf_counter()
     solution = macromax.solve(x_range, vacuum_wavelength=wavelength, source_distribution=source,
                               epsilon=permittivity, bound=bound, 
-                              dtype=np.complex64)
+                              dtype=np.complex64,
+                              callback=callback)
     log.info("Calculation time: %0.3fs." % (time.perf_counter() - start_time))
     print("Calculation time: %0.3fs." % (time.perf_counter() - start_time))
     print(f'solution.vectorial: {solution.vectorial}')  # Should be False for this example
     log.info('Displaying final result.')
+    print(f'{solution.iteration} Iterations')
+    print(solution.residue)
 
     # Crop the solution to the region of interest, excluding the boundaries
     # print(e_analytical.shape, solution.E.shape, solution.E[0, :].shape)
@@ -67,40 +75,40 @@ def analytical_1d():
     print(f"Relative error: {re:.2e}")
 
     # Plot the results
-    plot_computed_and_reference(e_solution, e_analytical, re)
+    plot_computed_and_reference(e_solution, e_analytical, pixel_size=wavelength * 1.e+6 / ppw, re=re)
 
-    plt.figure(dpi=120, figsize=(12, 7))
+    # plt.figure(dpi=120, figsize=(12, 7))
 
-    ax0 = plt.subplot(221)
-    plt.plot(c, e_analytical.real)
-    plt.title('Analytical solution')
-    ax0.set_xticklabels([])
-    plt.grid()
+    # ax0 = plt.subplot(221)
+    # plt.plot(c, e_analytical.real)
+    # plt.title('Analytical solution')
+    # ax0.set_xticklabels([])
+    # plt.grid()
 
-    ax1 = plt.subplot(222)
-    plt.plot(c, e_analytical.imag)
-    plt.title('Analytical solution (imaginary part)')
-    ax1.set_xticklabels([])
-    ax1.set_yticklabels([])
-    plt.grid()
+    # ax1 = plt.subplot(222)
+    # plt.plot(c, e_analytical.imag)
+    # plt.title('Analytical solution (imaginary part)')
+    # ax1.set_xticklabels([])
+    # ax1.set_yticklabels([])
+    # plt.grid()
 
-    plt.subplot(223)
-    plt.plot(c, e_solution.real)
-    plt.title('Macromax solution')
-    plt.xlabel('x  [$\\mu$m]')
-    plt.grid()
+    # plt.subplot(223)
+    # plt.plot(c, e_solution.real)
+    # plt.title('Macromax solution')
+    # plt.xlabel('x  [$\\mu$m]')
+    # plt.grid()
 
-    ax3 = plt.subplot(224)
-    plt.plot(c, e_solution.imag)
-    plt.title('Macromax solution (imaginary part)')
-    ax3.set_yticklabels([])
-    plt.xlabel('x  [$\\mu$m]')
-    plt.legend()
-    plt.grid()
+    # ax3 = plt.subplot(224)
+    # plt.plot(c, e_solution.imag)
+    # plt.title('Macromax solution (imaginary part)')
+    # ax3.set_yticklabels([])
+    # plt.xlabel('x  [$\\mu$m]')
+    # plt.legend()
+    # plt.grid()
 
-    plt.suptitle(f'Relative error: {re:.2e}')
-    plt.tight_layout()
-    plt.show()
+    # plt.suptitle(f'Relative error: {re:.2e}')
+    # plt.tight_layout()
+    # plt.show()
 
 if __name__ == '__main__':
     start_time = time.perf_counter()

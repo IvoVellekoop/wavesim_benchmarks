@@ -4,6 +4,8 @@ channels:
   - nvidia
   - conda-forge
 dependencies:
+  - cupy  # wavesim
+  - numba  # wavesim
   - pytorch  # macromax
   - pytorch-cuda  # macromax
   - matplotlib  # macromax

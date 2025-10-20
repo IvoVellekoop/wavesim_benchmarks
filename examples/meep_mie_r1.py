@@ -9,12 +9,14 @@ sphere test, so the solution is different, but there is qualitative
 agreement for now.
 """
 
+import sys
 import meep as mp
 import numpy as np
 from scipy.io import loadmat
 import matplotlib.pyplot as plt
 
-from wavesim_compare.utilities import relative_error
+sys.path.append('.')
+from wavesim_compare.utilities import create_sphere, relative_error
 
 wavelength = 1.  # (w) wavelength in μm
 center_frequency = 1 / wavelength
@@ -29,13 +31,19 @@ step_size = min([sphere_radius, wavelength]) / 10  # Ideally 20, not 10.
 print(f'ideal resolution {1/step_size}')
 resolution = 1 / step_size  # Grid resolution in pixels per distance unit
 
-dpml = 2  # thickness of PML in μm
+dpml = 10 * step_size  # thickness of PML in μm
 pml_layers = [mp.PML(dpml)]
 
 # size for mie sphere simulation for comparison
-sx = 12 + 2 * dpml  # size of the cell in x in μm
-sy = 8 + 2 * dpml  # size of the cell in y in μm
-sz = 6 + 2 * dpml  # size of the cell in z in μm
+sim_size = (12, 8, 6)  # Size in micrometer (μm)
+print(r'sim_size ($\mu$m):', sim_size)
+n_size = (np.array(sim_size) * resolution).astype(int)
+print('n_size (pixels):', sim_size)
+
+# size for mie sphere simulation for comparison
+sx = sim_size[0] + 2 * dpml  # size of the cell in x in μm
+sy = sim_size[1] + 2 * dpml  # size of the cell in y in μm
+sz = sim_size[2] + 2 * dpml  # size of the cell in z in μm
 cell_size = mp.Vector3(sx, sy, sz)  # 3D simulation, length in μm
 print(f"Cell size: {cell_size}")  # 16.0 μm x 12.0 μm x 10.0 μm 
 
@@ -57,6 +65,36 @@ geometry = [
     )
 ]
 
+# Check that the generated permittivity map matches the one used in the Mie theory calculations
+sim = mp.Simulation(
+    resolution=resolution,
+    cell_size=cell_size,
+    geometry=geometry
+)
+
+sim.init_sim()
+eps_data = sim.get_array(
+    center=mp.Vector3(), 
+    vol=nonpml_vol, 
+    component=mp.Dielectric
+)[1:-1, 1:-1, 1:-1]
+
+# Compare with utility function wavesim_compare.utilities.create_sphere
+## Generate a refractive index map
+sphere_epsilon = sphere_refractive_index**2  # Permittivity of the sphere
+bg_epsilon = 1**2  # Permittivity of the background
+permittivity, x_r, y_r, z_r = create_sphere(n_size, (wavelength/resolution), sphere_radius, sphere_epsilon, bg_epsilon)
+
+re = relative_error(eps_data, permittivity)
+assert re < 1.e-3, f"Permittivity map does not match the one used for the Mie theory calculations. Relative error {re:.2e}"
+
+# If the resolution is the same as that used in the MATLAB test, check 
+# with the permittivity array used there
+if resolution == 5:
+    refractive_index = loadmat('examples/mie_sphere_theory_r1.mat')['n_sphere'].astype(np.complex64)
+    re_ = relative_error(eps_data, refractive_index**2)
+    assert re_ < 1.e-3, f"Permittivity map does not match the one used for the Mie theory calculations. Relative error {re_:.2e}"
+
 # The source is not exactly the same as the one used in the MATLAB Mie sphere test.
 # Import that source and inject here instead as custom source?
 sources = [
@@ -68,7 +106,7 @@ sources = [
     )
 ]
 
-# Run simulation with empty domain and just the source
+# Simulation with empty domain and just the source
 sim = mp.Simulation(
     resolution=resolution,
     cell_size=cell_size,
@@ -122,7 +160,7 @@ e_solution_x = e_solution_x - e_solution_source_x
 e_solution_z = e_solution_z - e_solution_source_z
 
 # Load analytical solution
-E_theory = loadmat('mie_sphere_theory_r1.mat')['E_theory']
+E_theory = loadmat('examples/mie_sphere_theory_r1.mat')['E_theory']
 print(f"E_theory shape: {E_theory.shape}")
 E_theory = np.moveaxis(E_theory, -1, 0)  # Move the first axis to the last position to match the shape of E_scattered
 print(f"E_theory shape after moveaxis: {E_theory.shape}")

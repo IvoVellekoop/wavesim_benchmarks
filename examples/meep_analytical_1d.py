@@ -8,10 +8,12 @@ homogeneous medium.
 Both do not work yet. Error in scaling and extra samples in solutions.
 """
 
+import sys
 import meep as mp
 import numpy as np
 import matplotlib.pyplot as plt
 
+sys.path.append('.')
 from wavesim_compare.utilities import analytical_solution, relative_error
 
 num_samples = 500  # Number of samples in the grid
