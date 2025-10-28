@@ -19,37 +19,39 @@ def analytical_1d():
     wavelength = 1e-6  # Wavelength in meters (1 um)
 
     # Set the sampling grid
-    n_size = 512
+    n_size = (512,)
     ppw = 4
     sample_pitch = wavelength / ppw
-    source_position = n_size // 2  # Source position in the grid
+    source_position = n_size[0] // 2  # Source position in the grid
 
     # Compute the analytical solution
-    c = wavelength * 1.e+6 / ppw * np.arange(n_size)
+    c = wavelength * 1.e+6 / ppw * np.arange(n_size[0])
     c = c - c[source_position]
     e_analytical = analytical_solution(c, 1)
 
     # Macromax grid
     boundary_thickness = 4 * wavelength  # Boundary thickness in wavelengths
     boundary_width = int(boundary_thickness / sample_pitch)
-    nb_samples = n_size + 2 * boundary_width  # Add boundary thickness on both sides
-    x_range = sample_pitch * np.arange(nb_samples)
+
+    grid_shape = tuple([ns + 2 * boundary_width for ns in n_size])
+    grid = macromax.Grid(shape=grid_shape, step=sample_pitch)
 
     # absorbing boundary
-    bound = macromax.bound.LinearBound(x_range, thickness=boundary_thickness, max_extinction_coefficient=0.25)
+    bound = macromax.bound.LinearBound(grid, thickness=boundary_thickness, max_extinction_coefficient=0.25)
 
     # # define a point source at the center of the grid
-    source = np.full(x_range.shape, False)
-    source[x_range.shape[0] // 2] = True
+    source = np.full(grid.shape, False)
+    source[grid.shape[0] // 2] = True
 
     # define the medium
-    permittivity = np.ones(len(x_range), dtype=np.complex64) ** 2
+    permittivity = np.ones(grid.shape, dtype=np.complex64) ** 2
 
     callback=lambda s: s.residue > 1.e-6
 
     # The actual work is done here:
     start_time = time.perf_counter()
-    solution = macromax.solve(x_range, vacuum_wavelength=wavelength, source_distribution=source,
+    # solution = macromax.solve(x_range, vacuum_wavelength=wavelength, source_distribution=source,
+    solution = macromax.solve(grid, vacuum_wavelength=wavelength, source_distribution=source,
                               epsilon=permittivity, bound=bound, 
                               dtype=np.complex64,
                               callback=callback)
