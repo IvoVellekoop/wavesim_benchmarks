@@ -1,25 +1,16 @@
 name: wavesim_compare
 channels:
-  - pytorch
-  - nvidia
   - conda-forge
 dependencies:
-  - cupy  # wavesim
   - numba  # wavesim
-  - pytorch  # macromax
-  - pytorch-cuda  # macromax
   - matplotlib  # macromax
   - pymeep=*=mpi_mpich_*  # MEEP (parallel)
   - vispy  # MEEP
   - scikit-image  # MEEP
-  - petsc=*=*complex*  # FEniCSx
-  - fenics-dolfinx  # FEniCSx
-  - mpich  # FEniCSx
-  - pyvista  # FEniCSx
   - pytest
   - pip
   - pip:
+      - cupy-cuda12x  # wavesim
       - macromax  # macromax
-      - gmsh  # FEniCSx
-      # - petsc 
-      # - petsc4py
+      - --extra-index-url https://download.pytorch.org/whl/cu126  # macromax
+      - torch  # macromax
