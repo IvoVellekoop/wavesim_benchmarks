@@ -3,14 +3,16 @@ channels:
   - conda-forge
 dependencies:
   - numba  # wavesim
-  - matplotlib  # macromax
   - pymeep=*=mpi_mpich_*  # MEEP (parallel)
   - vispy  # MEEP
-  - scikit-image  # MEEP
-  - pytest
   - pip
   - pip:
+      - numpy
+      - scipy
+      - pytest
+      - matplotlib
       - cupy-cuda12x  # wavesim
+      - scikit-image  # MEEP
       - macromax  # macromax
       - --extra-index-url https://download.pytorch.org/whl/cu126  # macromax
       - torch  # macromax
