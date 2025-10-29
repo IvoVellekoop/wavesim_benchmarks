@@ -1,5 +1,6 @@
 import sys
 import numpy as np
+from time import time
 from typing import Callable, Optional, Sequence
 
 sys.path.append('.')
@@ -52,7 +53,7 @@ def simulate_all(
     print(f'Running solver: {solver}')
     if solver=='wavesim':
         from wavesim.simulate import simulate
-        u, iterations, residual_norm = simulate(
+        u, iterations, residual_norm, sim_time = simulate(
             permittivity=permittivity, 
             sources=sources, 
             wavelength=wavelength, 
@@ -118,6 +119,7 @@ def simulate_all(
         # absorbing boundary
         bound = macromax.bound.LinearBound(grid, thickness=boundary_width, max_extinction_coefficient=0.25)
 
+        start = time()
         solution = macromax.solve(
             grid,
             vectorial=vectorial,
@@ -126,8 +128,10 @@ def simulate_all(
             epsilon=permittivity, 
             bound=bound, 
             dtype=np.complex64, 
-            callback=lambda s: s.residue > threshold and s.iteration < max_iterations
+            callback=lambda s: s.residue > threshold and s.iteration < max_iterations,
+            **kwargs
         )
+        sim_time = time() - start
         # crop the field
         if crop_boundaries:
             ndim = permittivity.ndim
@@ -140,4 +144,97 @@ def simulate_all(
     elif solver=='meep':
         import meep as mp
 
-    return u, iterations, residual_norm
+        resolution = wavelength / pixel_size
+
+        permittivity = permittivity.squeeze()
+        shape = np.asarray(permittivity.shape)
+        dimensions = permittivity.ndim
+
+        size_um = shape / resolution
+
+        if dimensions == 1:
+            # In Meep, a 1d cell is defined along the z direction 
+            # (https://meep.readthedocs.io/en/latest/Python_Tutorials/Basics/#angular-reflectance-spectrum-of-a-planar-interface)
+            cell_size = mp.Vector3(0, 0, size_um[0] + 2 * boundary_width)
+            cell_size_nonpml = mp.Vector3(0, 0, size_um[0])
+        elif dimensions == 2:
+            cell_size = mp.vector3(*([cs + 2 * boundary_width for cs in size_um]), 0)
+            cell_size_nonpml = mp.Vector3(*size_um, 0)
+        elif dimensions == 3:
+            cell_size = mp.vector3(([cs + 2 * boundary_width for cs in size_um]))
+            cell_size_nonpml = mp.Vector3(*size_um)
+
+        # # frequency-domain solver
+        # sources = [
+        #     mp.Source(
+        #         mp.ContinuousSource(frequency=1 / wavelength),  # frequency in 1/μm
+        #         component=mp.Ex,  # electric field component
+        #         center=mp.Vector3(),
+        #     )
+        # ]
+
+        # time-domain solver
+        sources = [
+            mp.Source(
+                mp.GaussianSource(frequency=1 / wavelength, width=1),  # frequency in  micrometer^{-1} (μm^{-1})
+                component=mp.Ex,  # electric field component
+                center=mp.Vector3(),
+            )
+        ]
+
+        boundary_layers = [mp.PML(boundary_width)]  # Thickness of PML in micrometer (μm)
+
+        nonpml_vol = mp.Volume(
+            center=mp.Vector3(),
+            size=cell_size_nonpml
+        )
+
+        sim = mp.Simulation(
+            cell_size=cell_size,
+            resolution=resolution,
+            geometry=[] if dimensions==1 else None,  # replace <None> with <geometry>
+            sources=sources,
+            dimensions=dimensions,
+            boundary_layers=boundary_layers,
+            **kwargs
+        )
+
+        # Take the Fourier transform of Ex using add_dft_fields
+        dft_obj = sim.add_dft_fields([mp.Ex], 1 / wavelength, 0, 1, where=nonpml_vol)
+
+        start = time()
+        # sim.run(until=mp.stop_when_dft_decayed(tol=threshold))
+        sim.run(until_after_sources=100)  # Default 100 in example https://meep.readthedocs.io/en/stable/Python_Tutorials/Frequency_Domain_Solver/
+
+        # sim.init_sim()
+        # sim.solve_cw(tol=threshold, maxiters=max_iterations)
+        sim_time = time() - start
+
+        # Get the electric field data
+
+        # # frequency-domain solver
+        # u = sim.get_array(vol=nonpml_vol, component=mp.Ex)
+        # # The numerical solution needs the following tweaks to somewhat match the analytic solution
+        # # 1. Removing two indics (e_solution is always two indices longer for some reason),
+        # # in the middle (don't understand why this is needed, but there is a dip around the middle),
+        # # which are differe for the real and imaginary part (as below)
+        # mid = u.shape[0]//2
+        # e_real = u.real
+        # e_imag = u.imag
+        # e_real = np.delete(e_real, [mid - 1, mid])
+        # e_imag = np.delete(e_imag, [mid, mid + 1])
+        # u = e_real + e_imag*1j
+
+        # time-domain solver and then dft to get frequency-domain field
+        u = sim.get_dft_array(dft_obj, mp.Ex, 0)
+        # The numerical solution needs the following tweaks to somewhat match the analytic solution
+        u = u[1:-1]
+
+        # The factor below gives the best match with the analytical solution
+        # u *= (-1j * 1e-2 * 0.78)
+        # convert to resolution dependent factor
+        u *= (-1j * 1e-1 * 1.56 / resolution)
+
+        iterations = sim.timestep()
+
+    return u, iterations, sim_time

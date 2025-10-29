@@ -65,19 +65,19 @@ sim.solve_cw()
 # Get the electric field data
 e_solution = sim.get_array(vol=nonpml_vol, component=mp.Ex)
 
-# # The numerical solution needs the following tweaks to somewhat match the analytic solution
-# # 1. Removing two indics (e_solution is always two indices longer for some reason),
-# # in the middle (don't understand why this is needed, but there is a dip around the middle),
-# # which are differe for the real and imaginary part (as below)
-# mid = e_solution.shape[0]//2
-# e_real = e_solution.real
-# e_imag = e_solution.imag
-# e_real = np.delete(e_real, [mid - 1, mid])
-# e_imag = np.delete(e_imag, [mid, mid + 1])
-# e_solution = e_real + e_imag*1j
+# The numerical solution needs the following tweaks to somewhat match the analytic solution
+# 1. Removing two indices (e_solution is always two indices longer for some reason),
+# in the middle (don't understand why this is needed, but there is a dip around the middle),
+# which are different for the real and imaginary part (as below)
+mid = e_solution.shape[0]//2
+e_real = e_solution.real
+e_imag = e_solution.imag
+e_real = np.delete(e_real, [mid - 1, mid])
+e_imag = np.delete(e_imag, [mid, mid + 1])
+e_solution = e_real + e_imag*1j
 
-# # The factor below gives the best match with the analytical solution
-# e_solution *= (-1j * 1e-2 * 0.78)
+# The factor below gives the best match with the analytical solution
+e_solution *= (-1j * 1e-2 * 0.78)
 
 
 # Reset Meep and compute the time domain solution
@@ -109,9 +109,9 @@ sim.run(until_after_sources=100)  # Default 100 in example https://meep.readthed
 # Access the frequency-domain field using get_dft_array
 e_solution_t = sim.get_dft_array(dft_obj, mp.Ex, 0)
 
-# # The numerical solution needs the following tweaks to somewhat match the analytic solution
-# e_solution_t = e_solution_t[1:-1]
-# e_solution_t *= (-1j * 1e-2 * 0.78)  # 1.56 instead of 0.78 if force_complex_fields=False (default)
+# The numerical solution needs the following tweaks to somewhat match the analytic solution
+e_solution_t = e_solution_t[1:-1]
+e_solution_t *= (-1j * 1e-2 * 0.78)  # 1.56 instead of 0.78 if force_complex_fields=False (default)
 
 print('####################')
 print(f"e_analytical shape: \t {e_analytical.shape} \t dtype: {e_analytical.dtype}")
