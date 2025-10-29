@@ -1,4 +1,5 @@
 import numpy as np
+from time import time
 from typing import Callable, Optional, Sequence
 
 from .engine import BlockArray, CupyArray, NumpyArray, SparseArray, Array
@@ -98,6 +99,7 @@ def simulate(
         periodic=periodic
     )
 
+    start = time()
     u, iterations, residual_norm = preconditioned_richardson(
         domain,
         source,
@@ -108,8 +110,9 @@ def simulate(
         callback=callback,
         **kwargs,
     )
+    sim_time = time() - start
     # crop the field
     if crop_boundaries:
         u = u[*roi].squeeze()
 
-    return u, iterations, residual_norm
+    return u, iterations, residual_norm, sim_time
