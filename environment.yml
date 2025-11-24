@@ -2,7 +2,6 @@ name: wavesim_compare
 channels:
   - conda-forge
 dependencies:
-  - numba  # wavesim
   - pymeep=*=mpi_mpich_*  # MEEP (parallel)
   - vispy  # MEEP
   - pip
@@ -11,8 +10,8 @@ dependencies:
       - scipy
       - pytest
       - matplotlib
-      - cupy-cuda12x  # wavesim
       - scikit-image  # MEEP
       - macromax  # macromax
       - --extra-index-url https://download.pytorch.org/whl/cu126  # macromax
       - torch  # macromax
+      - --editable ../wavesim_py  # wavesim (will be pypi version later)
