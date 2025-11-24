@@ -1,7 +1,9 @@
 import sys
 import numpy as np
 from time import time
+import matplotlib.pyplot as plt
 from typing import Callable, Optional, Sequence
+from wavesim.utilities import create_source
 
 sys.path.append('.')
 
@@ -34,28 +36,42 @@ def simulate_all(
         wavelength: float, wavelength in micrometer (μm).
         pixel_size: float, pixel size in micrometer (μm) (the same for x, y, and z dimensions). Pixel size must be < wavelength/2, but we recommend using a pixel size of wavelength/4.
         boundary_width: float, boundary width in micrometer (μm). Default is 1.0 μm.
-        periodic: tuple[bool, bool, bool], periodicity in each direction. Default is (False, False, False).
-            This means that the simulation domain is not periodic in any direction and a wrapping correction is performed in each direction.
-            If True in a direction, the simulation domain is periodic in that direction and no wrapping correction is performed.
-        use_gpu: bool, if True, use CupyArray for GPU acceleration, else NumpyArray. Default is True.
-        n_domains: tuple[int, int, int], number of domains in each direction (None for single domain). Default is None.
         max_iterations: int, maximum number of iterations. Default is 100000.
         threshold: float, tolerance for convergence. Default is 1.0e-6.
-        alpha: float, relaxation factor for the preconditioned Richardson method. Default is 0.75.
-        full_residuals: bool, if True, return full residuals, and if False, return only the final residual norm. Default is False.
         crop_boundaries: bool, if True, crop the boundaries of the field to remove the absorbing boundaries. Default is True.
         callback: Optional[Callable], callback function that is called after each iteration.
     Returns:
         u: np.ndarray, the field in the simulation domain
         iterations: int, number of iterations taken to converge
-        residual_norm: float, norm of the residual at convergence
+        sim_time: float, simulation time in seconds (s)
     """
     print(f'Running solver: {solver}')
+    if solver == 'wavesim' or solver == 'macromax':
+        if isinstance(sources[0], str):
+            if sources[0] == 'point_source':
+                source_values, source_position = create_source.point_source(
+                    position=sources[1],
+                    pixel_size=pixel_size
+                )
+            elif sources[0] == 'plane_wave':
+                # Create a plane wave source with incident angles theta and phi
+                source_values, source_position = create_source.plane_wave(
+                    shape=(sources[1]),  # source shape in micrometer (μm)
+                    origin='topleft',  # source position is defined with respect to this origin
+                    position=[0, 0, 0],  # source top left position in (x, y, z) in micrometer (μm)
+                    source_plane='y',  # The string is always sorted by alphabetical order, so 'xz' and 'zx' are both recognized as 'xz'.
+                    pixel_size=pixel_size,
+                    amplitude=1,
+                    # theta=np.pi / 4,  # angle of incidence of the source with respect to the source axis in radians
+                    # phi=np.pi / 6,  # angle of incidence of the source in the plane orthogonal to the source axis in radians
+                    wavelength=wavelength,  # wavelength must be defined for angled source, i.e. when theta or phi is not None
+                )
+
     if solver=='wavesim':
         from wavesim.simulate import simulate
         u, iterations, residual_norm, sim_time = simulate(
             permittivity=permittivity, 
-            sources=sources, 
+            sources=[ (source_values, source_position) ], 
             wavelength=wavelength, 
             pixel_size=pixel_size, 
             boundary_width=boundary_width,  # Boundary width in micrometer (μm)
@@ -96,8 +112,21 @@ def simulate_all(
         top_left = [s.start for s in roi]
         shape = permittivity.shape
 
+        # # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
+        # if any(len(s[1])==4 for s in sources):  # sources[i][0] is the source data and sources[i][1] is the source position
+        #     vectorial = True  # Solve time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials
+        #     # Add polarization dimension to the following variables 
+        #     roi = (slice(None),) + roi
+        #     top_left = [0] + top_left
+        #     shape = (3,) + shape
+        # else:
+        #     vectorial = False  # Solve the Helmholtz equation
+        # data = [s[0] for s in sources]
+        # positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
+        # source = SparseArray(data, at=positions, shape=shape).gather().squeeze()
+
         # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
-        if any(len(s[1])==4 for s in sources):  # sources[i][0] is the source data and sources[i][1] is the source position
+        if len(source_position)==4:
             vectorial = True  # Solve time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials
             # Add polarization dimension to the following variables 
             roi = (slice(None),) + roi
@@ -105,9 +134,8 @@ def simulate_all(
             shape = (3,) + shape
         else:
             vectorial = False  # Solve the Helmholtz equation
-        data = [s[0] for s in sources]
-        positions = [np.asarray(s[1]) + np.asarray(top_left) for s in sources]
-        source = SparseArray(data, at=positions, shape=shape).gather().squeeze()
+        positions = [np.asarray(source_position) + np.asarray(top_left)]
+        source = SparseArray([source_values], at=positions, shape=shape).gather().squeeze()
 
         # input permittivity as np.ndarray and squeezed into macromax
         permittivity = permittivity.gather().squeeze()
@@ -117,7 +145,7 @@ def simulate_all(
         grid = macromax.Grid(shape=grid_shape, step=pixel_size)
 
         # absorbing boundary
-        bound = macromax.bound.LinearBound(grid, thickness=boundary_width, max_extinction_coefficient=0.25)
+        bound = macromax.bound.LinearBound(grid, thickness=boundary_width)
 
         start = time()
         solution = macromax.solve(
@@ -158,29 +186,43 @@ def simulate_all(
             cell_size = mp.Vector3(0, 0, size_um[0] + 2 * boundary_width)
             cell_size_nonpml = mp.Vector3(0, 0, size_um[0])
         elif dimensions == 2:
-            cell_size = mp.vector3(*([cs + 2 * boundary_width for cs in size_um]), 0)
+            cell_size = mp.Vector3(*(cs + 2 * boundary_width for cs in size_um), 0)
             cell_size_nonpml = mp.Vector3(*size_um, 0)
         elif dimensions == 3:
-            cell_size = mp.vector3(([cs + 2 * boundary_width for cs in size_um]))
+            cell_size = mp.Vector3(([cs + 2 * boundary_width for cs in size_um]))
             cell_size_nonpml = mp.Vector3(*size_um)
 
-        # # frequency-domain solver
-        # sources = [
-        #     mp.Source(
-        #         mp.ContinuousSource(frequency=1 / wavelength),  # frequency in 1/μm
-        #         component=mp.Ex,  # electric field component
-        #         center=mp.Vector3(),
-        #     )
-        # ]
 
-        # time-domain solver
-        sources = [
-            mp.Source(
-                mp.GaussianSource(frequency=1 / wavelength, width=1),  # frequency in  micrometer^{-1} (μm^{-1})
-                component=mp.Ex,  # electric field component
-                center=mp.Vector3(),
-            )
-        ]
+        if isinstance(sources[0], str):
+            if sources[0] == 'point_source':
+                # Point source
+                # # frequency-domain solver
+                # sources = [
+                #     mp.Source(
+                #         mp.ContinuousSource(frequency=1 / wavelength),  # frequency in 1/μm
+                #         component=mp.Ex,  # electric field component
+                #         center=mp.Vector3(),
+                #     )
+                # ]
+
+                # time-domain solver
+                sources = [
+                    mp.Source(
+                        mp.GaussianSource(frequency=1 / wavelength, width=1),  # frequency in  micrometer^{-1} (μm^{-1})
+                        component=mp.Ex,  # electric field component
+                        center=mp.Vector3(size_um/2 - sources[1]),
+                    )
+                ]
+            elif sources[0] == 'plane_wave':
+                # Plane wave source in y axis
+                sources = [
+                    mp.Source(
+                        mp.ContinuousSource(frequency=1 / wavelength, is_integrated=True), 
+                        center=mp.Vector3(-size_um[1]/2),
+                        size=mp.Vector3(y=sources[1] + 2 * boundary_width), 
+                        component=mp.Ex
+                    )
+                ]
 
         boundary_layers = [mp.PML(boundary_width)]  # Thickness of PML in micrometer (μm)
 
@@ -192,7 +234,7 @@ def simulate_all(
         sim = mp.Simulation(
             cell_size=cell_size,
             resolution=resolution,
-            geometry=[] if dimensions==1 else None,  # replace <None> with <geometry>
+            geometry=[] if permittivity.all()==1.0+0j else None,  # replace <None> with <geometry>
             sources=sources,
             dimensions=dimensions,
             boundary_layers=boundary_layers,
@@ -203,6 +245,7 @@ def simulate_all(
         dft_obj = sim.add_dft_fields([mp.Ex], 1 / wavelength, 0, 1, where=nonpml_vol)
 
         start = time()
+        # sim.run(until=30)
         # sim.run(until=mp.stop_when_dft_decayed(tol=threshold))
         sim.run(until_after_sources=100)  # Default 100 in example https://meep.readthedocs.io/en/stable/Python_Tutorials/Frequency_Domain_Solver/
 
@@ -215,9 +258,9 @@ def simulate_all(
         # # frequency-domain solver
         # u = sim.get_array(vol=nonpml_vol, component=mp.Ex)
         # # The numerical solution needs the following tweaks to somewhat match the analytic solution
-        # # 1. Removing two indics (e_solution is always two indices longer for some reason),
+        # # 1. Removing two indices (e_solution is always two indices longer for some reason),
         # # in the middle (don't understand why this is needed, but there is a dip around the middle),
-        # # which are differe for the real and imaginary part (as below)
+        # # which are different for the real and imaginary part (as below)
         # mid = u.shape[0]//2
         # e_real = u.real
         # e_imag = u.imag
@@ -228,7 +271,8 @@ def simulate_all(
         # time-domain solver and then dft to get frequency-domain field
         u = sim.get_dft_array(dft_obj, mp.Ex, 0)
         # The numerical solution needs the following tweaks to somewhat match the analytic solution
-        u = u[1:-1]
+        roi = tuple(slice(1, -1) for _ in range(dimensions))
+        u = u[*roi]
 
         # The factor below gives the best match with the analytical solution
         # u *= (-1j * 1e-2 * 0.78)
