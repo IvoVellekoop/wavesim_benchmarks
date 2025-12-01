@@ -4,8 +4,7 @@ import matplotlib.pyplot as plt
 from time import localtime, strftime
 
 from matplotlib.colors import LinearSegmentedColormap
-from wavesim_compare.utilities import normalize, relative_error
-
+from .utilities import normalize, relative_error
 
 cm_data = [
     [0.2422, 0.1504, 0.6603],

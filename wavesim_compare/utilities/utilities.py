@@ -1,0 +1,219 @@
+import numpy as np
+from typing import Sequence
+from scipy.special import exp1
+from scipy.sparse.linalg import eigs
+from scipy.sparse import csr_matrix, eye_array
+
+
+# Translated from MATLAB Waveguide Mode Solver by Thomas Murphy 
+# https://mathworks.com/matlabcentral/fileexchange/12734-waveguide-mode-solver
+def svmodes(wavelength, guess, nmodes, dx, dy, eps, field):
+    """
+    Args:
+        dx: horizontal grid spacing. Assumed to be scalar
+        dy: vertical grid spacing. Assumed to be scalar
+        field: 'EX' for TM mode, 'EY' for TE mode, or 'scalar'
+    """
+    nx, ny = eps.shape
+    
+    # now we pad eps on all sides by one grid point
+    eps = np.pad(eps, 1, mode='edge')
+
+    # compute free-space wavevector
+    k = 2 * np.pi / wavelength
+
+    dx = dx * np.ones((nx+2, 1))
+    dy = dy * np.ones((1, ny+2))
+
+    n = np.ones((1, nx*ny))
+    n[:] = (np.ones((nx,1)) @ ( dy[:, 2:ny+2] + dy[:, 1:ny+1] ) / 2).flatten('F')
+
+    s = np.ones((1, nx*ny))
+    s[:] = (np.ones((nx,1)) @ ( dy[:, 0:ny] + dy[:, 1:ny+1] ) / 2).flatten('F')
+
+    e = np.ones((1, nx*ny))
+    e[:] = (( dx[2:nx+2] + dx[1:nx+1] ) / 2 @ np.ones((1, ny))).flatten('F')
+
+    w = np.ones((1, nx*ny))
+    w[:] = (( dx[0:nx] + dx[1:nx+1] ) / 2 @ np.ones((1, ny))).flatten('F')
+
+    p = np.ones((1, nx*ny))
+    p[:] = (dx[1:nx+1] @ np.ones((1, ny))).flatten('F')
+
+    q = np.ones((1, nx*ny))
+    q[:] = (np.ones((nx,1)) @ dy[:, 1:ny+1]).flatten('F')
+
+    en = np.ones((1, nx*ny))
+    en[:] = eps[1:nx+1, 2:ny+2].flatten('F')
+
+    es = np.ones((1, nx*ny))
+    es[:] = eps[1:nx+1, 0:ny].flatten('F')
+
+    ee = np.ones((1, nx*ny))
+    ee[:] = eps[2:nx+2, 1:ny+1].flatten('F')
+
+    ew = np.ones((1, nx*ny))
+    ew[:] = eps[0:nx, 1:ny+1].flatten('F')
+
+    ep = np.ones((1, nx*ny))
+    ep[:] = eps[1:nx+1, 1:ny+1].flatten('F')
+
+    if field.lower() == 'ex':
+        an = 2 / n / (n+s)
+        as_ = 2 / s / (n+s)
+        ae = 8 * (p * (ep - ew) + 2 * w * ew) * ee / ((p * (ep - ee) + 2 * e * ee) * (p**2 * (ep - ew) + 4 * w**2 * ew) + (p * (ep - ew) + 2 * w * ew) * (p**2 * (ep - ee) + 4 * e**2 * ee))
+        aw = 8 * (p * (ep - ee) + 2 * e * ee) * ew / ((p * (ep - ee) + 2 * e * ee) * (p**2 * (ep - ew) + 4 * w**2 * ew) + (p * (ep - ew) + 2 * w * ew) * (p**2 * (ep - ee) + 4 * e**2 * ee))
+        ap = ep * k**2 - an - as_ - (ae * ep / ee) - (aw * ep / ew)
+    elif field.lower() == 'ey':
+        an = 8 * (q * (ep - es) + 2 * s * es) * en / ((q * (ep - en) + 2 * n * en) * (q**2 * (ep - es) + 4 * s**2 * es) + (q * (ep - es) + 2 * s * es) * (q**2 * (ep - en) + 4 * n**2 * en))
+        aw = 8 * (q * (ep - en) + 2 * n * en) * es / ((q * (ep - en) + 2 * n * en) * (q**2 * (ep - es) + 4 * s**2 * es) + (q * (ep - es) + 2 * s * es) * (q**2 * (ep - en) + 4 * n**2 * en))
+        ae = 2 / e / (e+w)
+        aw = 2 / w / (e+w)
+        ap = ep * k**2 - (an * ep / en) - (as_ * ep / es) - ae - aw
+    elif field.lower() == 'scalar':
+        an = 2 / n / (n+s)
+        as_ = 2 / s / (n+s)
+        ae = 2 / e / (e+w)
+        aw = 2 / w / (e+w)
+        ap = ep * k**2 - an - as_ - ae - aw
+
+    ii = np.zeros((nx, ny), dtype=int)
+    ii[:] = np.reshape(np.arange(0, nx * ny, dtype=int), (nx, ny), order='F')
+
+    iall = np.zeros((1, nx * ny), dtype=int)
+    iall[:] = ii.flatten('F')
+
+    in_ = np.zeros((1, nx * (ny - 1)), dtype=int)
+    in_[:] = ii[0:nx, 1:ny].flatten('F')
+
+    is_ = np.zeros((1, nx * (ny - 1)), dtype=int)
+    is_[:] = ii[0:nx, 0:(ny - 1)].flatten('F')
+
+    ie = np.zeros((1, (nx - 1) * ny), dtype=int)
+    ie[:] = ii[1:nx, 0:ny].flatten('F')
+
+    iw = np.zeros((1, (nx - 1) * ny), dtype=int)
+    iw[:] = ii[0:(nx - 1), 0:ny].flatten('F')
+
+    # print(iall.shape)
+    # print(ap[0, iall].shape)
+    # exit(0)
+
+    # A = csr_matrix((v, (i, j)))
+    A = csr_matrix(
+        (
+            np.concatenate((ap[0, iall], ae[0, iw], aw[0, ie], an[0, is_], as_[0, in_]), axis=1).squeeze(), 
+            (
+                np.concatenate((iall, iw, ie, is_, in_), axis=1).squeeze(),
+                np.concatenate((iall, ie, iw, in_, is_), axis=1).squeeze()
+            )
+        )
+    )
+
+    shift = (2 * np.pi * guess / wavelength) ** 2
+
+    # # Matlab: [V, D]= eigs(A, -B, 60, ‘SM')
+    # D, V = sla.eigs(A, 60, -B, which='SM')
+
+    # [v,d] = eigs(A,speye(size(A)),nmodes,shift,options);
+    d, v = eigs(
+        A=A, 
+        k=nmodes, 
+        M=eye_array(*A.shape), 
+        sigma=shift, 
+        tol=1.e-8
+    )
+
+    neff = wavelength * np.sqrt( np.diag(d) ) / (2 * np.pi)
+    phi = np.zeros((nx, ny, nmodes), dtype=np.complex64)
+    temp = np.zeros((nx, ny), dtype=np.complex64)
+    for k in range(0, nmodes):
+        temp[:] = np.reshape(-v[:, k] / np.max(np.abs(v[:, k])), (nx, ny), order='F')
+        phi[:, :, k] = temp
+
+    return phi, neff
+
+
+## Mie sphere
+def create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index, center=None):
+    """
+    Returns a 3-D matrix of refractive indices for single sphere and the coordinate ranges.
+    The refractive index will be sphere_index inside a sphere and bg_index outside the sphere,
+    with radius sphere_radius (in micrometers) and pixel_size (in micrometers).
+
+    Args:
+        n_size: Number of points in each dimension (Nx, Ny, Nz)
+        pixel_size: Pixel size in micrometers
+        sphere_radius: Sphere radius in micrometers
+        sphere_index: Refractive index of the sphere
+        bg_index: Background refractive index
+        center: Center of the sphere (default: [0, 0, 0])
+    """
+
+    center = [0, 0, 0] if center is None else center
+
+    # Calculate coordinate ranges
+    center = (np.array(n_size) / 2) * pixel_size + center
+    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center[0]), (1, n_size[1], 1)).astype(np.float32)
+    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center[1]), (n_size[0], 1, 1)).astype(np.float32)
+    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center[2]), (1, 1, n_size[2])).astype(np.float32)
+
+    # Calculate refractive index
+    inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
+    n = np.full(n_size, bg_index) + inside * (sphere_index - bg_index)
+
+    return n.astype(np.complex64), x_range, y_range, z_range
+
+
+def analytical_solution(x: Sequence[float], wavelength: float):
+    """Compute analytic solution for 1D propagation in a homogeneous medium with refractive index 1
+
+    The source is a sinc function centered at x=0
+
+    Args:
+        x: 1D array of positions to compute the solution at. Must be equally spaced and increasing
+        wavelength: Wavelength
+    """
+    x = np.abs(np.asarray(x))
+    h = np.abs(x[1] - x[0])  # pixel_size
+    k = 2.0 * np.pi / wavelength
+    phi = k * x
+
+    with np.errstate(invalid='ignore'):
+        u_theory = 1.0j * h / (2 * k) * np.exp(1.0j * phi) - h / (4 * np.pi * k) * (  # propagating plane wave
+            np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x) - exp1(1.0j * (k + np.pi / h) * x))
+            - np.exp(-1.0j * phi) * (-exp1(-1.0j * (k - np.pi / h) * x) + exp1(-1.0j * (k + np.pi / h) * x))
+        )
+    small = np.abs(k * x) < 1.0e-10  # special case for values close to 0
+    u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0.
+    return u_theory
+
+
+def relative_error(e, e_true):
+    """Relative error ``⟨|e-e_true|^2⟩ / ⟨|e_true|^2⟩``
+
+    :param e: Computed field
+    :param e_true: True field
+    :return: Relative Error
+    """
+    return np.nanmean(np.abs(e - e_true) ** 2) / np.nanmean(np.abs(e_true) ** 2)
+
+
+def normalize(x: np.ndarray, 
+              min_val: float = None, max_val: float = None, 
+              a: float = 0, b:float = 1) -> float:
+    """Normalize x to the range [a, b]
+
+    :param x: Input array
+    :param min_val: Minimum value (of x)
+    :param max_val: Maximum value (of x)
+    :param a: Lower bound for normalization
+    :param b: Upper bound for normalization
+    :return: Normalized x
+    """
+    if min_val is None:
+        min_val = x.min()
+    if max_val is None:
+        max_val = x.max()
+    normalized_x = (x - min_val) / (max_val - min_val) * (b - a) + a
+    return normalized_x
