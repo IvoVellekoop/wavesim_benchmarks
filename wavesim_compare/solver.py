@@ -76,14 +76,18 @@ class Solver(metaclass=ABCMeta):
             alpha: float = None,
             sigma: float = None
         ):
+
+        # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
+        self.vectorial = wavesim.utilities.create_source.polarization_(position)
+
         if type == 'point_source':
-            self.source_values, self.source_position = wavesim.utilities.create_source.point_source(
+            source_values, source_position = wavesim.utilities.create_source.point_source(
                 position=position,
                 pixel_size=self.pixel_size,
                 amplitude=amplitude
             )
         elif type == 'plane_wave':
-            self.source_values, self.source_position = wavesim.utilities.create_source.plane_wave(
+            source_values, source_position = wavesim.utilities.create_source.plane_wave(
                 shape=shape,
                 origin=origin,
                 position=position,
@@ -95,7 +99,7 @@ class Solver(metaclass=ABCMeta):
                 wavelength=self.wavelength,
             )
         elif type == 'gaussian_beam':
-            self.source_values, self.source_position = wavesim.utilities.create_source.gaussian_beam(
+            source_values, source_position = wavesim.utilities.create_source.gaussian_beam(
                 shape=shape,
                 origin=origin,
                 position=position,
@@ -113,29 +117,23 @@ class Solver(metaclass=ABCMeta):
 
             assert source_values.shape == self.n_size
 
-            self.source_values = source_values
-            self.source_position = [0, 0, 0]
+            source_position = [0, 0, 0]
         else:
             raise ValueError(f"Source type should be in ['point_source', 'plane_wave', 'gaussian_beam', 'custom']. Invalid type: {type}")
 
-    def set_sources(self):
         # Create a SparseArray for the sources
         top_left = [s.start for s in self.roi]
         shape = self.permittivity.shape
         for _ in range(3 - len(shape)):
             shape += (1,)
 
-        # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
-        if len(self.source_position)==4:
-            self.vectorial = True  # Solve time-harmonic Maxwell's equations for non-magnetic and non-birefringent materials
+        if self.vectorial:
             # Add polarization dimension to the following variables 
             self.roi = (slice(None),) + self.roi
             top_left = [0] + top_left
             shape = (3,) + shape
-        else:
-            self.vectorial = False  # Solve the Helmholtz equation
-        data = [self.factory(self.source_values, dtype=self.permittivity.dtype)]
-        positions = [np.asarray(self.source_position) + np.asarray(top_left)]
+        data = [self.factory(source_values, dtype=self.permittivity.dtype)]
+        positions = [np.asarray(source_position) + np.asarray(top_left)]
         self.sources = SparseArray(data, at=positions, shape=shape)
 
     @abstractmethod
@@ -184,7 +182,7 @@ class WaveSimSolver(Solver):
         if isinstance(self.n_size, int) or isinstance(self.n_size, float):
             self.n_size = (self.n_size, 1, 1)
         elif len(self.n_size) == 2:
-            self.n_size = self.n_size + (1,)
+            self.n_size = tuple(self.n_size) + (1,)
 
         super().set_permittivity()
         self.pad_permittivity()
@@ -209,7 +207,6 @@ class WaveSimSolver(Solver):
         crop_boundaries: bool = True,
         callback: Optional[Callable] = None,
     ):
-        super().set_sources()
         if self.vectorial:
             domain = wavesim.maxwelldomain.Maxwell
         else:
@@ -257,7 +254,7 @@ class MacroMaxSolver(Solver):
             setattr(self, key, value)
         super().__init__(
             medium=medium,
-            sim_size=sim_size * um,
+            sim_size=np.array(sim_size) * um,
             refractive_index=refractive_index,
             wavelength=wavelength * um,
             pixel_size=pixel_size * um,
@@ -283,8 +280,39 @@ class MacroMaxSolver(Solver):
         for _ in range(3 - self.permittivity.ndim):
             self.roi += (slice(0, None),)
 
-    def source(self, type, position, amplitude = 1, source_values = None, shape = None, origin = None, source_plane = None, theta = None, phi = None, alpha = None, sigma = None):
-        return super().source(type, np.asarray(position) * um, amplitude, source_values, shape, origin, source_plane, theta, phi, alpha, sigma)
+    def source(
+        self, 
+        type, 
+        position, 
+        amplitude = 1, 
+        source_values = None, 
+        shape = None, 
+        origin = None, 
+        source_plane = None, 
+        theta = None, 
+        phi = None, 
+        alpha = None, 
+        sigma = None
+    ):
+        self.vectorial = wavesim.utilities.create_source.polarization_(position)
+        position = np.asarray(position)
+        position[self.vectorial:] = position[self.vectorial:] * um
+
+        shape = np.array(shape) * um if shape is not None else shape
+
+        return super().source(
+            type, 
+            position, 
+            amplitude, 
+            source_values, 
+            shape, 
+            origin, 
+            source_plane, 
+            theta, 
+            phi, 
+            alpha, 
+            sigma
+        )
 
     def simulate(
         self,
@@ -292,7 +320,6 @@ class MacroMaxSolver(Solver):
         threshold: float = 1.0e-6,
         crop_boundaries: bool = True,
     ):
-        super().set_sources()
         start = time()
         solution = macromax.solve(
             grid=self.grid, 
@@ -306,8 +333,8 @@ class MacroMaxSolver(Solver):
         sim_time = time() - start
         # crop the field
         if crop_boundaries:
-            ndim = self.permittivity.ndim
-            u = np.squeeze(solution.E[0, *self.roi[:ndim]])
+            ndim = self.permittivity.ndim + self.vectorial  # permittivity dims + if vectorial, polarization dim
+            u = solution.E.squeeze()[*self.roi[:ndim]]
         u = u * 1e12  # Scale to Volt·micrometer^{-1} (V·μm^{-1})
         iterations = solution.iteration
         residual_norm = solution.residue
@@ -392,6 +419,8 @@ class MeepSolver(Solver):
         if source_plane is not None:
             source_plane = ''.join(sorted(source_plane.lower()))
 
+        self.vectorial = wavesim.utilities.create_source.polarization_(position)
+        p = position[0] if self.vectorial else None
         self.position = np.asarray(position)
 
         wavesim.utilities.create_source.check_source_parameters(position=self.position, shape=shape, source_plane=source_plane)
@@ -406,7 +435,8 @@ class MeepSolver(Solver):
                 )
             ]
         elif type == 'plane_wave':
-            source_size = self.position + 2 * self.boundary_width
+            source_size = self.position
+            source_size[self.vectorial:] = self.position[self.vectorial:] + 2 * self.boundary_width
             if source_plane == 'x':
                 size = mp.Vector3(x=source_size), 
             elif source_plane == 'y':
@@ -419,11 +449,20 @@ class MeepSolver(Solver):
                 size = mp.Vector3(y=source_size, z=source_size), 
             elif source_plane == 'xz':
                 size = mp.Vector3(x=source_size, z=source_size), 
+            
+            if p==0:
+                component = mp.Ex
+            elif p==1:
+                component = mp.Ey
+            elif p==2:
+                component = mp.Ez
+            else:
+                raise ValueError("Invalid polarization axis")
 
-            self.sources[
+            self.sources = [
                 mp.Source(
                     mp.ContinuousSource(frequency=1 / self.wavelength, is_integrated=True), 
-                    component=mp.Ex,
+                    component=component,
                     center=mp.Vector3(-self.sim_size[1]/2),
                     size=size,
                     amplitude=amplitude
