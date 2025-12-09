@@ -7,7 +7,7 @@ from abc import ABCMeta, abstractmethod
 from typing import Callable, Optional, Sequence
 from wavesim.engine.index_utils import shape_like
 from wavesim.engine import CupyArray, NumpyArray, SparseArray
-
+from .source import Source
 
 um = 1.e-6
 mp.verbosity(0)
@@ -62,83 +62,84 @@ class Solver(metaclass=ABCMeta):
     def pad_permittivity(self):
         ...
 
-    def source(
-            self, 
-            type: str,
-            position: Sequence[float],
-            amplitude: complex = 1.0,
-            source_values: np.ndarray = None,
-            shape: shape_like = None,
-            origin: str = None,
-            source_plane: str = None,
-            theta: float = None,
-            phi: float = None,
-            alpha: float = None,
-            sigma: float = None
-        ):
+    # def source(
+    #         self, 
+    #         type: str,
+    #         position: Sequence[float],
+    #         amplitude: complex = 1.0,
+    #         source_values: np.ndarray = None,
+    #         shape: shape_like = None,
+    #         origin: str = None,
+    #         source_plane: str = None,
+    #         theta: float = None,
+    #         phi: float = None,
+    #         alpha: float = None,
+    #         sigma: float = None
+    #     ):
 
-        # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
-        self.vectorial = wavesim.utilities.create_source.polarization_(position)
+    #     # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
+    #     self.vectorial = wavesim.utilities.create_source.polarization_(position)
 
-        if type == 'point_source':
-            source_values, source_position = wavesim.utilities.create_source.point_source(
-                position=position,
-                pixel_size=self.pixel_size,
-                amplitude=amplitude
-            )
-        elif type == 'plane_wave':
-            source_values, source_position = wavesim.utilities.create_source.plane_wave(
-                shape=shape,
-                origin=origin,
-                position=position,
-                source_plane=source_plane, 
-                pixel_size=self.pixel_size,
-                amplitude=amplitude,
-                theta=theta,
-                phi=phi,
-                wavelength=self.wavelength,
-            )
-        elif type == 'gaussian_beam':
-            source_values, source_position = wavesim.utilities.create_source.gaussian_beam(
-                shape=shape,
-                origin=origin,
-                position=position,
-                source_plane=source_plane, 
-                pixel_size=self.pixel_size,
-                amplitude=amplitude,
-                theta=theta,
-                phi=phi,
-                wavelength=self.wavelength,
-                alpha=alpha,
-                sigma=sigma,
-            )
-        elif type == 'custom':
-            assert source_values is not None, 'For a custom source, input a source array of shape same as the permittivity to the source_values argument'
+    #     if type == 'point_source':
+    #         source_values, source_position = wavesim.utilities.create_source.point_source(
+    #             position=position,
+    #             pixel_size=self.pixel_size,
+    #             amplitude=amplitude
+    #         )
+    #     elif type == 'plane_wave':
+    #         source_values, source_position = wavesim.utilities.create_source.plane_wave(
+    #             shape=shape,
+    #             origin=origin,
+    #             position=position,
+    #             source_plane=source_plane, 
+    #             pixel_size=self.pixel_size,
+    #             amplitude=amplitude,
+    #             theta=theta,
+    #             phi=phi,
+    #             wavelength=self.wavelength,
+    #         )
+    #     elif type == 'gaussian_beam':
+    #         source_values, source_position = wavesim.utilities.create_source.gaussian_beam(
+    #             shape=shape,
+    #             origin=origin,
+    #             position=position,
+    #             source_plane=source_plane, 
+    #             pixel_size=self.pixel_size,
+    #             amplitude=amplitude,
+    #             theta=theta,
+    #             phi=phi,
+    #             wavelength=self.wavelength,
+    #             alpha=alpha,
+    #             sigma=sigma,
+    #         )
+    #     elif type == 'custom':
+    #         assert source_values is not None, 'For a custom source, input a source array of shape same as the permittivity to the source_values argument'
 
-            assert source_values.shape == self.n_size
+    #         assert source_values.shape == self.n_size
 
-            source_position = [0, 0, 0]
-        else:
-            raise ValueError(f"Source type should be in ['point_source', 'plane_wave', 'gaussian_beam', 'custom']. Invalid type: {type}")
+    #         source_position = [0, 0, 0]
+    #     else:
+    #         raise ValueError(f"Source type should be in ['point_source', 'plane_wave', 'gaussian_beam', 'custom']. Invalid type: {type}")
 
-        # Create a SparseArray for the sources
-        top_left = [s.start for s in self.roi]
-        shape = self.permittivity.shape
-        for _ in range(3 - len(shape)):
-            shape += (1,)
+    #     # Create a SparseArray for the sources
+    #     top_left = [s.start for s in self.roi]
+    #     shape = self.permittivity.shape
+    #     for _ in range(3 - len(shape)):
+    #         shape += (1,)
 
-        if self.vectorial:
-            # Add polarization dimension to the following variables 
-            self.roi = (slice(None),) + self.roi
-            top_left = [0] + top_left
-            shape = (3,) + shape
-        data = [self.factory(source_values, dtype=self.permittivity.dtype)]
-        positions = [np.asarray(source_position) + np.asarray(top_left)]
-        self.sources = SparseArray(data, at=positions, shape=shape)
+    #     if self.vectorial:
+    #         # Add polarization dimension to the following variables 
+    #         self.roi = (slice(None),) + self.roi
+    #         top_left = [0] + top_left
+    #         shape = (3,) + shape
+    #     data = [self.factory(source_values, dtype=self.permittivity.dtype)]
+    #     positions = [np.asarray(source_position) + np.asarray(top_left)]
+    #     self.sources = SparseArray(data, at=positions, shape=shape)
 
     @abstractmethod
     def simulate(
         self,
+        source: Source,
         max_iterations: int,
         threshold: float,
         alpha: float,
@@ -164,7 +165,8 @@ class WaveSimSolver(Solver):
         use_gpu: bool = True,
         **kwargs,
     ):
-        print('Running WaveSim...')
+        self.name = 'WaveSim'
+        print(f'Running {self.name}...')
         for key, value in kwargs.items():
             setattr(self, key, value)
         super().__init__(
@@ -196,18 +198,21 @@ class WaveSimSolver(Solver):
             strength=1.0, 
             periodic=self.periodic)
 
-    def source(self, type, position, amplitude = 1, source_values = None, shape = None, origin = None, source_plane = None, theta = None, phi = None, alpha = None, sigma = None):
-        return super().source(type, position, amplitude, source_values, shape, origin, source_plane, theta, phi, alpha, sigma)
+    # def source(self, type, position, amplitude = 1, source_values = None, shape = None, origin = None, source_plane = None, theta = None, phi = None, alpha = None, sigma = None):
+    #     return super().source(type, position, amplitude, source_values, shape, origin, source_plane, theta, phi, alpha, sigma)
 
     def simulate(
         self, 
+        source: Source,
         max_iterations: int = 100000,
         threshold: float = 1.0e-6,
         alpha: float = 0.75,
         crop_boundaries: bool = True,
         callback: Optional[Callable] = None,
     ):
-        if self.vectorial:
+        sources = source.set_source(self.pixel_size, self.permittivity, self.factory, self.roi)
+
+        if source.vectorial:
             domain = wavesim.maxwelldomain.Maxwell
         else:
             domain = wavesim.helmholtzdomain.Helmholtz
@@ -221,7 +226,7 @@ class WaveSimSolver(Solver):
         start = time()
         u, iterations, residual_norm = wavesim.iteration.preconditioned_richardson(
             domain,
-            self.sources,
+            sources,
             alpha=alpha,
             max_iterations=max_iterations,
             threshold=threshold,
@@ -230,7 +235,7 @@ class WaveSimSolver(Solver):
         sim_time = time() - start
         # crop the field
         if crop_boundaries:
-            u = u[*self.roi].squeeze()
+            u = u[*source.roi].squeeze()
         return u, iterations, sim_time
 
 
@@ -249,7 +254,8 @@ class MacroMaxSolver(Solver):
         use_gpu: bool = True,
         **kwargs,
     ):
-        print('Running MacroMax...')
+        self.name = 'MacroMax'
+        print(f'Running {self.name}...')
         for key, value in kwargs.items():
             setattr(self, key, value)
         super().__init__(
@@ -316,6 +322,7 @@ class MacroMaxSolver(Solver):
 
     def simulate(
         self,
+        source: Source,
         max_iterations: int = 100000,
         threshold: float = 1.0e-6,
         crop_boundaries: bool = True,
@@ -356,7 +363,8 @@ class MeepSolver(Solver):
         boundary_width: float = 1.,
         **kwargs,
     ):
-        print('Running Meep...')
+        self.name = 'Meep'
+        print(f'Running {self.name}...')
         for key, value in kwargs.items():
             setattr(self, key, value)
         super().__init__(
@@ -471,6 +479,7 @@ class MeepSolver(Solver):
 
     def simulate(
         self, 
+        source: Source,
     ):
         sim = mp.Simulation(
             cell_size=self.cell_size,

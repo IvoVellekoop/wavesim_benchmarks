@@ -189,6 +189,16 @@ def analytical_solution(x: Sequence[float], wavelength: float):
     return u_theory
 
 
+def max_abs_error(e, e_true):
+    """(Normalized) Maximum Absolute Error (MAE) ||e-e_true||_{inf} / ||e_true||
+
+    :param e: Computed field
+    :param e_true: True field
+    :return: (Normalized) MAE
+    """
+    return np.max(np.abs(e - e_true)) / np.linalg.norm(e_true)
+
+
 def relative_error(e, e_true):
     """Relative error ``⟨|e-e_true|^2⟩ / ⟨|e_true|^2⟩``
 

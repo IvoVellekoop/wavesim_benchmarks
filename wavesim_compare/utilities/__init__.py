@@ -5,6 +5,7 @@ from .utilities import (
     svmodes,
     create_sphere,
     analytical_solution,
+    max_abs_error,
     relative_error,
     normalize
 )
