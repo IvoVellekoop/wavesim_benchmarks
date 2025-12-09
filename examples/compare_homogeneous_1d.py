@@ -15,6 +15,12 @@ boundary_width = 10  # boundary width in micrometer (μm)
 # Medium/Structure/Permittivity
 sim_size = 20  # size of simulation domain in x direction in micrometer (μm)
 
+source = Source(
+    type = 'point_source', 
+    position=[sim_size/2, 0, 0],  # source center position in the center of the domain in micrometer (μm)
+    shape = None,
+)
+
 # pixel_size = wavelength / 10  # pixel size in micrometer (μm)
 pixel_sizes = wavelength / np.array([3, 4])  # , 10, 20
 
@@ -25,20 +31,7 @@ for pixel_size in pixel_sizes:
     c = c - c[int(sim_size/2/pixel_size)]
     u_ref = analytical_solution(c, wavelength)
 
-    # source input can be given here. for each pixel size. i.e. 
-    # initialize source class here
-
-    source = Source(
-        type = 'point_source', 
-        position=[sim_size/2, 0, 0],  # source center position in the center of the domain in micrometer (μm)
-        shape = None,
-    )
-
-    # then give the source object to simulate, and that is where it 
-    # will call a set_source() function in the source class, and the 
-    # source will be created based on each solver? How to do that??
-
-    for solver in [WaveSimSolver]:#, MacroMaxSolver, MeepSolver]:
+    for solver in [WaveSimSolver, MacroMaxSolver]:#, MeepSolver]:
         s = solver(
             medium = 'free_space', 
             sim_size = sim_size,
@@ -47,12 +40,6 @@ for pixel_size in pixel_sizes:
             boundary_width = boundary_width, 
             periodic = [False, True, True]  # for WaveSim
         )
-
-        # s.source(
-        #     type = 'point_source', 
-        #     position=[sim_size/2, 0, 0],  # source center position in the center of the domain in micrometer (μm)
-        #     shape = None,
-        # )
 
         u, iterations, sim_time = s.simulate(source)
 
@@ -69,8 +56,3 @@ for pixel_size in pixel_sizes:
         data = f"Solver {s.name}; pixel size {s.pixel_size:.2f}; MAE {mae:.2e}; RE {re:.2e}; " + stats + "\n"
         with open('logs/log_compare_homogeneous_1D.txt', 'a') as file:
             file.write(data)
-
-        # # Plot the results
-        # plot_computed_and_reference(u, u_ref, pixel_size, re)
-
-        # print('-'*50)

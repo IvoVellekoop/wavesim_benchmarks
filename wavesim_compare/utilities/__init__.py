@@ -9,3 +9,5 @@ from .utilities import (
     relative_error,
     normalize
 )
+
+um = 1.e-6
