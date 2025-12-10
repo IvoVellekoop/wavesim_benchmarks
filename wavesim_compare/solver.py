@@ -4,9 +4,9 @@ import meep as mp
 import numpy as np
 from time import time
 from abc import ABCMeta, abstractmethod
-from typing import Callable, Optional, Sequence
+from typing import Callable, Optional
 from wavesim.engine.index_utils import shape_like
-from wavesim.engine import CupyArray, NumpyArray, SparseArray
+from wavesim.engine import CupyArray, NumpyArray
 from .source import Source
 from .utilities import um
 
@@ -15,7 +15,7 @@ mp.verbosity(0)
 class Solver(metaclass=ABCMeta):
     """Base class for all solvers
 
-    This base class defines the interface for variables/parmeters and 
+    This base class defines the interface for variables/parameters and
     operations that are common for all solvers (WaveSim, MacroMax, 
     Meep and any others that are added in the future).
 
@@ -39,6 +39,9 @@ class Solver(metaclass=ABCMeta):
         self.wavelength = wavelength
         self.pixel_size = float(pixel_size)
         self.boundary_width = boundary_width
+
+        self.roi = None
+        self.permittivity = None
 
         if pixel_size >= wavelength / 2:
             raise ValueError("Pixel size must be < wavelength/2")
@@ -216,6 +219,7 @@ class MacroMaxSolver(Solver):
         max_iterations: int = 100000,
         threshold: float = 1.0e-6,
         crop_boundaries: bool = True,
+        **kwargs,
     ):
         sources = source.generate_source_macromax(self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi)
         if source.vectorial:
@@ -232,13 +236,14 @@ class MacroMaxSolver(Solver):
             dtype=np.complex64, 
             callback=lambda s: s.residue > threshold and s.iteration < max_iterations)
         sim_time = time() - start
+        u = solution.E.squeeze()
         # crop the field
         if crop_boundaries:
             ndim = self.permittivity.ndim + source.vectorial  # permittivity dims + if vectorial, polarization dim
-            u = solution.E.squeeze()[*self.roi[:ndim]]
+            u = u[*self.roi[:ndim]]
         u = u * 1e12  # Scale to Volt·micrometer^{-1} (V·μm^{-1})
         iterations = solution.iteration
-        residual_norm = solution.residue
+        # residual_norm = solution.residue
 
         return u, iterations, sim_time
 
@@ -257,6 +262,8 @@ class MeepSolver(Solver):
         boundary_width: float = 1.,
         **kwargs,
     ):
+        self.geometry = None
+
         self.name = 'Meep'
         print(f'Running {self.name}...')
         for key, value in kwargs.items():
@@ -281,7 +288,7 @@ class MeepSolver(Solver):
             self.cell_size_nonpml = mp.Vector3(*self.sim_size, 0)
             self.dimensions = 2
         elif len(self.sim_size) == 3:
-            self.cell_size = mp.Vector3((s + 2 * boundary_width for s in self.sim_size))
+            self.cell_size = mp.Vector3(*(s + 2 * boundary_width for s in self.sim_size))
             self.cell_size_nonpml = mp.Vector3(*self.sim_size)
             self.dimensions = 3
         else:
@@ -307,6 +314,7 @@ class MeepSolver(Solver):
     def simulate(
         self, 
         source: Source,
+        **kwargs,
     ):
         sources = source.generate_source_meep(self.wavelength, self.pixel_size, self.n_size, self.boundary_width)
         sim = mp.Simulation(
