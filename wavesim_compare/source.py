@@ -101,39 +101,50 @@ class Source:
         shape = np.array(self.shape) * um if self.shape is not None else self.shape
         return self.generate_source(wavelength, pixel_size, n_size, factory, roi, position, shape).gather().squeeze()
 
-    def generate_source_meep(self, wavelength, pixel_size, n_size, factory, roi):
-        if source_plane is not None:
-            source_plane = ''.join(sorted(source_plane.lower()))
+    def generate_source_meep(self, wavelength, pixel_size, n_size, boundary_width):#, factory, roi): #, sim_size, boundary_width):#
+        if self.source_plane is not None:
+            self.source_plane = ''.join(sorted(self.source_plane.lower()))
 
-        self.vectorial = polarization_(self.position)
+        sim_size = n_size * pixel_size
+
+        # top_left = [s.start for s in roi]
+        # shape = n_size
+        # for _ in range(3 - len(shape)):
+        #     shape += (1,)
+
+        # if self.vectorial:
+        #     # Add polarization dimension to the following variables
+        #     top_left = [0] + top_left
+        #     shape = (3,) + shape
+
         p = self.position[0] if self.vectorial else None
         position = np.asarray(self.position)
 
-        check_source_parameters(position=position, shape=self.shape, source_plane=source_plane)
+        check_source_parameters(position=position, shape=self.shape, source_plane=self.source_plane)
 
-        if type == 'point_source':
-            self.sources = [
+        if self.type == 'point_source':
+            sources = [
                 mp.Source(
                     mp.GaussianSource(frequency=1 / wavelength, width=1),  # frequency in  micrometer^{-1} (μm^{-1})
                     component=mp.Ex,  # electric field component
-                    center=mp.Vector3(self.sim_size/2 - position),
+                    center=mp.Vector3(sim_size/2 - position),
                     amplitude=self.amplitude
                 )
             ]
-        elif type == 'plane_wave':
+        elif self.type == 'plane_wave':
             source_size = position
-            source_size[self.vectorial:] = position[self.vectorial:] + 2 * self.boundary_width
-            if source_plane == 'x':
+            source_size[self.vectorial:] = position[self.vectorial:] + 2 * boundary_width
+            if self.source_plane == 'x':
                 size = mp.Vector3(x=source_size), 
-            elif source_plane == 'y':
+            elif self.source_plane == 'y':
                 size = mp.Vector3(y=source_size), 
-            elif source_plane == 'z':
+            elif self.source_plane == 'z':
                 size = mp.Vector3(z=source_size), 
-            elif source_plane == 'xy':
+            elif self.source_plane == 'xy':
                 size = mp.Vector3(x=source_size, y=source_size), 
-            elif source_plane == 'yz':
+            elif self.source_plane == 'yz':
                 size = mp.Vector3(y=source_size, z=source_size), 
-            elif source_plane == 'xz':
+            elif self.source_plane == 'xz':
                 size = mp.Vector3(x=source_size, z=source_size), 
             
             if p==0:
@@ -145,11 +156,12 @@ class Source:
             else:
                 raise ValueError("Invalid polarization axis")
 
-            self.sources = [
+            sources = [
                 mp.Source(
-                    mp.ContinuousSource(frequency=1 / wavelength, is_integrated=True), 
+                    # mp.ContinuousSource(frequency=1 / wavelength, is_integrated=True), 
+                    mp.GaussianSource(frequency=1 / wavelength, is_integrated=True), 
                     component=component,
-                    center=mp.Vector3(-self.sim_size[1]/2),
+                    center=mp.Vector3(-sim_size[1]/2),
                     size=size,
                     amplitude=self.amplitude
                 )
@@ -164,3 +176,4 @@ class Source:
         #     )
         # ]
 
+        return sources

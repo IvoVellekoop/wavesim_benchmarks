@@ -5,35 +5,31 @@ sys.path.append('.')
 from wavesim_compare.source import Source
 from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
 from wavesim_compare.utilities import analytical_solution, max_abs_error, relative_error
-from wavesim_compare.utilities.plotting import plot_computed_and_reference
-
+from examples import *
 
 # Parameters
 wavelength = 1  # wavelength in micrometer (μm)
-boundary_width = 10  # boundary width in micrometer (μm)
-
-# Medium/Structure/Permittivity
+boundary_width = 4  # boundary width in micrometer (μm)
 sim_size = 20  # size of simulation domain in x direction in micrometer (μm)
 
 source = Source(
     type = 'point_source', 
     position=[sim_size/2, 0, 0],  # source center position in the center of the domain in micrometer (μm)
-    shape = None,
 )
 
-# pixel_size = wavelength / 10  # pixel size in micrometer (μm)
-pixel_sizes = wavelength / np.array([3, 4])  # , 10, 20
-
-# Loop over pixel_sizes
+# Loop solvers over pixel_sizes
+pixel_sizes = wavelength / np.array([3, 4, 10, 20])  # pixel sizes in micrometer (μm)
 for pixel_size in pixel_sizes:
+    print(f'pixel size: {pixel_size:.2f}')
+
     # Compute the analytical solution
     c = np.arange(0, sim_size, pixel_size)
     c = c - c[int(sim_size/2/pixel_size)]
     u_ref = analytical_solution(c, wavelength)
 
-    for solver in [WaveSimSolver, MacroMaxSolver]:#, MeepSolver]:
+    for solver in [WaveSimSolver, MacroMaxSolver, MeepSolver]:
         s = solver(
-            medium = 'free_space', 
+            medium = 'homogeneous', 
             sim_size = sim_size,
             wavelength = wavelength,
             pixel_size = pixel_size,
@@ -43,16 +39,15 @@ for pixel_size in pixel_sizes:
 
         u, iterations, sim_time = s.simulate(source)
 
-        stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; Time per iteration {sim_time / iterations:.4f} s"
-        print(stats)
-
         # Compute maximum absolute error and relative error with respect to the analytical solution
         mae = max_abs_error(u, u_ref)
         re = relative_error(u, u_ref)
-        # print(f"Maximum absolute error with reference: {mae:.2e}")
-        # print(f"Relative error with reference: {re:.2e}")
+
+        stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; MAE {mae:.2e}; RE {re:.2e}"
+        print(f"{stats}")
 
         # Save log
-        data = f"Solver {s.name}; pixel size {s.pixel_size:.2f}; MAE {mae:.2e}; RE {re:.2e}; " + stats + "\n"
+        data = f"Solver {s.name}; pixel size {pixel_size:.2f}; " + stats + "\n"
         with open('logs/log_compare_homogeneous_1D.txt', 'a') as file:
             file.write(data)
+    print('-'*100)

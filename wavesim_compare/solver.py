@@ -49,18 +49,25 @@ class Solver(metaclass=ABCMeta):
         else:
             self.n_size = self.n_size.astype(int)
 
+        self.boundary_width_voxels = (np.asarray(self.boundary_width) / self.pixel_size).astype(int)  # Boundary width in voxels
+
     def set_permittivity(self):
         if isinstance(self.medium, str):
-            if self.medium == 'free_space':
+            if self.medium == 'homogeneous':
                 self.permittivity = np.full(
                     shape=self.n_size, 
                     fill_value=self.refractive_index, 
                     dtype=np.complex64
                 )
 
-    @abstractmethod
     def pad_permittivity(self):
-        ...
+        # permittivity shape adjusted to include the absorbing boundaries
+        self.permittivity = np.pad(self.permittivity, self.boundary_width_voxels, mode='edge')
+
+    def get_roi(self):
+        self.roi = tuple(slice(self.boundary_width_voxels, -self.boundary_width_voxels) for _ in range(self.permittivity.ndim))
+        for _ in range(3 - self.permittivity.ndim):
+            self.roi += (slice(0, None),)
 
     @abstractmethod
     def simulate(
@@ -116,8 +123,6 @@ class WaveSimSolver(Solver):
         self.pad_permittivity()
     
     def pad_permittivity(self):
-        # permittivity shape adjusted to include the absorbing boundaries
-        self.boundary_width_voxels = (np.asarray(self.boundary_width) / self.pixel_size).astype(int)  # Boundary width in voxels
         self.permittivity, self.roi = wavesim.utilities.add_absorbing_boundaries(
             self.factory(self.permittivity), 
             self.boundary_width_voxels, 
@@ -196,6 +201,7 @@ class MacroMaxSolver(Solver):
         self.factory = CupyArray if use_gpu else NumpyArray  # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
         super().set_permittivity()
         self.pad_permittivity()
+        super().get_roi()
 
         # Grid
         self.grid_shape = self.permittivity.shape
@@ -203,14 +209,6 @@ class MacroMaxSolver(Solver):
 
         # absorbing boundary
         self.bound = macromax.bound.LinearBound(self.grid, thickness=self.boundary_width)
-
-    def pad_permittivity(self):
-        # permittivity shape adjusted to include the absorbing boundaries
-        self.boundary_width_voxels = (np.asarray(self.boundary_width) / self.pixel_size).astype(int)  # Boundary width in voxels
-        self.permittivity = np.pad(self.permittivity, self.boundary_width_voxels, mode='edge')
-        self.roi = tuple(slice(self.boundary_width_voxels, -self.boundary_width_voxels) for _ in range(self.permittivity.ndim))
-        for _ in range(3 - self.permittivity.ndim):
-            self.roi += (slice(0, None),)
 
     def simulate(
         self,
@@ -296,97 +294,21 @@ class MeepSolver(Solver):
 
         self.boundary_layers = [mp.PML(boundary_width)]
 
+        super().set_permittivity()
         self.set_permittivity()
+        super().pad_permittivity()
+        super().get_roi()
 
     def set_permittivity(self):
         if isinstance(self.medium, str):
-            if self.medium == 'free_space':
+            if self.medium == 'homogeneous':
                 self.geometry = []
-
-    def pad_permittivity(self):
-        ...
-
-    # def source(
-    #     self, 
-    #     type, 
-    #     position, 
-    #     amplitude = 1, 
-    #     source_values = None, 
-    #     shape = None, 
-    #     origin = None, 
-    #     source_plane = None, 
-    #     theta = None, 
-    #     phi = None, 
-    #     alpha = None, 
-    #     sigma = None
-    # ):
-    #     if source_plane is not None:
-    #         source_plane = ''.join(sorted(source_plane.lower()))
-
-    #     self.vectorial = wavesim.utilities.create_source.polarization_(position)
-    #     p = position[0] if self.vectorial else None
-    #     self.position = np.asarray(position)
-
-    #     wavesim.utilities.create_source.check_source_parameters(position=self.position, shape=shape, source_plane=source_plane)
-
-    #     if type == 'point_source':
-    #         self.sources = [
-    #             mp.Source(
-    #                 mp.GaussianSource(frequency=1 / self.wavelength, width=1),  # frequency in  micrometer^{-1} (μm^{-1})
-    #                 component=mp.Ex,  # electric field component
-    #                 center=mp.Vector3(self.sim_size/2 - self.position),
-    #                 amplitude=amplitude
-    #             )
-    #         ]
-    #     elif type == 'plane_wave':
-    #         source_size = self.position
-    #         source_size[self.vectorial:] = self.position[self.vectorial:] + 2 * self.boundary_width
-    #         if source_plane == 'x':
-    #             size = mp.Vector3(x=source_size), 
-    #         elif source_plane == 'y':
-    #             size = mp.Vector3(y=source_size), 
-    #         elif source_plane == 'z':
-    #             size = mp.Vector3(z=source_size), 
-    #         elif source_plane == 'xy':
-    #             size = mp.Vector3(x=source_size, y=source_size), 
-    #         elif source_plane == 'yz':
-    #             size = mp.Vector3(y=source_size, z=source_size), 
-    #         elif source_plane == 'xz':
-    #             size = mp.Vector3(x=source_size, z=source_size), 
-            
-    #         if p==0:
-    #             component = mp.Ex
-    #         elif p==1:
-    #             component = mp.Ey
-    #         elif p==2:
-    #             component = mp.Ez
-    #         else:
-    #             raise ValueError("Invalid polarization axis")
-
-    #         self.sources = [
-    #             mp.Source(
-    #                 mp.ContinuousSource(frequency=1 / self.wavelength, is_integrated=True), 
-    #                 component=component,
-    #                 center=mp.Vector3(-self.sim_size[1]/2),
-    #                 size=size,
-    #                 amplitude=amplitude
-    #             )
-    #         ]
-
-    #     # # use this generic source generation instead
-    #     # self.sources = [
-    #     #     mp.Source(
-    #     #         mp.ContinuousSource(frequency=1 / self.wavelength),
-    #     #         component=component,
-    #     #         amp_data=source.generate_source()
-    #     #     )
-    #     # ]
 
     def simulate(
         self, 
         source: Source,
     ):
-        sources = source.generate_source_meep()
+        sources = source.generate_source_meep(self.wavelength, self.pixel_size, self.n_size, self.boundary_width)
         sim = mp.Simulation(
             cell_size=self.cell_size,
             resolution=self.resolution,
