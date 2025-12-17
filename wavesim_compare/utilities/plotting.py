@@ -2,8 +2,8 @@ import numpy as np
 from matplotlib import colors
 import matplotlib.pyplot as plt
 from time import localtime, strftime
-
 from matplotlib.colors import LinearSegmentedColormap
+
 from .utilities import normalize, relative_error
 
 cm_data = [
@@ -301,12 +301,14 @@ def plot_computed(u, pixel_size, normalize_u=True, cmap="inferno", log=False, sh
             u = normalize(u, a=1e-10 if min_val == 0 else 0.01 * min_val)
 
         extent = np.array([0, u.shape[0], u.shape[1], 0]) * pixel_size
-        plt.imshow(u.T, cmap=cmap, extent=extent, norm=colors.LogNorm() if log else None)
-        plt.xlabel(r"$x~(\mu m)$")
-        plt.ylabel(r"$y~(\mu m)$")
-        cbar = plt.colorbar(fraction=0.046, pad=0.04)
+        fig = plt.figure()
+        ax = plt.gca()
+        im = ax.imshow(u.T, cmap=cmap, extent=extent, norm=colors.LogNorm() if log else None)
+        ax.set_xlabel(r"$x~(\mu m)$")
+        ax.set_ylabel(r"$y~(\mu m)$")
+        cax = fig.add_axes([ax.get_position().x1+0.01,ax.get_position().y0,0.02,ax.get_position().height])
+        cbar = plt.colorbar(im, cax=cax)
         cbar.ax.set_title(r"$|E|$")
-        plt.tight_layout()
 
         if filename is None:
             filename = f'logs/fig2d_{date_time}'
@@ -378,6 +380,8 @@ def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True,
             b = None
 
         extent = np.array([0, u.shape[0], u.shape[1], 0]) * pixel_size
+        fraction = 0.0315
+        pad = 0.04
 
         plt.figure(figsize=(10, 5))
         plt.subplot(121)
@@ -385,7 +389,7 @@ def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True,
             plt.imshow(u_ref, cmap=cmap, norm=colors.LogNorm(vmin=a, vmax=b), extent=extent)
         else:
             plt.imshow(u_ref, cmap=cmap, vmin=a, vmax=b, extent=extent)
-        cbar0 = plt.colorbar(fraction=0.046, pad=0.04)
+        cbar0 = plt.colorbar(fraction=fraction, pad=pad)
         cbar0.ax.set_title(r"$|\mathbf{x}|$")
         plt.xlabel(r"$x~(\mu m)$")
         plt.ylabel(r"$y~(\mu m)$")
@@ -396,7 +400,7 @@ def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True,
             plt.imshow(u, cmap=cmap, norm=colors.LogNorm(vmin=a, vmax=b), extent=extent)
         else:
             plt.imshow(u, cmap=cmap, vmin=a, vmax=b, extent=extent)
-        cbar0 = plt.colorbar(fraction=0.046, pad=0.04)
+        cbar0 = plt.colorbar(fraction=fraction, pad=pad)
         cbar0.ax.set_title(r"$|\mathbf{x}|$")
         plt.xlabel(r"$x~(\mu m)$")
         plt.ylabel(r"$y~(\mu m)$")
