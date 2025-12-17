@@ -5,7 +5,6 @@ sys.path.append('.')
 from wavesim_compare.source import Source
 from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
 from wavesim_compare.utilities import analytical_solution, max_abs_error, relative_error
-from examples import *
 
 # Parameters
 wavelength = 1  # wavelength in micrometer (μm)
@@ -13,8 +12,8 @@ boundary_width = 4  # boundary width in micrometer (μm)
 sim_size = 20  # size of simulation domain in x direction in micrometer (μm)
 
 source = Source(
-    type = 'point_source', 
-    position=[sim_size/2, 0, 0],  # source center position in the center of the domain in micrometer (μm)
+    type='point_source',
+    position=[sim_size/2, 0, 0],  # source top left position in (x, y, z) in micrometer (μm)
 )
 
 # Loop solvers over pixel_sizes
@@ -29,12 +28,12 @@ for pixel_size in pixel_sizes:
 
     for solver in [WaveSimSolver, MacroMaxSolver, MeepSolver]:
         s = solver(
-            medium = 'homogeneous', 
-            sim_size = sim_size,
-            wavelength = wavelength,
-            pixel_size = pixel_size,
-            boundary_width = boundary_width, 
-            periodic = [False, True, True]  # for WaveSim
+            medium='homogeneous', 
+            sim_size=sim_size,
+            wavelength=wavelength,
+            pixel_size=pixel_size,
+            boundary_width=boundary_width, 
+            periodic=[False, True, True]  # for WaveSim
         )
 
         u, iterations, sim_time = s.simulate(source)
