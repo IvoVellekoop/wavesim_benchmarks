@@ -32,6 +32,7 @@ class Solver(metaclass=ABCMeta):
             wavelength: float,
             pixel_size: float,
             boundary_width: float,
+            permittivity: np.ndarray | None = None
         ):
         self.medium = medium
         self.sim_size = sim_size
@@ -39,9 +40,9 @@ class Solver(metaclass=ABCMeta):
         self.wavelength = wavelength
         self.pixel_size = float(pixel_size)
         self.boundary_width = boundary_width
+        self.permittivity = permittivity
 
         self.roi = None
-        self.permittivity = None
 
         if pixel_size >= wavelength / 2:
             raise ValueError("Pixel size must be < wavelength/2")
@@ -62,6 +63,8 @@ class Solver(metaclass=ABCMeta):
                     fill_value=self.refractive_index, 
                     dtype=np.complex64
                 )
+            elif self.medium == 'custom':
+                assert self.permittivity is not None, 'For a custom permittivity, input a permittivity array'
 
     def pad_permittivity(self):
         # permittivity shape adjusted to include the absorbing boundaries
@@ -91,13 +94,14 @@ class WaveSimSolver(Solver):
     def __init__(
         self, 
         *, 
-        medium,
-        sim_size,
-        wavelength,
-        pixel_size,
+        medium: str,
+        sim_size: shape_like,
+        wavelength: float,
+        pixel_size: float,
         refractive_index: complex = 1. + 0j,
         boundary_width: float = 1.,
-        periodic: tuple[bool, bool, bool] = None,
+        permittivity: np.ndarray | None = None,
+        periodic: tuple[bool, bool, bool] | None = None,
         use_gpu: bool = True,
         **kwargs,
     ):
@@ -112,6 +116,7 @@ class WaveSimSolver(Solver):
             wavelength=wavelength,
             pixel_size=pixel_size,
             boundary_width=boundary_width,
+            permittivity=permittivity,
         )
 
         self.periodic = periodic
@@ -139,8 +144,8 @@ class WaveSimSolver(Solver):
         threshold: float = 1.0e-6,
         alpha: float = 0.75,
         crop_boundaries: bool = True,
-        callback: Optional[Callable] = None,
-    ):
+        callback: Optional[Callable] | None = None,
+    ) -> tuple[np.ndarray, int, float]:
         sources = source.generate_source(self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi)
 
         if source.vectorial:
@@ -158,9 +163,9 @@ class WaveSimSolver(Solver):
         )
 
         start = time()
-        u, iterations, residual_norm = wavesim.iteration.preconditioned_richardson(
+        u, iterations, _ = wavesim.iteration.preconditioned_richardson(
             domain,
-            sources,
+            source=sources,
             alpha=alpha,
             max_iterations=max_iterations,
             threshold=threshold,
@@ -170,6 +175,11 @@ class WaveSimSolver(Solver):
         # crop the field
         if crop_boundaries:
             u = u[*self.roi].squeeze()
+
+        # Only output the same polarization component as the source
+        if source.vectorial:
+            u = u[source.position[0], ...]
+
         return u, iterations, sim_time
 
 
@@ -179,12 +189,13 @@ class MacroMaxSolver(Solver):
     def __init__(
         self, 
         *, 
-        medium,
-        sim_size,
-        wavelength,
-        pixel_size,
+        medium: str,
+        sim_size: shape_like,
+        wavelength: float,
+        pixel_size: float,
         refractive_index: complex = 1. + 0j,
         boundary_width: float = 1.,
+        permittivity: np.ndarray | None = None,
         use_gpu: bool = True,
         **kwargs,
     ):
@@ -199,6 +210,7 @@ class MacroMaxSolver(Solver):
             wavelength=wavelength * um,
             pixel_size=pixel_size * um,
             boundary_width=boundary_width * um,
+            permittivity=permittivity,
         )
 
         self.factory = CupyArray if use_gpu else NumpyArray  # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
@@ -222,8 +234,8 @@ class MacroMaxSolver(Solver):
         **kwargs,
     ):
         sources = source.generate_source_macromax(self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi)
-        if source.vectorial:
-            self.roi = (slice(None),) + self.roi
+        # if source.vectorial:
+        #     self.roi = (slice(None),) + self.roi
 
         start = time()
         solution = macromax.solve(
@@ -237,11 +249,18 @@ class MacroMaxSolver(Solver):
             callback=lambda s: s.residue > threshold and s.iteration < max_iterations)
         sim_time = time() - start
         u = solution.E.squeeze()
+
+        # Only output the same polarization component as the source
+        if source.vectorial:
+            u = u[source.position[0], ...]
+
         # crop the field
         if crop_boundaries:
-            ndim = self.permittivity.ndim + source.vectorial  # permittivity dims + if vectorial, polarization dim
+            ndim = self.permittivity.ndim #+ source.vectorial  # permittivity dims + if vectorial, polarization dim
             u = u[*self.roi[:ndim]]
+
         u = u * 1e12  # Scale to Volt·micrometer^{-1} (V·μm^{-1})
+
         iterations = solution.iteration
         # residual_norm = solution.residue
 
@@ -254,10 +273,10 @@ class MeepSolver(Solver):
     def __init__(
         self, 
         *, 
-        medium,
-        sim_size,
-        wavelength,
-        pixel_size,
+        medium: str,
+        sim_size: shape_like,
+        wavelength: float,
+        pixel_size: float,
         refractive_index: complex = 1. + 0j,
         boundary_width: float = 1.,
         **kwargs,
@@ -314,6 +333,7 @@ class MeepSolver(Solver):
     def simulate(
         self, 
         source: Source,
+        threshold: float = 1.0e-6,
         **kwargs,
     ):
         sources = source.generate_source_meep(self.wavelength, self.pixel_size, self.n_size, self.boundary_width)
@@ -328,12 +348,12 @@ class MeepSolver(Solver):
         )
     
         # Take the Fourier transform of Ex using add_dft_fields
-        dft_obj = sim.add_dft_fields([mp.Ex], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
+        dft_obj = sim.add_dft_fields([source.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
 
         start = time()
-        # sim.run(until=30)
+        sim.run(until=30)
         # sim.run(until=mp.stop_when_dft_decayed(tol=threshold))
-        sim.run(until_after_sources=100)  # Default 100 in example https://meep.readthedocs.io/en/stable/Python_Tutorials/Frequency_Domain_Solver/
+        # sim.run(until_after_sources=100)  # Default 100 in example https://meep.readthedocs.io/en/stable/Python_Tutorials/Frequency_Domain_Solver/
 
         # sim.init_sim()
         # sim.solve_cw(tol=threshold, maxiters=max_iterations)
@@ -341,14 +361,14 @@ class MeepSolver(Solver):
 
         # Get the electric field data
         # time-domain solver and then dft to get frequency-domain field
-        u = sim.get_dft_array(dft_obj, mp.Ex, 0)
+        u = sim.get_dft_array(dft_obj, source.component, 0)
         # The numerical solution needs the following tweaks to somewhat match the analytic solution
         roi = tuple(slice(1, -1) for _ in range(self.dimensions))
         u = u[*roi]
         # The factor below gives the best match with the analytical solution
         # u *= (-1j * 1e-2 * 0.78)
         # convert to resolution dependent factor
-        u *= (-1j * 1e-1 * 1.56 / self.resolution)
+        u *= (-1j * 1e-1 * 1.56 / (self.resolution ** self.dimensions))
 
         iterations = sim.timestep()
 

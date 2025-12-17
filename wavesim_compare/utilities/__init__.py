@@ -1,5 +1,6 @@
 from . import plotting
 from . import utilities
+from . import convert_gds_to_stl
 from .plotting import plot_computed, plot_computed_and_reference
 from .utilities import (
     svmodes,
@@ -9,5 +10,6 @@ from .utilities import (
     relative_error,
     normalize
 )
+from .convert_gds_to_stl import gds_to_stl
 
 um = 1.e-6
