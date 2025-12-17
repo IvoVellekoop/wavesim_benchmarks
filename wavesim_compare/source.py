@@ -2,7 +2,7 @@ import meep as mp
 import numpy as np
 from typing import Sequence
 from dataclasses import dataclass
-from wavesim.engine import SparseArray
+from wavesim.engine import CupyArray, NumpyArray, SparseArray
 from wavesim.engine.index_utils import shape_like
 from wavesim.utilities.create_source import (
     point_source, 
@@ -23,19 +23,31 @@ class Source:
     type: str
     position: Sequence[float]
     amplitude: complex = 1.0
-    source_values: np.ndarray = None
-    shape: shape_like = None
-    origin: str = None
-    source_plane: str = None
-    theta: float = None
-    phi: float = None
-    alpha: float = None
-    sigma: float = None
+    source_values: np.ndarray | None = None
+    shape: shape_like | None = None
+    origin: str | None = None
+    source_plane: str | None = None
+    theta: float | None = None
+    phi: float | None = None
+    alpha: float | None = None
+    sigma: float | None = None
 
     def __post_init__(self):
+        if self.source_plane is not None:
+            self.source_plane = ''.join(sorted(self.source_plane.lower()))
         self.vectorial = polarization_(self.position)
+        self.component = mp.Ex
 
-    def generate_source(self, wavelength, pixel_size, n_size, factory, roi, position=None, shape=None):
+    def generate_source(
+            self, 
+            wavelength: float, 
+            pixel_size: float, 
+            n_size: shape_like, 
+            factory: NumpyArray | CupyArray, 
+            roi: shape_like, 
+            position: Sequence[float] | None = None, 
+            shape: shape_like | None = None
+        ):
         # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
         position = self.position if position is None else position
         shape = self.shape if shape is None else shape
@@ -73,11 +85,21 @@ class Source:
                 sigma=self.sigma,
             )
         elif self.type == 'custom':
-            assert source_values is not None, 'For a custom source, input a source array of shape same as the permittivity to the source_values argument'
+            assert self.source_values is not None, 'For a custom source, input a source array to the source_values argument'
+            source_values = self.source_values.copy()
 
-            assert source_values.shape == n_size
+            if self.vectorial:
+                source_values = np.expand_dims(source_values, axis=0)
 
-            source_position = [0, 0, 0]
+            dims = len(n_size) + self.vectorial
+            for _ in range(dims - source_values.ndim):
+                source_values = np.expand_dims(source_values, axis=-1)
+
+            # assert self.source_values.shape == n_size  # not necessarily
+
+            source_position = np.asarray(position)
+            source_position[self.vectorial:] = source_position[self.vectorial:] / pixel_size
+            source_position = tuple(source_position.astype(int))
         else:
             raise ValueError(f"Source type should be in ['point_source', 'plane_wave', 'gaussian_beam', 'custom']. Invalid type: {self.type}")
 
@@ -102,8 +124,6 @@ class Source:
         return self.generate_source(wavelength, pixel_size, n_size, factory, roi, position, shape).gather().squeeze()
 
     def generate_source_meep(self, wavelength, pixel_size, n_size, boundary_width):#, factory, roi): #, sim_size, boundary_width):#
-        if self.source_plane is not None:
-            self.source_plane = ''.join(sorted(self.source_plane.lower()))
 
         sim_size = n_size * pixel_size
 
@@ -132,36 +152,52 @@ class Source:
                 )
             ]
         elif self.type == 'plane_wave':
-            source_size = position
-            source_size[self.vectorial:] = position[self.vectorial:] + 2 * boundary_width
+            # source_size = position
+            # source_size[self.vectorial:] = position[self.vectorial:] + 2 * boundary_width
+
+            x, y, z = 0, 0, 0
+            try:  # 3-dimensional problem
+                x, y, z = -sim_size/2
+            except ValueError:  # 2-dimensional problem
+                x, y = -sim_size/2
+            except ValueError:  # 1-dimensional problem
+                x = -sim_size/2
+
+            center = mp.Vector3(
+                x=0 if 'x' in self.source_plane else x, 
+                y=0 if 'y' in self.source_plane else y, 
+                z=0 if 'z' in self.source_plane else z, 
+            )
+
+            shape = np.asarray(self.shape) + 2 * boundary_width
             if self.source_plane == 'x':
-                size = mp.Vector3(x=source_size), 
+                size = mp.Vector3(x=shape)
             elif self.source_plane == 'y':
-                size = mp.Vector3(y=source_size), 
+                size = mp.Vector3(y=shape)
             elif self.source_plane == 'z':
-                size = mp.Vector3(z=source_size), 
+                size = mp.Vector3(z=shape)
             elif self.source_plane == 'xy':
-                size = mp.Vector3(x=source_size, y=source_size), 
+                size = mp.Vector3(x=shape[0], y=shape[1])
             elif self.source_plane == 'yz':
-                size = mp.Vector3(y=source_size, z=source_size), 
+                size = mp.Vector3(y=shape[0], z=shape[1])
             elif self.source_plane == 'xz':
-                size = mp.Vector3(x=source_size, z=source_size), 
-            
+                size = mp.Vector3(x=shape[0], z=shape[1])
+
             if p==0:
-                component = mp.Ex
+                self.component = mp.Ex
             elif p==1:
-                component = mp.Ey
+                self.component = mp.Ey
             elif p==2:
-                component = mp.Ez
+                self.component = mp.Ez
             else:
                 raise ValueError("Invalid polarization axis")
 
             sources = [
                 mp.Source(
-                    # mp.ContinuousSource(frequency=1 / wavelength, is_integrated=True), 
-                    mp.GaussianSource(frequency=1 / wavelength, is_integrated=True), 
-                    component=component,
-                    center=mp.Vector3(-sim_size[1]/2),
+                    mp.ContinuousSource(frequency=1 / wavelength, is_integrated=True), 
+                    # mp.GaussianSource(frequency=1 / wavelength, is_integrated=True), 
+                    component=self.component,
+                    center=center,
                     size=size,
                     amplitude=self.amplitude
                 )
