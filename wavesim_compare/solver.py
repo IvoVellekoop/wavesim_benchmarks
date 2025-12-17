@@ -165,7 +165,7 @@ class WaveSimSolver(Solver):
         start = time()
         u, iterations, _ = wavesim.iteration.preconditioned_richardson(
             domain,
-            source=sources,
+            sources,
             alpha=alpha,
             max_iterations=max_iterations,
             threshold=threshold,

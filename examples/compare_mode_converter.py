@@ -141,7 +141,7 @@ for pixel_size in pixel_sizes:
             periodic=(False, False, False)  # for WaveSim
         )
 
-        u, iterations, sim_time = s.simulate(source, max_iterations=1000)
+        u, iterations, sim_time = s.simulate(source)
 
         # Plot the results
         plot_computed(
