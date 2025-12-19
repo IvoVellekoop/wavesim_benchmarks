@@ -80,7 +80,7 @@ dy = pixel_size  # vertical grid spacing
 # permittivity = np.zeros()   # eps. index mesh (= n^2(x,y))
 boundary = '0000'  # 4 letter string specifying boundary conditions to be applied at the N, S, E, W edges of the computation window. '0' - field is zero immediately outside of the boundary.
 pol = 0  # polarization axis (0 for x, 1 for y, 2 for z)
-field = 'EX' if pol == 0 else 'EY'  # 'EX' for TM mode, 'EY' for TE mode, or 'scalar'
+field = 'TM' if pol == 0 else 'TE'  # 'TM' mode (EX), 'TE' mode (EY), or 'scalar'
 
 mode_profiles_n, neffs_n = svmodes(
     wavelength, 
