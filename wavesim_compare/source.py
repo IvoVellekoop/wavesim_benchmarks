@@ -140,16 +140,6 @@ class Source:
 
         sim_size = n_size * pixel_size
 
-        # top_left = [s.start for s in roi]
-        # shape = n_size
-        # for _ in range(3 - len(shape)):
-        #     shape += (1,)
-
-        # if self.vectorial:
-        #     # Add polarization dimension to the following variables
-        #     top_left = [0] + top_left
-        #     shape = (3,) + shape
-
         p = self.position[0] if self.vectorial else None
         position = np.asarray(self.position) if position is None else np.asarray(position)
         # shape = np.asarray(self.shape) if shape is None else np.asarray(shape)
@@ -233,10 +223,6 @@ class Source:
 
             for _ in range(3 - source_values.ndim):
                 source_values = np.expand_dims(source_values, axis=-1)
-
-            # source_position = np.asarray(position)
-            # # source_position[self.vectorial:] = source_position[self.vectorial:] / pixel_size
-            # # source_position = tuple(source_position.astype(int))
 
         return [
             mp.Source(
