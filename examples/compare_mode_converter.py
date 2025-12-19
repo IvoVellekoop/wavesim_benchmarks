@@ -79,8 +79,9 @@ n_size = np.array(permittivity.shape)
 sim_size = n_size * pixel_size
 
 n_core = 3.4792  # Si, waveguide
+n_cladding = 1.4457  # SiO2, cladding
 permittivity[np.where(permittivity==1)] = (n_core)**2
-permittivity[np.where(permittivity==0)] = 2.09  # SiO2, cladding
+permittivity[np.where(permittivity==0)] = (n_cladding)**2
 
 source_values, neff = svmodes(
     wavelength=wavelength,
@@ -97,8 +98,9 @@ source_values = source_values[..., 0]
 
 source = Source(
     type='custom',
-    position=[sx*pixel_size, 0, 0],  # source top left position in (x, y, z) in micrometer (μm)
-    source_values=source_values
+    position=[1, sx*pixel_size, 0, 0],  # source top left position in (x, y, z) in micrometer (μm)
+    source_values=source_values,
+    source_plane='yz'
 )
 
 # Loop solvers over pixel_sizes
@@ -107,13 +109,15 @@ pixel_sizes = np.array([pixel_size])  # pixel sizes in micrometer (μm)
 for pixel_size in pixel_sizes:
     print(f'pixel size: {pixel_size:.2f}')
 
-    for solver in [WaveSimSolver, MacroMaxSolver]: # , MeepSolver
+    for solver in [WaveSimSolver, MacroMaxSolver, MeepSolver]:
         s = solver(
             medium='custom', 
             sim_size=sim_size,
             wavelength=wavelength,
             pixel_size=pixel_size,
             boundary_width=boundary_width, 
+            refractive_index_medium1=n_cladding,  # background refractive index (here, cladding)
+            refractive_index_medium2=n_core,  # structure refractive index (here, waveguide (core))
             permittivity=permittivity, 
             periodic=(False, False, False)  # for WaveSim
         )

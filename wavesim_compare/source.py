@@ -48,7 +48,6 @@ class Source:
             position: Sequence[float] | None = None, 
             shape: shape_like | None = None
         ):
-        # Check if problem is scalar or vector (3 or 4 elements in source position tuple, respectively)
         position = self.position if position is None else position
         shape = self.shape if shape is None else shape
 
@@ -117,13 +116,27 @@ class Source:
         positions = [np.asarray(source_position) + np.asarray(top_left)]
         return SparseArray(data, at=positions, shape=shape)
 
-    def generate_source_macromax(self, wavelength, pixel_size, n_size, factory, roi):
+    def generate_source_macromax(
+            self, 
+            wavelength: float, 
+            pixel_size: float, 
+            n_size: shape_like, 
+            factory: NumpyArray | CupyArray, 
+            roi: shape_like, 
+        ):
         position = np.asarray(self.position)
         position[self.vectorial:] = position[self.vectorial:] * um
         shape = np.array(self.shape) * um if self.shape is not None else self.shape
         return self.generate_source(wavelength, pixel_size, n_size, factory, roi, position, shape).gather().squeeze()
 
-    def generate_source_meep(self, wavelength, pixel_size, n_size, boundary_width):#, factory, roi): #, sim_size, boundary_width):#
+    def generate_source_meep(
+            self, 
+            wavelength: float, 
+            pixel_size: float, 
+            n_size: np.ndarray, 
+            position: Sequence[float] | None = None, 
+            shape: shape_like | None = None
+        ):
 
         sim_size = n_size * pixel_size
 
@@ -138,12 +151,21 @@ class Source:
         #     shape = (3,) + shape
 
         p = self.position[0] if self.vectorial else None
-        position = np.asarray(self.position)
+        position = np.asarray(self.position) if position is None else np.asarray(position)
+        # shape = np.asarray(self.shape) if shape is None else np.asarray(shape)
+        if shape is None:
+            if self.shape is None:
+                if self.source_values is not None:
+                    shape = np.asarray(self.source_values.shape) * pixel_size
+            else:
+                shape = np.asarray(self.shape)
+        else:
+            shape = np.asarray(shape)
 
         check_source_parameters(position=position, shape=self.shape, source_plane=self.source_plane)
 
         if self.type == 'point_source':
-            sources = [
+            return [
                 mp.Source(
                     mp.GaussianSource(frequency=1 / wavelength, width=1),  # frequency in  micrometer^{-1} (μm^{-1})
                     component=mp.Ex,  # electric field component
@@ -151,65 +173,77 @@ class Source:
                     amplitude=self.amplitude
                 )
             ]
-        elif self.type == 'plane_wave':
-            # source_size = position
-            # source_size[self.vectorial:] = position[self.vectorial:] + 2 * boundary_width
 
-            x, y, z = 0, 0, 0
-            try:  # 3-dimensional problem
-                x, y, z = -sim_size/2
-            except ValueError:  # 2-dimensional problem
-                x, y = -sim_size/2
-            except ValueError:  # 1-dimensional problem
-                x = -sim_size/2
+        dimensions = len(sim_size)
+        x, y, z = 0, 0, 0
+        if dimensions == 3:
+            x, y, z = -sim_size/2
+        elif dimensions == 2:
+            x, y = -sim_size/2
+        elif dimensions == 1:
+            x = -sim_size/2
+        else:
+            raise ValueError("Invalid dimensionality. Problem should be 1, 2, or 3 dimensional")
 
-            center = mp.Vector3(
-                x=0 if 'x' in self.source_plane else x, 
-                y=0 if 'y' in self.source_plane else y, 
-                z=0 if 'z' in self.source_plane else z, 
+        assert self.source_plane is not None, "source_plane must be specified for sources other than 'point_source'"
+        center = mp.Vector3(
+            x=0 if 'x' in self.source_plane else x, 
+            y=0 if 'y' in self.source_plane else y, 
+            z=0 if 'z' in self.source_plane else z, 
+        )
+
+        if self.source_plane == 'x':
+            size = mp.Vector3(x=shape)
+        elif self.source_plane == 'y':
+            size = mp.Vector3(y=shape)
+        elif self.source_plane == 'z':
+            size = mp.Vector3(z=shape)
+        elif self.source_plane == 'xy':
+            size = mp.Vector3(x=shape[0], y=shape[1])
+        elif self.source_plane == 'yz':
+            size = mp.Vector3(y=shape[0], z=shape[1])
+        elif self.source_plane == 'xz':
+            size = mp.Vector3(x=shape[0], z=shape[1])
+
+        if p==0:
+            self.component = mp.Ex
+        elif p==1:
+            self.component = mp.Ey
+        elif p==2:
+            self.component = mp.Ez
+        else:
+            raise ValueError("Invalid polarization axis")
+
+        if self.type == 'plane_wave':
+            source_values, _ = plane_wave(
+                shape=shape,
+                origin=self.origin,
+                position=position,
+                source_plane=self.source_plane, 
+                pixel_size=pixel_size,
+                amplitude=self.amplitude,
+                theta=self.theta,
+                phi=self.phi,
+                wavelength=wavelength,
             )
+            source_values = source_values[0, ...]
+        elif self.type == 'custom':
+            assert self.source_values is not None, 'For a custom source, input a source array to the source_values argument'
+            source_values = self.source_values.copy()
 
-            shape = np.asarray(self.shape) + 2 * boundary_width
-            if self.source_plane == 'x':
-                size = mp.Vector3(x=shape)
-            elif self.source_plane == 'y':
-                size = mp.Vector3(y=shape)
-            elif self.source_plane == 'z':
-                size = mp.Vector3(z=shape)
-            elif self.source_plane == 'xy':
-                size = mp.Vector3(x=shape[0], y=shape[1])
-            elif self.source_plane == 'yz':
-                size = mp.Vector3(y=shape[0], z=shape[1])
-            elif self.source_plane == 'xz':
-                size = mp.Vector3(x=shape[0], z=shape[1])
+            for _ in range(3 - source_values.ndim):
+                source_values = np.expand_dims(source_values, axis=-1)
 
-            if p==0:
-                self.component = mp.Ex
-            elif p==1:
-                self.component = mp.Ey
-            elif p==2:
-                self.component = mp.Ez
-            else:
-                raise ValueError("Invalid polarization axis")
+            # source_position = np.asarray(position)
+            # # source_position[self.vectorial:] = source_position[self.vectorial:] / pixel_size
+            # # source_position = tuple(source_position.astype(int))
 
-            sources = [
-                mp.Source(
-                    mp.ContinuousSource(frequency=1 / wavelength, is_integrated=True), 
-                    # mp.GaussianSource(frequency=1 / wavelength, is_integrated=True), 
-                    component=self.component,
-                    center=center,
-                    size=size,
-                    amplitude=self.amplitude
-                )
-            ]
-
-        # # use this generic source generation instead
-        # self.sources = [
-        #     mp.Source(
-        #         mp.ContinuousSource(frequency=1 / self.wavelength),
-        #         component=component,
-        #         amp_data=source.generate_source()
-        #     )
-        # ]
-
-        return sources
+        return [
+            mp.Source(
+                mp.ContinuousSource(frequency=1 / wavelength),
+                component=self.component,
+                center=center,
+                size=size,
+                amp_data=source_values.astype(np.complex128)
+            )
+        ]

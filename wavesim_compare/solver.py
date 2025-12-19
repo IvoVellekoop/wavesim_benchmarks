@@ -28,18 +28,20 @@ class Solver(metaclass=ABCMeta):
             *,
             medium: str | np.ndarray,
             sim_size: shape_like,
-            refractive_index: complex,
             wavelength: float,
             pixel_size: float,
             boundary_width: float,
+            refractive_index_medium1: complex,
+            refractive_index_medium2: complex | None,
             permittivity: np.ndarray | None = None
         ):
         self.medium = medium
         self.sim_size = sim_size
-        self.refractive_index = refractive_index
         self.wavelength = wavelength
         self.pixel_size = float(pixel_size)
         self.boundary_width = boundary_width
+        self.refractive_index_medium1 = refractive_index_medium1
+        self.refractive_index_medium2 = refractive_index_medium2
         self.permittivity = permittivity
 
         self.roi = None
@@ -60,7 +62,7 @@ class Solver(metaclass=ABCMeta):
             if self.medium == 'homogeneous':
                 self.permittivity = np.full(
                     shape=self.n_size, 
-                    fill_value=self.refractive_index, 
+                    fill_value=self.refractive_index_medium1, 
                     dtype=np.complex64
                 )
             elif self.medium == 'custom':
@@ -98,8 +100,9 @@ class WaveSimSolver(Solver):
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
-        refractive_index: complex = 1. + 0j,
         boundary_width: float = 1.,
+        refractive_index_medium1: complex = 1. + 0j,
+        refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
         periodic: tuple[bool, bool, bool] | None = None,
         use_gpu: bool = True,
@@ -112,10 +115,11 @@ class WaveSimSolver(Solver):
         super().__init__(
             medium=medium,
             sim_size=sim_size,
-            refractive_index=refractive_index,
             wavelength=wavelength,
             pixel_size=pixel_size,
             boundary_width=boundary_width,
+            refractive_index_medium1=refractive_index_medium1,
+            refractive_index_medium2=refractive_index_medium2,
             permittivity=permittivity,
         )
 
@@ -193,8 +197,9 @@ class MacroMaxSolver(Solver):
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
-        refractive_index: complex = 1. + 0j,
         boundary_width: float = 1.,
+        refractive_index_medium1: complex = 1. + 0j,
+        refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
         use_gpu: bool = True,
         **kwargs,
@@ -206,10 +211,11 @@ class MacroMaxSolver(Solver):
         super().__init__(
             medium=medium,
             sim_size=np.array(sim_size) * um,
-            refractive_index=refractive_index,
             wavelength=wavelength * um,
             pixel_size=pixel_size * um,
             boundary_width=boundary_width * um,
+            refractive_index_medium1=refractive_index_medium1,
+            refractive_index_medium2=refractive_index_medium2,
             permittivity=permittivity,
         )
 
@@ -277,8 +283,10 @@ class MeepSolver(Solver):
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
-        refractive_index: complex = 1. + 0j,
         boundary_width: float = 1.,
+        refractive_index_medium1: complex = 1. + 0j,
+        refractive_index_medium2: complex | None = None,
+        permittivity: np.ndarray | None = None,
         **kwargs,
     ):
         self.geometry = None
@@ -290,10 +298,12 @@ class MeepSolver(Solver):
         super().__init__(
             medium=medium,
             sim_size=sim_size,
-            refractive_index=refractive_index,
             wavelength=wavelength,
             pixel_size=pixel_size,
             boundary_width=boundary_width,
+            refractive_index_medium1=refractive_index_medium1,
+            refractive_index_medium2=refractive_index_medium2,
+            permittivity=permittivity,
         )
 
         self.resolution = self.wavelength / self.pixel_size
@@ -329,6 +339,35 @@ class MeepSolver(Solver):
         if isinstance(self.medium, str):
             if self.medium == 'homogeneous':
                 self.geometry = []
+            elif self.medium == 'custom':
+                assert self.refractive_index_medium1 is not None, 'For a custom permittivity, input a background refractive index (refractive_index_medium1)'
+                assert self.refractive_index_medium2 is not None, 'For a custom permittivity, input a refractive index for the foreground/material/structure (refractive_index_medium2)'
+
+                medium1 = self.refractive_index_medium1 ** 2  # convert refractive index to permittivity
+                medium2 = self.refractive_index_medium2 ** 2  # convert refractive index to permittivity
+                permittivity = self.permittivity.copy()
+                if permittivity.dtype != bool or (permittivity.min()!=0 and permittivity.max()!=0):
+                    permittivity[np.where(permittivity==medium1)] = 0
+                    permittivity[np.where(permittivity==medium2)] = 1
+                permittivity = permittivity.real
+
+                self.geometry = [
+                    mp.Block(
+                        size=permittivity.shape,
+                        material=mp.MaterialGrid(
+                            grid_size=tuple(self.n_size),
+                            medium1=mp.Medium(
+                                epsilon=medium1.real**2, 
+                                D_conductivity=2 * np.pi * (1 / self.wavelength) * medium1.imag / medium1.real, # To set complex permittivity https://meep.readthedocs.io/en/master/Materials/#conductivity-and-complex
+                            ),
+                            medium2=mp.Medium(
+                                epsilon=medium2.real**2, 
+                                D_conductivity=2 * np.pi * (1 / self.wavelength) * medium2.imag / medium2.real, 
+                            ),
+                            weights=permittivity
+                        ),
+                    )
+                ]
 
     def simulate(
         self, 
@@ -336,7 +375,7 @@ class MeepSolver(Solver):
         threshold: float = 1.0e-6,
         **kwargs,
     ):
-        sources = source.generate_source_meep(self.wavelength, self.pixel_size, self.n_size, self.boundary_width)
+        sources = source.generate_source_meep(self.wavelength, self.pixel_size, self.n_size)
         sim = mp.Simulation(
             cell_size=self.cell_size,
             resolution=self.resolution,
@@ -346,7 +385,7 @@ class MeepSolver(Solver):
             boundary_layers=self.boundary_layers,
             force_complex_fields=True, 
         )
-    
+
         # Take the Fourier transform of Ex using add_dft_fields
         dft_obj = sim.add_dft_fields([source.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
 
