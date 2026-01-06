@@ -28,11 +28,11 @@ for pixel_size in pixel_sizes:
 
     for solver in [WaveSimSolver, MacroMaxSolver, MeepSolver]:
         s = solver(
-            medium='homogeneous', 
             sim_size=sim_size,
             wavelength=wavelength,
             pixel_size=pixel_size,
-            boundary_width=boundary_width, 
+            boundary_width=boundary_width,
+            medium='homogeneous',
             periodic=[False, True, True]  # for WaveSim
         )
 

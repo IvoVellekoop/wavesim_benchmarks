@@ -5,11 +5,11 @@ from dataclasses import dataclass
 from wavesim.engine import CupyArray, NumpyArray, SparseArray
 from wavesim.engine.index_utils import shape_like
 from wavesim.utilities.create_source import (
-    point_source, 
-    plane_wave, 
-    gaussian_beam, 
-    check_source_parameters, 
-    polarization_
+    point_source,
+    plane_wave,
+    gaussian_beam,
+    check_source_parameters,
+    polarization_,
 )
 from .utilities import um
 
@@ -39,14 +39,14 @@ class Source:
         self.component = mp.Ex
 
     def generate_source(
-            self, 
-            wavelength: float, 
-            pixel_size: float, 
-            n_size: shape_like, 
-            factory: NumpyArray | CupyArray, 
-            roi: shape_like, 
-            position: Sequence[float] | None = None, 
-            shape: shape_like | None = None
+            self,
+            wavelength: float,
+            pixel_size: float,
+            n_size: shape_like,
+            factory: NumpyArray | CupyArray,
+            roi: shape_like,
+            position: Sequence[float] | None = None,
+            shape: shape_like | None = None,
         ):
         position = self.position if position is None else position
         shape = self.shape if shape is None else shape
@@ -62,7 +62,7 @@ class Source:
                 shape=shape,
                 origin=self.origin,
                 position=position,
-                source_plane=self.source_plane, 
+                source_plane=self.source_plane,
                 pixel_size=pixel_size,
                 amplitude=self.amplitude,
                 theta=self.theta,
@@ -74,7 +74,7 @@ class Source:
                 shape=shape,
                 origin=self.origin,
                 position=position,
-                source_plane=self.source_plane, 
+                source_plane=self.source_plane,
                 pixel_size=pixel_size,
                 amplitude=self.amplitude,
                 theta=self.theta,
@@ -117,12 +117,12 @@ class Source:
         return SparseArray(data, at=positions, shape=shape)
 
     def generate_source_macromax(
-            self, 
-            wavelength: float, 
-            pixel_size: float, 
-            n_size: shape_like, 
-            factory: NumpyArray | CupyArray, 
-            roi: shape_like, 
+            self,
+            wavelength: float,
+            pixel_size: float,
+            n_size: shape_like,
+            factory: NumpyArray | CupyArray,
+            roi: shape_like,
         ):
         position = np.asarray(self.position)
         position[self.vectorial:] = position[self.vectorial:] * um
@@ -130,12 +130,12 @@ class Source:
         return self.generate_source(wavelength, pixel_size, n_size, factory, roi, position, shape).gather().squeeze()
 
     def generate_source_meep(
-            self, 
-            wavelength: float, 
-            pixel_size: float, 
-            n_size: np.ndarray, 
-            position: Sequence[float] | None = None, 
-            shape: shape_like | None = None
+            self,
+            wavelength: float,
+            pixel_size: float,
+            n_size: np.ndarray,
+            position: Sequence[float] | None = None,
+            shape: shape_like | None = None,
         ):
 
         sim_size = n_size * pixel_size
@@ -177,9 +177,9 @@ class Source:
 
         assert self.source_plane is not None, "source_plane must be specified for sources other than 'point_source'"
         center = mp.Vector3(
-            x=0 if 'x' in self.source_plane else x, 
-            y=0 if 'y' in self.source_plane else y, 
-            z=0 if 'z' in self.source_plane else z, 
+            x=0 if 'x' in self.source_plane else x,
+            y=0 if 'y' in self.source_plane else y,
+            z=0 if 'z' in self.source_plane else z,
         )
 
         if self.source_plane == 'x':
@@ -209,7 +209,7 @@ class Source:
                 shape=shape,
                 origin=self.origin,
                 position=position,
-                source_plane=self.source_plane, 
+                source_plane=self.source_plane,
                 pixel_size=pixel_size,
                 amplitude=self.amplitude,
                 theta=self.theta,

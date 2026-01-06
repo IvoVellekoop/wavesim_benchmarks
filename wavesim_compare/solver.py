@@ -26,11 +26,11 @@ class Solver(metaclass=ABCMeta):
     def __init__(
             self, 
             *,
-            medium: str | np.ndarray,
             sim_size: shape_like,
             wavelength: float,
             pixel_size: float,
             boundary_width: float,
+            medium: str | np.ndarray,
             refractive_index_medium1: complex,
             refractive_index_medium2: complex | None,
             permittivity: np.ndarray | None = None
@@ -51,7 +51,7 @@ class Solver(metaclass=ABCMeta):
 
         self.n_size = np.array(sim_size) / pixel_size
         if isinstance(sim_size, int) or isinstance(sim_size, float):
-            self.n_size = int(self.n_size)
+            self.n_size = (int(self.n_size),)
         else:
             self.n_size = self.n_size.astype(int)
 
@@ -94,13 +94,13 @@ class WaveSimSolver(Solver):
     """WaveSim solver class"""
 
     def __init__(
-        self, 
-        *, 
-        medium: str,
+        self,
+        *,
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
         boundary_width: float = 1.,
+        medium: str = 'custom',
         refractive_index_medium1: complex = 1. + 0j,
         refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
@@ -128,21 +128,25 @@ class WaveSimSolver(Solver):
 
         if isinstance(self.n_size, int) or isinstance(self.n_size, float):
             self.n_size = (self.n_size, 1, 1)
-        elif len(self.n_size) == 2:
-            self.n_size = tuple(self.n_size) + (1,)
+        elif isinstance(self.n_size, tuple):
+            for _ in range(3 - len(self.n_size)):
+                self.n_size = tuple(self.n_size) + (1,)
 
         super().set_permittivity()
+        for _ in range(3 - self.permittivity.ndim):
+            self.permittivity = np.expand_dims(self.permittivity, axis=-1)
         self.pad_permittivity()
     
     def pad_permittivity(self):
         self.permittivity, self.roi = wavesim.utilities.add_absorbing_boundaries(
-            self.factory(self.permittivity), 
-            self.boundary_width_voxels, 
-            strength=1.0, 
-            periodic=self.periodic)
+            self.factory(self.permittivity),
+            self.boundary_width_voxels,
+            strength=1.0,
+            periodic=self.periodic
+        )
 
     def simulate(
-        self, 
+        self,
         source: Source,
         max_iterations: int = 100000,
         threshold: float = 1.0e-6,
@@ -160,9 +164,9 @@ class WaveSimSolver(Solver):
             domain_ = wavesim.helmholtzdomain.Helmholtz
 
         domain = domain_(
-            permittivity=self.permittivity, 
-            pixel_size=self.pixel_size, 
-            wavelength=self.wavelength, 
+            permittivity=self.permittivity,
+            pixel_size=self.pixel_size,
+            wavelength=self.wavelength,
             periodic=self.periodic
         )
 
@@ -191,13 +195,13 @@ class MacroMaxSolver(Solver):
     """MacroMax solver class"""
 
     def __init__(
-        self, 
-        *, 
-        medium: str,
+        self,
+        *,
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
         boundary_width: float = 1.,
+        medium: str = 'custom',
         refractive_index_medium1: complex = 1. + 0j,
         refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
@@ -239,20 +243,23 @@ class MacroMaxSolver(Solver):
         crop_boundaries: bool = True,
         **kwargs,
     ):
-        sources = source.generate_source_macromax(self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi)
+        sources = source.generate_source_macromax(
+            self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi
+        )
         # if source.vectorial:
         #     self.roi = (slice(None),) + self.roi
 
         start = time()
         solution = macromax.solve(
-            grid=self.grid, 
+            grid=self.grid,
             vectorial=source.vectorial,
-            vacuum_wavelength=self.wavelength, 
-            source_distribution=sources, 
-            epsilon=self.permittivity, 
-            bound=self.bound, 
-            dtype=np.complex64, 
-            callback=lambda s: s.residue > threshold and s.iteration < max_iterations)
+            vacuum_wavelength=self.wavelength,
+            source_distribution=sources,
+            epsilon=self.permittivity,
+            bound=self.bound,
+            dtype=np.complex64,
+            callback=lambda s: s.residue > threshold and s.iteration < max_iterations
+        )
         sim_time = time() - start
         u = solution.E.squeeze()
 
@@ -277,13 +284,13 @@ class MeepSolver(Solver):
     """Meep solver class"""
 
     def __init__(
-        self, 
-        *, 
-        medium: str,
+        self,
+        *,
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
         boundary_width: float = 1.,
+        medium: str = 'custom',
         refractive_index_medium1: complex = 1. + 0j,
         refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
@@ -357,12 +364,12 @@ class MeepSolver(Solver):
                         material=mp.MaterialGrid(
                             grid_size=tuple(self.n_size),
                             medium1=mp.Medium(
-                                epsilon=medium1.real**2, 
+                                epsilon=medium1.real**2,
                                 D_conductivity=2 * np.pi * (1 / self.wavelength) * medium1.imag / medium1.real, # To set complex permittivity https://meep.readthedocs.io/en/master/Materials/#conductivity-and-complex
                             ),
                             medium2=mp.Medium(
-                                epsilon=medium2.real**2, 
-                                D_conductivity=2 * np.pi * (1 / self.wavelength) * medium2.imag / medium2.real, 
+                                epsilon=medium2.real**2,
+                                D_conductivity=2 * np.pi * (1 / self.wavelength) * medium2.imag / medium2.real,
                             ),
                             weights=permittivity
                         ),
@@ -370,12 +377,12 @@ class MeepSolver(Solver):
                 ]
 
     def simulate(
-        self, 
+        self,
         source: Source,
         threshold: float = 1.0e-6,
         **kwargs,
     ):
-        sources = source.generate_source_meep(self.wavelength, self.pixel_size, self.n_size)
+        sources = source.generate_source_meep(self.wavelength, self.pixel_size, np.asarray(self.n_size))
         sim = mp.Simulation(
             cell_size=self.cell_size,
             resolution=self.resolution,
@@ -383,7 +390,7 @@ class MeepSolver(Solver):
             sources=sources,
             dimensions=self.dimensions,
             boundary_layers=self.boundary_layers,
-            force_complex_fields=True, 
+            force_complex_fields=True,
         )
 
         # Take the Fourier transform of Ex using add_dft_fields

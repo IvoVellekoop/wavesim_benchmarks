@@ -33,11 +33,11 @@ for pixel_size in pixel_sizes:
 
     for solver in [WaveSimSolver, MacroMaxSolver, MeepSolver]: # 
         s = solver(
-            medium='homogeneous', 
             sim_size=sim_size,
             wavelength=wavelength,
             pixel_size=pixel_size,
-            boundary_width=boundary_width, 
+            boundary_width=boundary_width,
+            medium='homogeneous',
             periodic=[False, False, True]  # for WaveSim
         )
 
@@ -45,11 +45,11 @@ for pixel_size in pixel_sizes:
 
         # Plot the results
         plot_computed(
-            u=u, 
-            pixel_size=pixel_size, 
-            normalize_u=False, 
-            show=False, 
-            save=True, 
+            u=u,
+            pixel_size=pixel_size,
+            normalize_u=False,
+            show=False,
+            save=True,
             filename=f'logs/compare_plane_wave_homogeneous_2D_pxl{pixel_size:.2f}_{s.name}'
         )
 
