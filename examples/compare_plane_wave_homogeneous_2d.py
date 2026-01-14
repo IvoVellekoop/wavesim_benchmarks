@@ -15,8 +15,9 @@ from wavesim_compare.utilities.plotting import plot_computed
 
 # Parameters
 wavelength = 1  # wavelength in micrometer (μm)
-boundary_width = 4  # boundary width in micrometer (μm)
+boundary_width = 10 * wavelength # boundary width in micrometer (μm)
 sim_size = (10, 10)  # size of simulation domain in x direction in micrometer (μm)
+pseudo_propagation_distance = 2 * max(sim_size) / wavelength  # pseudo-propagation distance in wavelengths
 
 source = Source(
     type='plane_wave',
@@ -31,13 +32,15 @@ pixel_sizes = wavelength / np.array([3, 4, 10, 20])  # pixel sizes in micrometer
 for pixel_size in pixel_sizes:
     print(f'pixel size: {pixel_size:.2f}')
 
-    for solver in [WaveSimSolver, MacroMaxSolver, MeepSolver]: # 
+    for solver in [WaveSimSolver, MacroMaxSolver, MeepSolver]:
         s = solver(
             sim_size=sim_size,
             wavelength=wavelength,
             pixel_size=pixel_size,
             boundary_width=boundary_width,
             medium='homogeneous',
+            pseudo_propagation_distance=pseudo_propagation_distance,
+            use_gpu=True,  # for WaveSim and MacroMax
             periodic=[False, False, True]  # for WaveSim
         )
 

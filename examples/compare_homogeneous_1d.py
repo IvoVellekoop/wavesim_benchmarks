@@ -8,8 +8,9 @@ from wavesim_compare.utilities import analytical_solution, max_abs_error, relati
 
 # Parameters
 wavelength = 1  # wavelength in micrometer (μm)
-boundary_width = 4  # boundary width in micrometer (μm)
-sim_size = 20  # size of simulation domain in x direction in micrometer (μm)
+boundary_width = 10 * wavelength  # boundary width in micrometer (μm)
+sim_size = 50  # size of simulation domain in x direction in micrometer (μm)
+pseudo_propagation_distance = sim_size / wavelength  # pseudo-propagation distance in wavelengths
 
 source = Source(
     type='point_source',
@@ -33,6 +34,8 @@ for pixel_size in pixel_sizes:
             pixel_size=pixel_size,
             boundary_width=boundary_width,
             medium='homogeneous',
+            pseudo_propagation_distance=pseudo_propagation_distance,
+            use_gpu=True,  # for WaveSim and MacroMax
             periodic=[False, True, True]  # for WaveSim
         )
 
