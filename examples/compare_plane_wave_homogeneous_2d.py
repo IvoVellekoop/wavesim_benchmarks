@@ -37,12 +37,17 @@ for pixel_size in pixel_sizes:
             wavelength=wavelength,
             pixel_size=pixel_size,
             medium='homogeneous',
+            source=source,
             pseudo_propagation_distance=pseudo_propagation_distance,
             use_gpu=True,  # for WaveSim and MacroMax
             periodic=[False, False, True]  # for WaveSim
         )
 
-        u, iterations, sim_time = s.simulate(source)
+        sim_time_list = []
+        for _ in range(5):
+            u, iterations, sim_time = s.simulate()
+            sim_time_list.append(sim_time)
+        sim_time = np.average(sorted(sim_time_list)[:3])
 
         # Plot the results
         plot_computed(
@@ -58,7 +63,7 @@ for pixel_size in pixel_sizes:
         print(f"{stats}")
 
         # Save log
-        data = f"Solver {s.name}; pixel size {pixel_size:.2f}; " + stats + "\n"
+        data = f"Solver {s.name}; pixel size {pixel_size:.2f}; " + stats + f"; Times {sim_time_list} \n"
         with open('logs/log_compare_plane_wave_homogeneous_2D.txt', 'a') as file:
             file.write(data)
     print('-'*100)

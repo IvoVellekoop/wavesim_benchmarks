@@ -2,7 +2,7 @@ import wavesim
 import macromax
 import meep as mp
 import numpy as np
-from time import time
+from timeit import default_timer
 from abc import ABCMeta, abstractmethod
 from typing import Callable, Optional
 from wavesim.engine.index_utils import shape_like
@@ -26,7 +26,7 @@ class Solver(metaclass=ABCMeta):
     def __init__(
         self, 
         *,
-        sim_size: shape_like,
+        sim_size: shape_like | np.ndarray,
         wavelength: float,
         pixel_size: float,
         boundary_width: float,
@@ -34,6 +34,7 @@ class Solver(metaclass=ABCMeta):
         refractive_index_medium1: complex,
         refractive_index_medium2: complex | None,
         permittivity: np.ndarray | None = None,
+        source: Source,
         pseudo_propagation_distance: float | None = None
     ):
         self.medium = medium
@@ -45,6 +46,7 @@ class Solver(metaclass=ABCMeta):
         self.refractive_index_medium2 = refractive_index_medium2
         self.permittivity = permittivity
         self.pseudo_propagation_distance = pseudo_propagation_distance
+        self.source = source
 
         self.roi = None
 
@@ -88,15 +90,18 @@ class Solver(metaclass=ABCMeta):
             self.roi += (slice(0, None),)
 
     @abstractmethod
+    def setup_simulation(self):
+        ...
+
+    @abstractmethod
     def simulate(
         self,
-        source: Source,
         max_iterations: int,
         threshold: float,
-        alpha: float,
         crop_boundaries: bool,
+        alpha: float,
         callback: Optional[Callable],
-    ):
+    ) -> tuple[np.ndarray, int, float]:
         ...
 
 
@@ -109,6 +114,7 @@ class WaveSimSolver(Solver):
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
+        source: Source,
         boundary_width: float | None = None,
         medium: str = 'custom',
         refractive_index_medium1: complex = 1. + 0j,
@@ -135,7 +141,8 @@ class WaveSimSolver(Solver):
             refractive_index_medium1=refractive_index_medium1,
             refractive_index_medium2=refractive_index_medium2,
             permittivity=permittivity,
-            pseudo_propagation_distance=pseudo_propagation_distance
+            pseudo_propagation_distance=pseudo_propagation_distance,
+            source=source
         )
 
         self.periodic = periodic
@@ -150,19 +157,12 @@ class WaveSimSolver(Solver):
 
         super().set_permittivity()
         super().pad_permittivity()
+        self.setup_simulation()
 
-    def simulate(
-        self,
-        source: Source,
-        max_iterations: int = 100000,
-        threshold: float = 1.0e-6,
-        alpha: float = 0.75,
-        crop_boundaries: bool = True,
-        callback: Optional[Callable] | None = None,
-    ) -> tuple[np.ndarray, int, float]:
-        sources = source.generate_source(self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi)
+    def setup_simulation(self):
+        self.sources = self.source.generate_source(self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi)
 
-        if source.vectorial:
+        if self.source.vectorial:
             domain_ = wavesim.maxwelldomain.Maxwell
             # Add polarization dimension to roi 
             self.roi = (slice(None),) + self.roi
@@ -171,38 +171,52 @@ class WaveSimSolver(Solver):
 
         self.periodic = [True, True, True] if not self.wrapping_correction else self.periodic
 
-        domain = domain_(
+        # permittivity = self.factory(data=self.permittivity.d, copy=True)
+
+        self.domain = domain_(
             permittivity=self.permittivity,
             pixel_size=self.pixel_size,
             wavelength=self.wavelength,
             periodic=self.periodic
         )
 
+        # temporary workaround. shift should be a scalar irrespective of ndim. To correct in wavesim_py
         if self.permittivity.gather().squeeze().ndim == 1:
-            k0 = np.sqrt((domain.shift.gather()[0] - 1) / domain.scale).real
+            k0 = np.sqrt((self.domain.shift.gather()[0] - 1) / self.domain.scale).real
         else:
-            k0 = np.sqrt((domain.shift - 1) / domain.scale).real
-        c = domain.scale
-        ppd = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
-        max_iterations = int(np.ceil(self.pseudo_propagation_distance / ppd))
+            k0 = np.sqrt((self.domain.shift - 1) / self.domain.scale).real
+        c = self.domain.scale
+        self.ppd_per_iter = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
 
-        start = time()
+    def simulate(
+        self,
+        max_iterations: int = 100000,
+        threshold: float = 1.0e-6,
+        alpha: float = 0.75,
+        crop_boundaries: bool = True,
+        callback: Optional[Callable] | None = None,
+    ) -> tuple[np.ndarray, int, float]:
+
+        max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
+
+        start = default_timer()
         u, iterations, _ = wavesim.iteration.preconditioned_richardson(
-            domain,
-            sources,
+            self.domain,
+            self.sources,
             alpha=alpha,
             max_iterations=max_iterations,
             threshold=threshold,
             callback=callback,
         )
-        sim_time = time() - start
+        sim_time = default_timer() - start
+
         # crop the field
         if crop_boundaries:
             u = u[*self.roi].squeeze()
 
-        # Only output the same polarization component as the source
-        if source.vectorial:
-            u = u[source.position[0], ...]
+        # If vectorial (Maxwell), only output the same polarization component as the source
+        if self.source.vectorial:
+            u = u[self.source.position[0], ...]
 
         return u, iterations, sim_time
 
@@ -216,6 +230,7 @@ class MacroMaxSolver(Solver):
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
+        source: Source,
         boundary_width: float | None = None,
         medium: str = 'custom',
         refractive_index_medium1: complex = 1. + 0j,
@@ -240,7 +255,8 @@ class MacroMaxSolver(Solver):
             refractive_index_medium1=refractive_index_medium1,
             refractive_index_medium2=refractive_index_medium2,
             permittivity=permittivity,
-            pseudo_propagation_distance=pseudo_propagation_distance
+            pseudo_propagation_distance=pseudo_propagation_distance,
+            source=source
         )
 
         if use_gpu:
@@ -261,22 +277,16 @@ class MacroMaxSolver(Solver):
 
         # # absorbing boundary
         # self.bound = macromax.bound.LinearBound(self.grid, thickness=self.boundary_width)
+        self.setup_simulation()
 
-    def simulate(
-        self,
-        source: Source,
-        max_iterations: int = 10000,
-        threshold: float = 1.0e-3,
-        crop_boundaries: bool = True,
-        **kwargs
-    ):
-        sources = source.generate_source_macromax(
+    def setup_simulation(self):
+        sources = self.source.generate_source_macromax(
             self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi
         )
 
-        solution = macromax.Solution(
+        self.solution = macromax.Solution(
             grid=self.grid,
-            vectorial=source.vectorial,
+            vectorial=self.source.vectorial,
             vacuum_wavelength=self.wavelength,
             source_distribution=sources,
             epsilon=self.permittivity,
@@ -284,19 +294,31 @@ class MacroMaxSolver(Solver):
             dtype=np.complex64,
         )
 
-        # k0 = np.sqrt(solution._Solution__alpha).real
-        # c = (1 / solution._Solution__alpha.imag)
-        # ppd = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
-        # max_iterations = int(np.ceil(self.pseudo_propagation_distance / ppd))
+        k0 = np.sqrt(self.solution._Solution__alpha).real
+        c = (1 / self.solution._Solution__alpha.imag)
+        self.ppd_per_iter = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
 
-        start = time()
-        solution = solution.solve(callback=lambda s: s.residue > threshold and s.iteration < max_iterations)
-        sim_time = time() - start
-        u = solution.E.squeeze()
+    def simulate(
+        self,
+        max_iterations: int = 10000,
+        threshold: float = 1.0e-3,
+        crop_boundaries: bool = True,
+        **kwargs
+    ):
+        # max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
+        # solution = copy.deepcopy(self.solution)
+        # solution = [self.solution].copy()[0]
+
+        self.solution.E = 0.0
+
+        start = default_timer()
+        self.solution = self.solution.solve(callback=lambda s: s.residue > threshold and s.iteration < max_iterations)
+        sim_time = default_timer() - start
+        u = self.solution.E.squeeze()
 
         # Only output the same polarization component as the source
-        if source.vectorial:
-            u = u[source.position[0], ...]
+        if self.source.vectorial:
+            u = u[self.source.position[0], ...]
 
         # crop the field
         if crop_boundaries:
@@ -305,7 +327,7 @@ class MacroMaxSolver(Solver):
 
         u = u * 1e12  # Scale to Volt·micrometer^{-1} (V·μm^{-1})
 
-        iterations = solution.iteration
+        iterations = self.solution.iteration
 
         return u, iterations, sim_time
 
@@ -319,6 +341,7 @@ class MeepSolver(Solver):
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
+        source: Source,
         boundary_width: float | None = None,
         medium: str = 'custom',
         refractive_index_medium1: complex = 1. + 0j,
@@ -344,7 +367,8 @@ class MeepSolver(Solver):
             refractive_index_medium1=refractive_index_medium1,
             refractive_index_medium2=refractive_index_medium2,
             permittivity=permittivity,
-            pseudo_propagation_distance=pseudo_propagation_distance
+            pseudo_propagation_distance=pseudo_propagation_distance,
+            source=source
         )
 
         self.resolution = self.wavelength / self.pixel_size
@@ -375,6 +399,7 @@ class MeepSolver(Solver):
         self.set_permittivity()
         self.permittivity = np.pad(self.permittivity, self.boundary_width_voxels, mode='edge')
         super().get_roi()
+        self.setup_simulation()
 
     def set_permittivity(self):
         if isinstance(self.medium, str):
@@ -410,13 +435,9 @@ class MeepSolver(Solver):
                     )
                 ]
 
-    def simulate(
-        self,
-        source: Source,
-        **kwargs
-    ):
-        sources = source.generate_source_meep(self.wavelength, self.pixel_size, np.asarray(self.n_size))
-        sim = mp.Simulation(
+    def setup_simulation(self):
+        sources = self.source.generate_source_meep(self.wavelength, self.pixel_size, np.asarray(self.n_size))
+        self.sim = mp.Simulation(
             cell_size=self.cell_size,
             resolution=self.resolution,
             geometry=self.geometry,
@@ -426,21 +447,28 @@ class MeepSolver(Solver):
             force_complex_fields=True,
         )
 
-        # Take the Fourier transform of Ex using add_dft_fields
-        dft_obj = sim.add_dft_fields([source.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
-
         # Set the number of time steps to run for based on pseudopropagation distance
         k_m = (self.permittivity * 2 * np.pi / self.wavelength).max()
-        ppd = np.abs(np.pi / (4 * k_m * np.sqrt(self.dimensions)))
-        steps = int(np.ceil(self.pseudo_propagation_distance / ppd))
+        self.ppd_per_iter = np.abs(np.pi / (4 * k_m * np.sqrt(self.dimensions)))
 
-        start = time()
-        sim.run(until=steps)
-        sim_time = time() - start
+    def simulate(
+        self,
+        **kwargs
+    ):
+        self.sim.reset_meep()  # does it reset the geometry?
+
+        # Take the Fourier transform of Ex using add_dft_fields
+        dft_obj = self.sim.add_dft_fields([self.source.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
+
+        max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
+
+        start = default_timer()
+        self.sim.run(until=max_iterations)
+        sim_time = default_timer() - start
 
         # Get the electric field data
         # time-domain solver and then dft to get frequency-domain field
-        u = sim.get_dft_array(dft_obj, source.component, 0)
+        u = self.sim.get_dft_array(dft_obj, self.source.component, 0)
         # The numerical solution needs the following tweaks to somewhat match the analytic solution
         roi = tuple(slice(1, -1) for _ in range(self.dimensions))
         u = u[*roi]
@@ -450,6 +478,6 @@ class MeepSolver(Solver):
         # convert to resolution dependent factor
         u *= (-1j * 1e-1 * 1.56 / (self.resolution ** self.dimensions))
 
-        iterations = sim.timestep()
+        iterations = self.sim.timestep()
 
         return u, iterations, sim_time
