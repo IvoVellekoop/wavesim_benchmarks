@@ -15,7 +15,6 @@ from wavesim_compare.utilities.plotting import plot_computed
 
 # Parameters
 wavelength = 1  # wavelength in micrometer (μm)
-boundary_width = 10 * wavelength # boundary width in micrometer (μm)
 sim_size = (10, 10)  # size of simulation domain in x direction in micrometer (μm)
 pseudo_propagation_distance = 2 * max(sim_size) / wavelength  # pseudo-propagation distance in wavelengths
 
@@ -37,7 +36,6 @@ for pixel_size in pixel_sizes:
             sim_size=sim_size,
             wavelength=wavelength,
             pixel_size=pixel_size,
-            boundary_width=boundary_width,
             medium='homogeneous',
             pseudo_propagation_distance=pseudo_propagation_distance,
             use_gpu=True,  # for WaveSim and MacroMax

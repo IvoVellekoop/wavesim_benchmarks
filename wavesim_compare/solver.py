@@ -48,7 +48,7 @@ class Solver(metaclass=ABCMeta):
 
         self.roi = None
 
-        if pixel_size >= wavelength / 2:
+        if self.pixel_size >= self.wavelength / 2:
             raise ValueError("Pixel size must be < wavelength/2")
 
         self.n_size = np.array(sim_size) / pixel_size
@@ -109,7 +109,7 @@ class WaveSimSolver(Solver):
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
-        boundary_width: float = 1.,
+        boundary_width: float | None = None,
         medium: str = 'custom',
         refractive_index_medium1: complex = 1. + 0j,
         refractive_index_medium2: complex | None = None,
@@ -124,6 +124,8 @@ class WaveSimSolver(Solver):
         print(f'Running {self.name}...')
         for key, value in kwargs.items():
             setattr(self, key, value)
+        if boundary_width is None:
+            boundary_width = 10 * wavelength  # boundary width in micrometer (μm)
         super().__init__(
             medium=medium,
             sim_size=sim_size,
@@ -214,7 +216,7 @@ class MacroMaxSolver(Solver):
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
-        boundary_width: float = 1.,
+        boundary_width: float | None = None,
         medium: str = 'custom',
         refractive_index_medium1: complex = 1. + 0j,
         refractive_index_medium2: complex | None = None,
@@ -227,6 +229,8 @@ class MacroMaxSolver(Solver):
         print(f'Running {self.name}...')
         for key, value in kwargs.items():
             setattr(self, key, value)
+        if boundary_width is None:
+            boundary_width = 10 * wavelength  # boundary width in micrometer (μm)
         super().__init__(
             medium=medium,
             sim_size=np.array(sim_size) * um,
@@ -315,7 +319,7 @@ class MeepSolver(Solver):
         sim_size: shape_like,
         wavelength: float,
         pixel_size: float,
-        boundary_width: float = 1.,
+        boundary_width: float | None = None,
         medium: str = 'custom',
         refractive_index_medium1: complex = 1. + 0j,
         refractive_index_medium2: complex | None = None,
@@ -329,6 +333,8 @@ class MeepSolver(Solver):
         print(f'Running {self.name}...')
         for key, value in kwargs.items():
             setattr(self, key, value)
+        if boundary_width is None:
+            boundary_width = 4 * wavelength  # boundary width in micrometer (μm)
         super().__init__(
             medium=medium,
             sim_size=sim_size,
@@ -344,15 +350,15 @@ class MeepSolver(Solver):
         self.resolution = self.wavelength / self.pixel_size
 
         if isinstance(self.sim_size, int) or isinstance(self.sim_size, float):
-            self.cell_size = mp.Vector3(0, 0, self.sim_size + 2 * boundary_width)
+            self.cell_size = mp.Vector3(0, 0, self.sim_size + 2 * self.boundary_width)
             self.cell_size_nonpml = mp.Vector3(0, 0, self.sim_size)
             self.dimensions = 1
         elif len(self.sim_size) == 2:
-            self.cell_size = mp.Vector3(*(s + 2 * boundary_width for s in self.sim_size), 0)
+            self.cell_size = mp.Vector3(*(s + 2 * self.boundary_width for s in self.sim_size), 0)
             self.cell_size_nonpml = mp.Vector3(*self.sim_size, 0)
             self.dimensions = 2
         elif len(self.sim_size) == 3:
-            self.cell_size = mp.Vector3(*(s + 2 * boundary_width for s in self.sim_size))
+            self.cell_size = mp.Vector3(*(s + 2 * self.boundary_width for s in self.sim_size))
             self.cell_size_nonpml = mp.Vector3(*self.sim_size)
             self.dimensions = 3
         else:
@@ -363,7 +369,7 @@ class MeepSolver(Solver):
             size=self.cell_size_nonpml
         )
 
-        self.boundary_layers = [mp.PML(boundary_width)]
+        self.boundary_layers = [mp.PML(self.boundary_width)]
 
         super().set_permittivity()
         self.set_permittivity()
