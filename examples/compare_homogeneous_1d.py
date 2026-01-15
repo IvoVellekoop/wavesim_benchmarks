@@ -1,5 +1,6 @@
 import sys
 import numpy as np
+from itertools import chain, product
 
 sys.path.append('.')
 from wavesim_compare.source import Source
@@ -7,42 +8,64 @@ from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
 from wavesim_compare.utilities import analytical_solution, max_abs_error, relative_error
 
 # Parameters
-wavelength = 1  # wavelength in micrometer (μm)
 sim_size = 50  # size of simulation domain in x direction in micrometer (μm)
+wavelength = 1  # wavelength in micrometer (μm)
 pseudo_propagation_distance = sim_size / wavelength  # pseudo-propagation distance in wavelengths
-
+medium = 'homogeneous'
 source = Source(
     type='point_source',
     position=[sim_size/2, 0, 0],  # source top left position in (x, y, z) in micrometer (μm)
 )
+use_gpu = False  # for WaveSim and MacroMax
+periodic = [False, True, True]  # for WaveSim
 
-# Loop solvers over pixel_sizes
-pixel_sizes = wavelength / np.array([3, 4, 10, 20])  # pixel sizes in micrometer (μm)
+params_cpu = dict(
+    {
+        'sim_size' : sim_size,
+        'wavelength' : wavelength,
+        'medium' : medium,
+        'source' : source,
+        'pseudo_propagation_distance' : pseudo_propagation_distance,
+        'use_gpu' : use_gpu,
+        'periodic' : periodic,
+    }
+)
+
+params_gpu = params_cpu.copy()
+params_gpu.update(use_gpu=True)
+
+solvers = [WaveSimSolver, MacroMaxSolver, MeepSolver]
+
+runs_cpu = product([params_cpu], solvers)
+runs_gpu = product([params_gpu], solvers[:2])
+run_configs = list(chain(runs_cpu, runs_gpu))
+
+# Loop over params dict-solver combinations over pixel_sizes
+pixel_sizes = wavelength / np.concatenate((np.arange(3,11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
 for pixel_size in pixel_sizes:
-    print(f'pixel size: {pixel_size:.2f}')
+    print(f'points per wavelength: {wavelength / pixel_size:.0f}')
 
     # Compute the analytical solution
     c = np.arange(0, sim_size, pixel_size)
     c = c - c[int(sim_size/2/pixel_size)]
     u_ref = analytical_solution(c, wavelength)
 
-    for solver in [WaveSimSolver, MacroMaxSolver, MeepSolver]:
+    for params, solver in run_configs:
         s = solver(
-            sim_size=sim_size,
-            wavelength=wavelength,
             pixel_size=pixel_size,
-            medium='homogeneous',
-            source=source,
-            pseudo_propagation_distance=pseudo_propagation_distance,
-            use_gpu=True,  # for WaveSim and MacroMax
-            periodic=[False, True, True]  # for WaveSim
+            **params
         )
 
         sim_time_list = []
-        for _ in range(5):
-            u, iterations, sim_time = s.simulate()
-            sim_time_list.append(sim_time)
+        for _ in range(8):
+            u, iterations, sim_time = s.simulate(
+                max_iterations=mmax_iterations if s.name=='MacroMax' else None
+            )
+            sim_time_list.append(round(sim_time, 4))
         sim_time = np.average(sorted(sim_time_list)[:3])
+
+        if s.name == 'WaveSim':
+            mmax_iterations = iterations
 
         # Compute maximum absolute error and relative error with respect to the analytical solution
         mae = max_abs_error(u, u_ref)
@@ -51,8 +74,13 @@ for pixel_size in pixel_sizes:
         stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; MAE {mae:.2e}; RE {re:.2e}"
         print(f"{stats}")
 
+        if not params['use_gpu'] or s.name == 'Meep':
+            device_used = 'CPU'
+        else:
+            device_used = 'GPU'
+
         # Save log
-        data = f"Solver {s.name}; pixel size {pixel_size:.2f}; " + stats + f"; Times {sim_time_list}\n"
+        data = f"Solver {s.name} {device_used}; pixel size {pixel_size:.3f}; " + stats + f"; Times {sim_time_list}\n"
         with open('logs/log_compare_homogeneous_1D.txt', 'a') as file:
             file.write(data)
     print('-'*100)

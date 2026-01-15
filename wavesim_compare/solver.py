@@ -191,7 +191,7 @@ class WaveSimSolver(Solver):
     def simulate(
         self,
         max_iterations: int = 100000,
-        threshold: float = 1.0e-6,
+        threshold: float = 1.0e-16,
         alpha: float = 0.75,
         crop_boundaries: bool = True,
         callback: Optional[Callable] | None = None,
