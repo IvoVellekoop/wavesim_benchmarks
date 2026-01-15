@@ -26,7 +26,6 @@ source = Source(
     origin='topleft',  # source position is defined with respect to this origin
     source_plane='y',
 )
-use_gpu = True  # for WaveSim and MacroMax
 periodic = [False, False, True]  # for WaveSim
 
 params = dict(
@@ -36,7 +35,6 @@ params = dict(
         'medium' : medium,
         'source' : source,
         'pseudo_propagation_distance' : pseudo_propagation_distance,
-        'use_gpu' : use_gpu,
         'periodic' : periodic,
     }
 )
