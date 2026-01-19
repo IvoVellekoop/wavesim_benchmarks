@@ -78,7 +78,7 @@ for pixel_size in pixel_sizes:
         stats = f"Time {sim_time:2.2f} s; Iterations {iterations}"
         print(f"{stats}")
 
-        if not params['use_gpu'] or s.name == 'Meep':
+        if s.name == 'Meep':
             device_used = 'CPU'
         else:
             device_used = 'GPU'
