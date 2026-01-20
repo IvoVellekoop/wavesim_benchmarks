@@ -32,13 +32,13 @@ params = dict(
 )
 
 solvers = [WaveSimSolver, MacroMaxSolver, MeepSolver]
-
 run_configs = product([params], solvers)
 
 # Loop over params dict-solver combinations over pixel_sizes
-pixel_sizes = wavelength / np.array([5])  # np.concatenate((np.arange(5,11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
+pixel_sizes = wavelength / np.array([5, 8])  # np.concatenate((np.arange(5,11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
 for pixel_size in pixel_sizes:
-    print(f'points per wavelength: {wavelength / pixel_size:.0f}')
+    ppw = np.round(wavelength / pixel_size).astype(int)
+    print(f'points per wavelength: {ppw}')
 
     # Create custom permittivity
     n_size = (np.array(sim_size) / pixel_size).astype(int)
@@ -63,14 +63,16 @@ for pixel_size in pixel_sizes:
         type='custom',
         position=[1, 0, 0, 0],  # 1 for y-polarization
         source_values=source_values,
-        source_plane='yz'
+        source_plane='xy'
     )
 
     # Load the analytical solution
+    # TODO: Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
     u_ref = np.squeeze(loadmat('examples/mie_sphere_theory_r6.mat')['E_theory'])
     u_ref = np.moveaxis(u_ref, -1, 0)  # Move the first axis to the last position to match the shape of u
     u_ref = u_ref[(1, 0, 2), ...]  # x and y polarization are switched in MATLAB
     u_ref = u_ref[1, ...]
+    # u_ref = np.squeeze(loadmat(f'examples/mie_sphere_u_ref_ppw{ppw}.mat')['u_ref'])
 
     for params, solver in run_configs:
         s = solver(
@@ -93,16 +95,17 @@ for pixel_size in pixel_sizes:
                 max_iterations=mmax_iterations if s.name=='MacroMax' else None
             )
             u_bg, iterations_bg, sim_time_bg = s_bg.simulate(
-                max_iterations=mmax_iterations if s.name=='MacroMax' else None
+                max_iterations=mmax_iterations_bg if s_bg.name=='MacroMax' else None
             )
             sim_time_list.append(round(sim_time_sphere + sim_time_bg, 4))
         sim_time = np.average(sorted(sim_time_list))#[:3])
 
         # Subtract background to get the scattered field
-        u = (u_sphere - u_bg)
+        u = (u_sphere - u_bg)  #[n_size[0]//2, ...]
 
         if s.name == 'WaveSim':
             mmax_iterations = iterations
+            mmax_iterations_bg = iterations_bg
 
         # Compute maximum absolute error and relative error with respect to the analytical solution
         mae = max_abs_error(u, u_ref)

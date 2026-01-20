@@ -423,11 +423,11 @@ class MeepSolver(Solver):
                         material=mp.MaterialGrid(
                             grid_size=tuple(self.n_size),
                             medium1=mp.Medium(
-                                epsilon=medium1.real**2,
+                                epsilon=medium1.real,
                                 D_conductivity=2 * np.pi * (1 / self.wavelength) * medium1.imag / medium1.real, # To set complex permittivity https://meep.readthedocs.io/en/master/Materials/#conductivity-and-complex
                             ),
                             medium2=mp.Medium(
-                                epsilon=medium2.real**2,
+                                epsilon=medium2.real,
                                 D_conductivity=2 * np.pi * (1 / self.wavelength) * medium2.imag / medium2.real,
                             ),
                             weights=permittivity
@@ -455,7 +455,8 @@ class MeepSolver(Solver):
         self,
         **kwargs
     ):
-        self.sim.reset_meep()  # does it reset the geometry?
+        # self.sim.reset_meep()  # does it reset the geometry? Yes
+        # self.sim.restart_fields()
 
         # Take the Fourier transform of Ex using add_dft_fields
         dft_obj = self.sim.add_dft_fields([self.source.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
