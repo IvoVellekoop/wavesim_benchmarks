@@ -1,7 +1,8 @@
-name: wavesim_compare
+name: compare_wavesim
 channels:
   - conda-forge
 dependencies:
+  - python >=3.9,<3.13  # for MATLAB engine (Release R2024b, R2025a, R2025b)
   - pymeep=*=mpi_mpich_*  # MEEP (parallel)
   - pip
   - pip:

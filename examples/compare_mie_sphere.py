@@ -1,6 +1,5 @@
 import sys
 import numpy as np
-from scipy.io import loadmat
 from itertools import product
 from scipy.signal.windows import tukey
 from wavesim.utilities.create_medium import sphere_permittivity
@@ -8,7 +7,7 @@ from wavesim.utilities.create_medium import sphere_permittivity
 sys.path.append('.')
 from wavesim_compare.source import Source
 from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
-from wavesim_compare.utilities import max_abs_error, relative_error
+from wavesim_compare.utilities import max_abs_error, relative_error, get_matscat_solution
 from wavesim_compare.utilities.plotting import plot_computed_and_reference
 
 # Parameters
@@ -19,6 +18,7 @@ n_background = 1  # background refractive index
 n_sphere = 1.2  # refractive index of sphere
 sphere_radius = 6.0  # micrometer (μm)
 periodic = [False, False, False]  # for WaveSim
+pol = 1  # y-polarization component (x=0, y=1, z=2)
 
 params = dict(
     {
@@ -42,7 +42,7 @@ for pixel_size in pixel_sizes:
 
     # Create custom permittivity
     n_size = (np.array(sim_size) / pixel_size).astype(int)
-    permittivity, _, _, z_r = sphere_permittivity(
+    permittivity, x_r, y_r, z_r = sphere_permittivity(
         n_size, pixel_size, sphere_radius, n_sphere**2, n_background**2
     )
     # To run similar simulation, but without the medium (to get the background field)
@@ -61,18 +61,15 @@ for pixel_size in pixel_sizes:
 
     source = Source(
         type='custom',
-        position=[1, 0, 0, 0],  # 1 for y-polarization
+        position=[pol, 0, 0, 0],  # pol for polarization component
         source_values=source_values,
         source_plane='xy'
     )
 
-    # Load the analytical solution
-    # TODO: Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
-    u_ref = np.squeeze(loadmat('examples/mie_sphere_theory_r6.mat')['E_theory'])
-    u_ref = np.moveaxis(u_ref, -1, 0)  # Move the first axis to the last position to match the shape of u
-    u_ref = u_ref[(1, 0, 2), ...]  # x and y polarization are switched in MATLAB
-    u_ref = u_ref[1, ...]
-    # u_ref = np.squeeze(loadmat(f'examples/mie_sphere_u_ref_ppw{ppw}.mat')['u_ref'])
+    # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
+    u_ref = get_matscat_solution(
+        sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r, 'octave'
+    )[pol, ...]  # pol for polarization component
 
     for params, solver in run_configs:
         s = solver(

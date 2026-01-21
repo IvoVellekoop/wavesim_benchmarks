@@ -1,9 +1,14 @@
 import numpy as np
+import matlab.engine
+from oct2py import octave
 from typing import Sequence
 from scipy.special import exp1
 from scipy.sparse.linalg import eigs
 from scipy.sparse import csr_matrix, eye_array
+from diskcache import Cache
 
+
+cache = Cache("cachedir")
 
 # Translated from MATLAB Waveguide Mode Solver by Thomas Murphy 
 # https://mathworks.com/matlabcentral/fileexchange/12734-waveguide-mode-solver
@@ -234,3 +239,51 @@ def normalize(x: np.ndarray,
         max_val = x.max()
     normalized_x = (x - min_val) / (max_val - min_val) * (b - a) + a
     return normalized_x
+
+
+@cache.memoize()
+def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r, use_engine='matlab'):
+    '''
+    Run and get the solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
+    
+    :param sphere_radius: Description
+    :param n_sphere: Description
+    :param n_background: Description
+    :param wavelength: Description
+    :param x_r: Description
+    :param y_r: Description
+    :param z_r: Description
+    :return: analytical solution for scattered field from Mie theory
+    '''
+    n_size = np.array(x_r.shape)
+    y_r, x_r, z_r = np.meshgrid(y_r, x_r, z_r, indexing='ij')
+
+    if use_engine == 'matlab':
+        eng = matlab.engine.start_matlab()
+    elif use_engine == 'octave':
+        eng = octave
+    else:
+        raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
+
+    eng.addpath(eng.genpath('MatScat/'))
+    u_ref = np.array(eng.calcmie_nf(
+        float(sphere_radius), float(n_sphere), float(n_background), float(wavelength), x_r, y_r, z_r
+    )).astype(np.complex64)
+
+    if use_engine == 'matlab':
+        eng.quit()
+
+    u_ref = np.moveaxis(u_ref, -1, 0)  # Move the first axis to the last position to match the shape of u
+    u_ref = u_ref[(1, 0, 2), ...]  # x and y polarization are switched in MATLAB
+
+    # for some reason is the center pixel value for the returned field is zero
+    # when even number of grid points are used. we fill in center pixel with 
+    # the average value of direct neighbours
+    if n_size[0] % 2 == 0:
+        for i in range(u_ref.shape[0]):
+            u_ref[i, *n_size//2] = (
+                u_ref[i, n_size[0]//2, n_size[1]//2 - 1, n_size[2]//2] + 
+                u_ref[i, n_size[0]//2, n_size[1]//2 + 1, n_size[2]//2]
+            ) / 2
+
+    return u_ref

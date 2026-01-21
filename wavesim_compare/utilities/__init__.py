@@ -8,7 +8,8 @@ from .utilities import (
     analytical_solution,
     max_abs_error,
     relative_error,
-    normalize
+    normalize,
+    get_matscat_solution
 )
 from .convert_gds_to_stl import gds_to_stl
 

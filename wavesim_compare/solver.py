@@ -180,7 +180,7 @@ class WaveSimSolver(Solver):
             periodic=self.periodic
         )
 
-        # temporary workaround. shift should be a scalar irrespective of ndim. To correct in wavesim_py
+        # temporary workaround. shift should be a scalar irrespective of ndim. #TODO To correct in wavesim_py
         if self.permittivity.gather().squeeze().ndim == 1:
             k0 = np.sqrt((self.domain.shift.gather()[0] - 1) / self.domain.scale).real
         else:
