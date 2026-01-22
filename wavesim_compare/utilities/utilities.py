@@ -1,12 +1,15 @@
 import numpy as np
-import matlab.engine
-from oct2py import octave
 from typing import Sequence
 from scipy.special import exp1
 from scipy.sparse.linalg import eigs
 from scipy.sparse import csr_matrix, eye_array
 from diskcache import Cache
-
+try:
+    import matlab.engine
+    use_engine = 'matlab'
+except ModuleNotFoundError:
+    from oct2py import octave
+    use_engine = 'octave'
 
 cache = Cache("cachedir")
 
@@ -242,7 +245,7 @@ def normalize(x: np.ndarray,
 
 
 @cache.memoize()
-def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r, use_engine='matlab'):
+def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r):
     '''
     Run and get the solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
     
@@ -255,8 +258,10 @@ def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r,
     :param z_r: Description
     :return: analytical solution for scattered field from Mie theory
     '''
+    x_r, y_r, z_r = np.meshgrid(
+        x_r.astype(np.float64), y_r.astype(np.float64), z_r.astype(np.float64), indexing='ij'
+    )
     n_size = np.array(x_r.shape)
-    y_r, x_r, z_r = np.meshgrid(y_r, x_r, z_r, indexing='ij')
 
     if use_engine == 'matlab':
         eng = matlab.engine.start_matlab()
@@ -268,12 +273,12 @@ def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r,
     eng.addpath(eng.genpath('MatScat/'))
     u_ref = np.array(eng.calcmie_nf(
         float(sphere_radius), float(n_sphere), float(n_background), float(wavelength), x_r, y_r, z_r
-    )).astype(np.complex64)
+    ))
 
     if use_engine == 'matlab':
         eng.quit()
 
-    u_ref = np.moveaxis(u_ref, -1, 0)  # Move the first axis to the last position to match the shape of u
+    u_ref = np.moveaxis(u_ref, (0, -1), (2, 0))  # change MATLAB [y, x, z, pol] to [pol, x, y, z]
     u_ref = u_ref[(1, 0, 2), ...]  # x and y polarization are switched in MATLAB
 
     # for some reason is the center pixel value for the returned field is zero
@@ -281,9 +286,9 @@ def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r,
     # the average value of direct neighbours
     if n_size[0] % 2 == 0:
         for i in range(u_ref.shape[0]):
-            u_ref[i, *n_size//2] = (
-                u_ref[i, n_size[0]//2, n_size[1]//2 - 1, n_size[2]//2] + 
-                u_ref[i, n_size[0]//2, n_size[1]//2 + 1, n_size[2]//2]
+            u_ref[i, *n_size//2-1] = (
+                u_ref[i, n_size[0]//2-1, n_size[1]//2 - 2, n_size[2]//2] + 
+                u_ref[i, n_size[0]//2-1, n_size[1]//2, n_size[2]//2-1]
             ) / 2
 
-    return u_ref
+    return u_ref.astype(np.complex64)

@@ -31,11 +31,11 @@ params = dict(
     }
 )
 
-solvers = [WaveSimSolver, MacroMaxSolver, MeepSolver]
-run_configs = product([params], solvers)
+solvers = [WaveSimSolver, MacroMaxSolver]#, MeepSolver]
+run_configs = list(product([params], solvers))
 
 # Loop over params dict-solver combinations over pixel_sizes
-pixel_sizes = wavelength / np.array([5, 8])  # np.concatenate((np.arange(5,11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
+pixel_sizes = wavelength / np.array([5, 8, 10, 20])  # np.concatenate((np.arange(5,11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
 for pixel_size in pixel_sizes:
     ppw = np.round(wavelength / pixel_size).astype(int)
     print(f'points per wavelength: {ppw}')
@@ -68,7 +68,7 @@ for pixel_size in pixel_sizes:
 
     # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
     u_ref = get_matscat_solution(
-        sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r, 'octave'
+        sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r
     )[pol, ...]  # pol for polarization component
 
     for params, solver in run_configs:
