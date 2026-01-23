@@ -4,4 +4,4 @@ from . import solver
 from . import source
 from .simulate_all import simulate_all
 from .solver import Solver, MacroMaxSolver, MeepSolver, WaveSimSolver
-from .source import Source 
+from .source import Source

@@ -262,9 +262,9 @@ cm_data = [
     [0.9711, 0.9667, 0.1001],
     [0.973, 0.9724, 0.0938],
     [0.9749, 0.9782, 0.0872],
-    [0.9769, 0.9839, 0.0805]
+    [0.9769, 0.9839, 0.0805],
 ]
-parula_map = LinearSegmentedColormap.from_list('parula', cm_data)
+parula_map = LinearSegmentedColormap.from_list("parula", cm_data)
 
 
 def plot_computed(u, pixel_size, normalize_u=True, cmap="inferno", log=False, show=True, save=False, filename=None):
@@ -285,8 +285,8 @@ def plot_computed(u, pixel_size, normalize_u=True, cmap="inferno", log=False, sh
 
         plt.tight_layout()
         if filename is None:
-            filename = f'logs/fig1d_{date_time}'
-    
+            filename = f"logs/fig1d_{date_time}"
+
     else:
         if u.ndim == 4:
             u = u[0, ...]  # x-polarization
@@ -306,20 +306,22 @@ def plot_computed(u, pixel_size, normalize_u=True, cmap="inferno", log=False, sh
         im = ax.imshow(u.T, cmap=cmap, extent=extent, norm=colors.LogNorm() if log else None)
         ax.set_xlabel(r"$x~(\mu m)$")
         ax.set_ylabel(r"$y~(\mu m)$")
-        cax = fig.add_axes([ax.get_position().x1+0.01,ax.get_position().y0,0.02,ax.get_position().height])
+        cax = fig.add_axes([ax.get_position().x1 + 0.01, ax.get_position().y0, 0.02, ax.get_position().height])
         cbar = plt.colorbar(im, cax=cax)
         cbar.ax.set_title(r"$|E|$")
 
         if filename is None:
-            filename = f'logs/fig2d_{date_time}'
+            filename = f"logs/fig2d_{date_time}"
 
-    plt.savefig(f'{filename}.png', bbox_inches='tight', pad_inches=0.03, dpi=300) if save else None
-    plt.savefig(f'{filename}.pdf', bbox_inches='tight', pad_inches=0.03, dpi=300) if save else None
+    plt.savefig(f"{filename}.png", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
+    plt.savefig(f"{filename}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
     plt.show() if show else None
-    plt.close('all')
+    plt.close("all")
 
 
-def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True, cmap=parula_map, log=False, show=True, save=False, filename=None):
+def plot_computed_and_reference(
+    u, u_ref, pixel_size, re=None, normalize_u=True, cmap=parula_map, log=False, show=True, save=False, filename=None
+):
     """Plot the computed field u and the reference field u_ref.
     If u and u_ref are 1D arrays, the real and imaginary parts are plotted separately.
     If u and u_ref are 2D arrays, the absolute values are plotted.
@@ -336,7 +338,7 @@ def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True,
         plt.subplot(211)
         plt.plot(u_range, u_ref.real, label="Reference")
         plt.plot(u_range, u.real, label="Computed")
-        plt.plot(u_range, u_ref.real - u.real, ls=':', label="Difference")
+        plt.plot(u_range, u_ref.real - u.real, ls=":", label="Difference")
         plt.xlabel(r"$x~(\mu m)$")
         plt.legend()
         plt.title(f"Real part (RE = {relative_error(u.real, u_ref.real):.2e})")
@@ -345,7 +347,7 @@ def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True,
         plt.subplot(212)
         plt.plot(u_range, u_ref.imag, label="Reference")
         plt.plot(u_range, u.imag, label="Computed")
-        plt.plot(u_range, u_ref.imag - u.imag, ls=':', label="Difference")
+        plt.plot(u_range, u_ref.imag - u.imag, ls=":", label="Difference")
         plt.xlabel(r"$x~(\mu m)$")
         plt.legend()
         plt.title(f"Imaginary part (RE = {relative_error(u.imag, u_ref.imag):.2e})")
@@ -355,7 +357,7 @@ def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True,
         plt.tight_layout()
 
         if filename is None:
-            filename = f'logs/fig1d_{date_time}'
+            filename = f"logs/fig1d_{date_time}"
 
     else:
         if u.ndim == 4 and u_ref.ndim == 4:
@@ -409,12 +411,12 @@ def plot_computed_and_reference(u, u_ref, pixel_size, re=None, normalize_u=True,
         plt.suptitle(f"Relative error (RE) = {re:.2e}")
         plt.tight_layout()
         if filename is None:
-            filename = f'logs/fig2d_{date_time}'
+            filename = f"logs/fig2d_{date_time}"
 
-    plt.savefig(f'{filename}.png', bbox_inches='tight', pad_inches=0.03, dpi=300) if save else None
-    plt.savefig(f'{filename}.pdf', bbox_inches='tight', pad_inches=0.03, dpi=300) if save else None
+    plt.savefig(f"{filename}.png", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
+    plt.savefig(f"{filename}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
     plt.show() if show else None
-    plt.close('all')
+    plt.close("all")
 
 
 def plot_waveguide_subfigs(u, pixel_size, cmap=parula_map):
@@ -430,50 +432,50 @@ def plot_waveguide_subfigs(u, pixel_size, cmap=parula_map):
     xy_ = np.squeeze(np.sum(u[1, ...], 2)).T / dimz
     plt.subplot(231)
     plt.imshow(xy_, cmap=cmap, extent=np.array([0, dimx, dimy, 0]) * pixel_size)
-    plt.title('XY Projection (Y polarization)')
-    plt.xlabel('X axis (um)')
-    plt.ylabel('Y axis (um)')
+    plt.title("XY Projection (Y polarization)")
+    plt.xlabel("X axis (um)")
+    plt.ylabel("Y axis (um)")
     plt.colorbar(fraction=fraction, pad=pad)
 
     zx_ = np.squeeze(np.sum(u[1, ...], 1)) / dimy
     plt.subplot(232)
     plt.imshow(zx_, cmap=cmap, extent=np.array([0, dimz, dimx, 0]) * pixel_size)
-    plt.title('ZX Projection (Y polarization)')
-    plt.xlabel('Z axis (um)')
-    plt.ylabel('X axis (um)')
+    plt.title("ZX Projection (Y polarization)")
+    plt.xlabel("Z axis (um)")
+    plt.ylabel("X axis (um)")
     plt.colorbar(fraction=fraction, pad=pad)
 
     zy_ = np.squeeze(np.sum(u[1, ...], 0)) / dimx
     plt.subplot(233)
     plt.imshow(zy_, cmap=cmap, extent=np.array([0, dimz, dimy, 0]) * pixel_size)
-    plt.title('ZY Projection (Y polarization)')
-    plt.xlabel('Z axis (um)')
-    plt.ylabel('Y axis (um)')
+    plt.title("ZY Projection (Y polarization)")
+    plt.xlabel("Z axis (um)")
+    plt.ylabel("Y axis (um)")
     plt.colorbar(fraction=fraction, pad=pad)
 
     # X polarization
     xy_ = np.squeeze(np.sum(u[0, ...], 2)).T / dimz
     plt.subplot(234)
     plt.imshow(xy_, cmap=cmap, extent=np.array([0, dimx, dimy, 0]) * pixel_size)
-    plt.title('XY Projection (X polarization)')
-    plt.xlabel('X axis (um)')
-    plt.ylabel('Y axis (um)')
+    plt.title("XY Projection (X polarization)")
+    plt.xlabel("X axis (um)")
+    plt.ylabel("Y axis (um)")
     plt.colorbar(fraction=fraction, pad=pad)
 
     zx_ = np.squeeze(np.sum(u[0, ...], 1)) / dimy
     plt.subplot(235)
     plt.imshow(zx_, cmap=cmap, extent=np.array([0, dimz, dimx, 0]) * pixel_size)
-    plt.title('ZX Projection (X polarization)')
-    plt.xlabel('Z axis (um)')
-    plt.ylabel('X axis (um)')
+    plt.title("ZX Projection (X polarization)")
+    plt.xlabel("Z axis (um)")
+    plt.ylabel("X axis (um)")
     plt.colorbar(fraction=fraction, pad=pad)
 
     zy_ = np.squeeze(np.sum(u[0, ...], 0)) / dimx
     plt.subplot(236)
     plt.imshow(zy_, cmap=cmap, extent=np.array([0, dimz, dimy, 0]) * pixel_size)
-    plt.title('ZY Projection (X polarization)')
-    plt.xlabel('Z axis (um)')
-    plt.ylabel('Y axis (um)')
+    plt.title("ZY Projection (X polarization)")
+    plt.xlabel("Z axis (um)")
+    plt.ylabel("Y axis (um)")
     plt.colorbar(fraction=fraction, pad=pad)
 
     # plt.tight_layout()

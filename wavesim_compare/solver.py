@@ -12,19 +12,20 @@ from .utilities import um
 
 mp.verbosity(0)
 
+
 class Solver(metaclass=ABCMeta):
     """Base class for all solvers
 
     This base class defines the interface for variables/parameters and
-    operations that are common for all solvers (WaveSim, MacroMax, 
+    operations that are common for all solvers (WaveSim, MacroMax,
     Meep and any others that are added in the future).
 
-    Solver provides an interface to use, without knowing anything 
+    Solver provides an interface to use, without knowing anything
     about the particular solver.
     """
 
     def __init__(
-        self, 
+        self,
         *,
         sim_size: shape_like | np.ndarray,
         wavelength: float,
@@ -35,7 +36,7 @@ class Solver(metaclass=ABCMeta):
         refractive_index_medium2: complex | None,
         permittivity: np.ndarray | None = None,
         source: Source,
-        pseudo_propagation_distance: float | None = None
+        pseudo_propagation_distance: float | None = None,
     ):
         self.medium = medium
         self.sim_size = sim_size
@@ -59,18 +60,18 @@ class Solver(metaclass=ABCMeta):
         else:
             self.n_size = self.n_size.astype(int)
 
-        self.boundary_width_voxels = (np.asarray(self.boundary_width) / self.pixel_size).astype(int)  # Boundary width in voxels
+        self.boundary_width_voxels = (np.asarray(self.boundary_width) / self.pixel_size).astype(
+            int
+        )  # Boundary width in voxels
 
     def set_permittivity(self):
         if isinstance(self.medium, str):
-            if self.medium == 'homogeneous':
+            if self.medium == "homogeneous":
                 self.permittivity = np.full(
-                    shape=self.n_size, 
-                    fill_value=self.refractive_index_medium1, 
-                    dtype=np.complex64
+                    shape=self.n_size, fill_value=self.refractive_index_medium1, dtype=np.complex64
                 )
-            elif self.medium == 'custom':
-                assert self.permittivity is not None, 'For a custom permittivity, input a permittivity array'
+            elif self.medium == "custom":
+                assert self.permittivity is not None, "For a custom permittivity, input a permittivity array"
 
     def pad_permittivity(self):
         for _ in range(3 - self.permittivity.ndim):
@@ -78,20 +79,18 @@ class Solver(metaclass=ABCMeta):
 
         # permittivity shape adjusted to include the absorbing boundaries
         self.permittivity, self.roi = wavesim.utilities.add_absorbing_boundaries(
-            self.factory(self.permittivity),
-            self.boundary_width_voxels,
-            strength=1.0,
-            periodic=self.periodic
+            self.factory(self.permittivity), self.boundary_width_voxels, strength=1.0, periodic=self.periodic
         )
 
     def get_roi(self):
-        self.roi = tuple(slice(self.boundary_width_voxels, -self.boundary_width_voxels) for _ in range(self.permittivity.ndim))
+        self.roi = tuple(
+            slice(self.boundary_width_voxels, -self.boundary_width_voxels) for _ in range(self.permittivity.ndim)
+        )
         for _ in range(3 - self.permittivity.ndim):
             self.roi += (slice(0, None),)
 
     @abstractmethod
-    def setup_simulation(self):
-        ...
+    def setup_simulation(self): ...
 
     @abstractmethod
     def simulate(
@@ -101,8 +100,7 @@ class Solver(metaclass=ABCMeta):
         crop_boundaries: bool,
         alpha: float,
         callback: Optional[Callable],
-    ) -> tuple[np.ndarray, int, float]:
-        ...
+    ) -> tuple[np.ndarray, int, float]: ...
 
 
 class WaveSimSolver(Solver):
@@ -116,18 +114,18 @@ class WaveSimSolver(Solver):
         pixel_size: float,
         source: Source,
         boundary_width: float | None = None,
-        medium: str = 'custom',
-        refractive_index_medium1: complex = 1. + 0j,
+        medium: str = "custom",
+        refractive_index_medium1: complex = 1.0 + 0j,
         refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
         pseudo_propagation_distance: float | None = None,
         periodic: tuple[bool, bool, bool] | None = None,
         use_gpu: bool = True,
         wrapping_correction: bool = False,
-        **kwargs
+        **kwargs,
     ):
-        self.name = 'WaveSim'
-        print(f'Running {self.name}...')
+        self.name = "WaveSim"
+        print(f"Running {self.name}...")
         for key, value in kwargs.items():
             setattr(self, key, value)
         if boundary_width is None:
@@ -142,11 +140,13 @@ class WaveSimSolver(Solver):
             refractive_index_medium2=refractive_index_medium2,
             permittivity=permittivity,
             pseudo_propagation_distance=pseudo_propagation_distance,
-            source=source
+            source=source,
         )
 
         self.periodic = periodic
-        self.factory = CupyArray if use_gpu else NumpyArray  # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
+        self.factory = (
+            CupyArray if use_gpu else NumpyArray
+        )  # resolve to NumpyArray for CPU, CupyArray for GPU acceleration
         self.wrapping_correction = wrapping_correction
 
         if isinstance(self.n_size, int) or isinstance(self.n_size, float):
@@ -160,11 +160,13 @@ class WaveSimSolver(Solver):
         self.setup_simulation()
 
     def setup_simulation(self):
-        self.sources = self.source.generate_source(self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi)
+        self.sources = self.source.generate_source(
+            self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi
+        )
 
         if self.source.vectorial:
             domain_ = wavesim.maxwelldomain.Maxwell
-            # Add polarization dimension to roi 
+            # Add polarization dimension to roi
             self.roi = (slice(None),) + self.roi
         else:
             domain_ = wavesim.helmholtzdomain.Helmholtz
@@ -177,7 +179,7 @@ class WaveSimSolver(Solver):
             permittivity=self.permittivity,
             pixel_size=self.pixel_size,
             wavelength=self.wavelength,
-            periodic=self.periodic
+            periodic=self.periodic,
         )
 
         # temporary workaround. shift should be a scalar irrespective of ndim. #TODO To correct in wavesim_py
@@ -197,7 +199,11 @@ class WaveSimSolver(Solver):
         callback: Optional[Callable] | None = None,
     ) -> tuple[np.ndarray, int, float]:
 
-        max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter)) if max_iterations is None else max_iterations
+        max_iterations = (
+            int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
+            if max_iterations is None
+            else max_iterations
+        )
 
         start = default_timer()
         u, iterations, _ = wavesim.iteration.preconditioned_richardson(
@@ -232,16 +238,16 @@ class MacroMaxSolver(Solver):
         pixel_size: float,
         source: Source,
         boundary_width: float | None = None,
-        medium: str = 'custom',
-        refractive_index_medium1: complex = 1. + 0j,
+        medium: str = "custom",
+        refractive_index_medium1: complex = 1.0 + 0j,
         refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
         pseudo_propagation_distance: float | None = None,
         use_gpu: bool = True,
-        **kwargs
+        **kwargs,
     ):
-        self.name = 'MacroMax'
-        print(f'Running {self.name}...')
+        self.name = "MacroMax"
+        print(f"Running {self.name}...")
         for key, value in kwargs.items():
             setattr(self, key, value)
         if boundary_width is None:
@@ -256,14 +262,14 @@ class MacroMaxSolver(Solver):
             refractive_index_medium2=refractive_index_medium2,
             permittivity=permittivity,
             pseudo_propagation_distance=pseudo_propagation_distance,
-            source=source
+            source=source,
         )
 
         if use_gpu:
-            macromax.backend.config(dict(type='torch', device='cuda'))
+            macromax.backend.config(dict(type="torch", device="cuda"))
             self.factory = CupyArray
         else:
-            macromax.backend.config(dict(type='numpy'))
+            macromax.backend.config(dict(type="numpy"))
             self.factory = NumpyArray
 
         super().set_permittivity()
@@ -295,16 +301,10 @@ class MacroMaxSolver(Solver):
         )
 
         k0 = np.sqrt(self.solution._Solution__alpha).real
-        c = (1 / self.solution._Solution__alpha.imag)
+        c = 1 / self.solution._Solution__alpha.imag
         self.ppd_per_iter = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
 
-    def simulate(
-        self,
-        max_iterations: int = 10000,
-        threshold: float = 1.0e-3,
-        crop_boundaries: bool = True,
-        **kwargs
-    ):
+    def simulate(self, max_iterations: int = 10000, threshold: float = 1.0e-3, crop_boundaries: bool = True, **kwargs):
         # max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
 
         self.solution.E = 0.0
@@ -320,7 +320,7 @@ class MacroMaxSolver(Solver):
 
         # crop the field
         if crop_boundaries:
-            ndim = self.permittivity.ndim #+ source.vectorial  # permittivity dims + if vectorial, polarization dim
+            ndim = self.permittivity.ndim  # + source.vectorial  # permittivity dims + if vectorial, polarization dim
             u = u[*self.roi[:ndim]]
 
         u = u * 1e12  # Scale to Volt·micrometer^{-1} (V·μm^{-1})
@@ -341,17 +341,17 @@ class MeepSolver(Solver):
         pixel_size: float,
         source: Source,
         boundary_width: float | None = None,
-        medium: str = 'custom',
-        refractive_index_medium1: complex = 1. + 0j,
+        medium: str = "custom",
+        refractive_index_medium1: complex = 1.0 + 0j,
         refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
         pseudo_propagation_distance: float | None = None,
-        **kwargs
+        **kwargs,
     ):
         self.geometry = None
 
-        self.name = 'Meep'
-        print(f'Running {self.name}...')
+        self.name = "Meep"
+        print(f"Running {self.name}...")
         for key, value in kwargs.items():
             setattr(self, key, value)
         if boundary_width is None:
@@ -366,7 +366,7 @@ class MeepSolver(Solver):
             refractive_index_medium2=refractive_index_medium2,
             permittivity=permittivity,
             pseudo_propagation_distance=pseudo_propagation_distance,
-            source=source
+            source=source,
         )
 
         self.resolution = self.wavelength / self.pixel_size
@@ -386,33 +386,34 @@ class MeepSolver(Solver):
         else:
             raise ValueError(f"Invalid simulation size {self.sim_size}; should be 1, 2, or 3-dimensional")
 
-        self.nonpml_vol = mp.Volume(
-            center=mp.Vector3(),
-            size=self.cell_size_nonpml
-        )
+        self.nonpml_vol = mp.Volume(center=mp.Vector3(), size=self.cell_size_nonpml)
 
         self.boundary_layers = [mp.PML(self.boundary_width)]
 
         super().set_permittivity()
         self.set_permittivity()
-        self.permittivity = np.pad(self.permittivity, self.boundary_width_voxels, mode='edge')
+        self.permittivity = np.pad(self.permittivity, self.boundary_width_voxels, mode="edge")
         super().get_roi()
         self.setup_simulation()
 
     def set_permittivity(self):
         if isinstance(self.medium, str):
-            if self.medium == 'homogeneous':
+            if self.medium == "homogeneous":
                 self.geometry = []
-            elif self.medium == 'custom':
-                assert self.refractive_index_medium1 is not None, 'For a custom permittivity, input a background refractive index (refractive_index_medium1)'
-                assert self.refractive_index_medium2 is not None, 'For a custom permittivity, input a refractive index for the foreground/material/structure (refractive_index_medium2)'
+            elif self.medium == "custom":
+                assert (
+                    self.refractive_index_medium1 is not None
+                ), "For a custom permittivity, input a background refractive index (refractive_index_medium1)"
+                assert (
+                    self.refractive_index_medium2 is not None
+                ), "For a custom permittivity, input a refractive index for the foreground/material/structure (refractive_index_medium2)"
 
-                medium1 = self.refractive_index_medium1 ** 2  # convert refractive index to permittivity
-                medium2 = self.refractive_index_medium2 ** 2  # convert refractive index to permittivity
+                medium1 = self.refractive_index_medium1**2  # convert refractive index to permittivity
+                medium2 = self.refractive_index_medium2**2  # convert refractive index to permittivity
                 permittivity = self.permittivity.copy()
-                if permittivity.dtype != bool or (permittivity.min()!=0 and permittivity.max()!=0):
-                    permittivity[np.where(permittivity==medium1)] = 0
-                    permittivity[np.where(permittivity==medium2)] = 1
+                if permittivity.dtype != bool or (permittivity.min() != 0 and permittivity.max() != 0):
+                    permittivity[np.where(permittivity == medium1)] = 0
+                    permittivity[np.where(permittivity == medium2)] = 1
                 permittivity = permittivity.real
 
                 self.geometry = [
@@ -422,13 +423,17 @@ class MeepSolver(Solver):
                             grid_size=tuple(self.n_size),
                             medium1=mp.Medium(
                                 epsilon=medium1.real,
-                                D_conductivity=2 * np.pi * (1 / self.wavelength) * medium1.imag / medium1.real, # To set complex permittivity https://meep.readthedocs.io/en/master/Materials/#conductivity-and-complex
+                                D_conductivity=2
+                                * np.pi
+                                * (1 / self.wavelength)
+                                * medium1.imag
+                                / medium1.real,  # To set complex permittivity https://meep.readthedocs.io/en/master/Materials/#conductivity-and-complex
                             ),
                             medium2=mp.Medium(
                                 epsilon=medium2.real,
                                 D_conductivity=2 * np.pi * (1 / self.wavelength) * medium2.imag / medium2.real,
                             ),
-                            weights=permittivity
+                            weights=permittivity,
                         ),
                     )
                 ]
@@ -449,17 +454,17 @@ class MeepSolver(Solver):
         k_m = (self.permittivity * 2 * np.pi / self.wavelength).max()
         self.ppd_per_iter = np.abs(np.pi / (4 * k_m * np.sqrt(self.dimensions)))
 
-    def simulate(
-        self,
-        max_iterations: Optional[int] = None,
-        **kwargs
-    ):
+    def simulate(self, max_iterations: Optional[int] = None, **kwargs):
         self.sim.restart_fields()
 
         # Take the Fourier transform of Ex using add_dft_fields
         dft_obj = self.sim.add_dft_fields([self.source.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
 
-        max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter)) if max_iterations is None else max_iterations
+        max_iterations = (
+            int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
+            if max_iterations is None
+            else max_iterations
+        )
 
         start = default_timer()
         self.sim.run(until=max_iterations)
@@ -476,7 +481,7 @@ class MeepSolver(Solver):
         # The factor below gives the best match with the (analytical 1d) solution
         # u *= (-1j * 1e-2 * 0.78)
         # convert to resolution dependent factor
-        u *= (-1j * 1e-1 * 1.56 / (self.resolution ** self.dimensions))
+        u *= -1j * 1e-1 * 1.56 / (self.resolution**self.dimensions)
 
         iterations = self.sim.timestep()
 

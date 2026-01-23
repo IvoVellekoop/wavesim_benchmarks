@@ -4,26 +4,22 @@ from scipy.special import exp1
 from scipy.sparse.linalg import eigs
 from scipy.sparse import csr_matrix, eye_array
 from diskcache import Cache
+
 try:
     import matlab.engine
-    use_engine = 'matlab'
+
+    use_engine = "matlab"
 except ModuleNotFoundError:
     from oct2py import octave
-    use_engine = 'octave'
+
+    use_engine = "octave"
 
 cache = Cache("cachedir")
 
-# Translated from MATLAB Waveguide Mode Solver by Thomas Murphy 
+
+# Translated from MATLAB Waveguide Mode Solver by Thomas Murphy
 # https://mathworks.com/matlabcentral/fileexchange/12734-waveguide-mode-solver
-def svmodes(
-        wavelength: float, 
-        guess: complex, 
-        nmodes: int, 
-        dx: float, 
-        dy: float, 
-        eps: np.ndarray, 
-        field: str
-    ):
+def svmodes(wavelength: float, guess: complex, nmodes: int, dx: float, dy: float, eps: np.ndarray, field: str):
     """
     Args:
         wavelength: wavelength in micrometer (μm)
@@ -35,93 +31,125 @@ def svmodes(
         field: 'TM' mode (EX), 'TE' mode (EY), or 'scalar'
     """
     nx, ny = eps.shape
-    
+
     # now we pad eps on all sides by one grid point
-    eps = np.pad(eps, 1, mode='edge')
+    eps = np.pad(eps, 1, mode="edge")
 
     # compute free-space wavevector
     k = 2 * np.pi / wavelength
 
-    dx = dx * np.ones((nx+2, 1))
-    dy = dy * np.ones((1, ny+2))
+    dx = dx * np.ones((nx + 2, 1))
+    dy = dy * np.ones((1, ny + 2))
 
-    n = np.ones((1, nx*ny), dtype=np.complex64)
-    n[:] = (np.ones((nx,1), dtype=np.complex64) @ ( dy[:, 2:ny+2] + dy[:, 1:ny+1] ) / 2).flatten('F')
+    n = np.ones((1, nx * ny), dtype=np.complex64)
+    n[:] = (np.ones((nx, 1), dtype=np.complex64) @ (dy[:, 2 : ny + 2] + dy[:, 1 : ny + 1]) / 2).flatten("F")
 
-    s = np.ones((1, nx*ny), dtype=np.complex64)
-    s[:] = (np.ones((nx,1), dtype=np.complex64) @ ( dy[:, 0:ny] + dy[:, 1:ny+1] ) / 2).flatten('F')
+    s = np.ones((1, nx * ny), dtype=np.complex64)
+    s[:] = (np.ones((nx, 1), dtype=np.complex64) @ (dy[:, 0:ny] + dy[:, 1 : ny + 1]) / 2).flatten("F")
 
-    e = np.ones((1, nx*ny), dtype=np.complex64)
-    e[:] = (( dx[2:nx+2] + dx[1:nx+1] ) / 2 @ np.ones((1, ny), dtype=np.complex64)).flatten('F')
+    e = np.ones((1, nx * ny), dtype=np.complex64)
+    e[:] = ((dx[2 : nx + 2] + dx[1 : nx + 1]) / 2 @ np.ones((1, ny), dtype=np.complex64)).flatten("F")
 
-    w = np.ones((1, nx*ny), dtype=np.complex64)
-    w[:] = (( dx[0:nx] + dx[1:nx+1] ) / 2 @ np.ones((1, ny), dtype=np.complex64)).flatten('F')
+    w = np.ones((1, nx * ny), dtype=np.complex64)
+    w[:] = ((dx[0:nx] + dx[1 : nx + 1]) / 2 @ np.ones((1, ny), dtype=np.complex64)).flatten("F")
 
-    p = np.ones((1, nx*ny), dtype=np.complex64)
-    p[:] = (dx[1:nx+1] @ np.ones((1, ny), dtype=np.complex64)).flatten('F')
+    p = np.ones((1, nx * ny), dtype=np.complex64)
+    p[:] = (dx[1 : nx + 1] @ np.ones((1, ny), dtype=np.complex64)).flatten("F")
 
-    q = np.ones((1, nx*ny), dtype=np.complex64)
-    q[:] = (np.ones((nx,1), dtype=np.complex64) @ dy[:, 1:ny+1]).flatten('F')
+    q = np.ones((1, nx * ny), dtype=np.complex64)
+    q[:] = (np.ones((nx, 1), dtype=np.complex64) @ dy[:, 1 : ny + 1]).flatten("F")
 
-    en = np.ones((1, nx*ny), dtype=np.complex64)
-    en[:] = eps[1:nx+1, 2:ny+2].flatten('F')
+    en = np.ones((1, nx * ny), dtype=np.complex64)
+    en[:] = eps[1 : nx + 1, 2 : ny + 2].flatten("F")
 
-    es = np.ones((1, nx*ny), dtype=np.complex64)
-    es[:] = eps[1:nx+1, 0:ny].flatten('F')
+    es = np.ones((1, nx * ny), dtype=np.complex64)
+    es[:] = eps[1 : nx + 1, 0:ny].flatten("F")
 
-    ee = np.ones((1, nx*ny), dtype=np.complex64)
-    ee[:] = eps[2:nx+2, 1:ny+1].flatten('F')
+    ee = np.ones((1, nx * ny), dtype=np.complex64)
+    ee[:] = eps[2 : nx + 2, 1 : ny + 1].flatten("F")
 
-    ew = np.ones((1, nx*ny), dtype=np.complex64)
-    ew[:] = eps[0:nx, 1:ny+1].flatten('F')
+    ew = np.ones((1, nx * ny), dtype=np.complex64)
+    ew[:] = eps[0:nx, 1 : ny + 1].flatten("F")
 
-    ep = np.ones((1, nx*ny), dtype=np.complex64)
-    ep[:] = eps[1:nx+1, 1:ny+1].flatten('F')
+    ep = np.ones((1, nx * ny), dtype=np.complex64)
+    ep[:] = eps[1 : nx + 1, 1 : ny + 1].flatten("F")
 
-    if field.lower() == 'tm':
-        an = 2 / n / (n+s)
-        as_ = 2 / s / (n+s)
-        ae = 8 * (p * (ep - ew) + 2 * w * ew) * ee / ((p * (ep - ee) + 2 * e * ee) * (p**2 * (ep - ew) + 4 * w**2 * ew) + (p * (ep - ew) + 2 * w * ew) * (p**2 * (ep - ee) + 4 * e**2 * ee))
-        aw = 8 * (p * (ep - ee) + 2 * e * ee) * ew / ((p * (ep - ee) + 2 * e * ee) * (p**2 * (ep - ew) + 4 * w**2 * ew) + (p * (ep - ew) + 2 * w * ew) * (p**2 * (ep - ee) + 4 * e**2 * ee))
+    if field.lower() == "tm":
+        an = 2 / n / (n + s)
+        as_ = 2 / s / (n + s)
+        ae = (
+            8
+            * (p * (ep - ew) + 2 * w * ew)
+            * ee
+            / (
+                (p * (ep - ee) + 2 * e * ee) * (p**2 * (ep - ew) + 4 * w**2 * ew)
+                + (p * (ep - ew) + 2 * w * ew) * (p**2 * (ep - ee) + 4 * e**2 * ee)
+            )
+        )
+        aw = (
+            8
+            * (p * (ep - ee) + 2 * e * ee)
+            * ew
+            / (
+                (p * (ep - ee) + 2 * e * ee) * (p**2 * (ep - ew) + 4 * w**2 * ew)
+                + (p * (ep - ew) + 2 * w * ew) * (p**2 * (ep - ee) + 4 * e**2 * ee)
+            )
+        )
         ap = ep * k**2 - an - as_ - (ae * ep / ee) - (aw * ep / ew)
-    elif field.lower() == 'te':
-        an = 8 * (q * (ep - es) + 2 * s * es) * en / ((q * (ep - en) + 2 * n * en) * (q**2 * (ep - es) + 4 * s**2 * es) + (q * (ep - es) + 2 * s * es) * (q**2 * (ep - en) + 4 * n**2 * en))
-        as_ = 8 * (q * (ep - en) + 2 * n * en) * es / ((q * (ep - en) + 2 * n * en) * (q**2 * (ep - es) + 4 * s**2 * es) + (q * (ep - es) + 2 * s * es) * (q**2 * (ep - en) + 4 * n**2 * en))
-        ae = 2 / e / (e+w)
-        aw = 2 / w / (e+w)
+    elif field.lower() == "te":
+        an = (
+            8
+            * (q * (ep - es) + 2 * s * es)
+            * en
+            / (
+                (q * (ep - en) + 2 * n * en) * (q**2 * (ep - es) + 4 * s**2 * es)
+                + (q * (ep - es) + 2 * s * es) * (q**2 * (ep - en) + 4 * n**2 * en)
+            )
+        )
+        as_ = (
+            8
+            * (q * (ep - en) + 2 * n * en)
+            * es
+            / (
+                (q * (ep - en) + 2 * n * en) * (q**2 * (ep - es) + 4 * s**2 * es)
+                + (q * (ep - es) + 2 * s * es) * (q**2 * (ep - en) + 4 * n**2 * en)
+            )
+        )
+        ae = 2 / e / (e + w)
+        aw = 2 / w / (e + w)
         ap = ep * k**2 - (an * ep / en) - (as_ * ep / es) - ae - aw
-    elif field.lower() == 'scalar':
-        an = 2 / n / (n+s)
-        as_ = 2 / s / (n+s)
-        ae = 2 / e / (e+w)
-        aw = 2 / w / (e+w)
+    elif field.lower() == "scalar":
+        an = 2 / n / (n + s)
+        as_ = 2 / s / (n + s)
+        ae = 2 / e / (e + w)
+        aw = 2 / w / (e + w)
         ap = ep * k**2 - an - as_ - ae - aw
 
     ii = np.zeros((nx, ny), dtype=int)
-    ii[:] = np.reshape(np.arange(0, nx * ny, dtype=int), (nx, ny), order='F')
+    ii[:] = np.reshape(np.arange(0, nx * ny, dtype=int), (nx, ny), order="F")
 
     iall = np.zeros((1, nx * ny), dtype=int)
-    iall[:] = ii.flatten('F')
+    iall[:] = ii.flatten("F")
 
     in_ = np.zeros((1, nx * (ny - 1)), dtype=int)
-    in_[:] = ii[0:nx, 1:ny].flatten('F')
+    in_[:] = ii[0:nx, 1:ny].flatten("F")
 
     is_ = np.zeros((1, nx * (ny - 1)), dtype=int)
-    is_[:] = ii[0:nx, 0:(ny - 1)].flatten('F')
+    is_[:] = ii[0:nx, 0 : (ny - 1)].flatten("F")
 
     ie = np.zeros((1, (nx - 1) * ny), dtype=int)
-    ie[:] = ii[1:nx, 0:ny].flatten('F')
+    ie[:] = ii[1:nx, 0:ny].flatten("F")
 
     iw = np.zeros((1, (nx - 1) * ny), dtype=int)
-    iw[:] = ii[0:(nx - 1), 0:ny].flatten('F')
+    iw[:] = ii[0 : (nx - 1), 0:ny].flatten("F")
 
     A = csr_matrix(
         (
-            np.concatenate((ap[0, iall], ae[0, iw], aw[0, ie], an[0, is_], as_[0, in_]), axis=1).squeeze(), 
+            np.concatenate((ap[0, iall], ae[0, iw], aw[0, ie], an[0, is_], as_[0, in_]), axis=1).squeeze(),
             (
                 np.concatenate((iall, iw, ie, is_, in_), axis=1).squeeze(),
-                np.concatenate((iall, ie, iw, in_, is_), axis=1).squeeze()
-            )
+                np.concatenate((iall, ie, iw, in_, is_), axis=1).squeeze(),
+            ),
         )
     )
 
@@ -131,19 +159,13 @@ def svmodes(
     # D, V = sla.eigs(A, 60, -B, which='SM')
 
     # [v,d] = eigs(A,speye(size(A)),nmodes,shift,options);
-    d, v = eigs(
-        A=A, 
-        k=nmodes, 
-        M=eye_array(*A.shape, dtype=A.dtype), 
-        sigma=shift, 
-        tol=1.e-8
-    )
+    d, v = eigs(A=A, k=nmodes, M=eye_array(*A.shape, dtype=A.dtype), sigma=shift, tol=1.0e-8)
 
-    neff = wavelength * np.sqrt( np.diag(d) ) / (2 * np.pi)
+    neff = wavelength * np.sqrt(np.diag(d)) / (2 * np.pi)
     phi = np.zeros((nx, ny, nmodes), dtype=np.complex64)
     temp = np.zeros((nx, ny), dtype=np.complex64)
     for k in range(0, nmodes):
-        temp[:] = np.reshape(-v[:, k] / np.max(np.abs(v[:, k])), (nx, ny), order='F')
+        temp[:] = np.reshape(-v[:, k] / np.max(np.abs(v[:, k])), (nx, ny), order="F")
         phi[:, :, k] = temp
 
     return phi, neff
@@ -194,7 +216,7 @@ def analytical_solution(x: Sequence[float], wavelength: float):
     k = 2.0 * np.pi / wavelength
     phi = k * x
 
-    with np.errstate(invalid='ignore'):
+    with np.errstate(invalid="ignore"):
         u_theory = 1.0j * h / (2 * k) * np.exp(1.0j * phi) - h / (4 * np.pi * k) * (  # propagating plane wave
             np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x) - exp1(1.0j * (k + np.pi / h) * x))
             - np.exp(-1.0j * phi) * (-exp1(-1.0j * (k - np.pi / h) * x) + exp1(-1.0j * (k + np.pi / h) * x))
@@ -224,9 +246,7 @@ def relative_error(e, e_true):
     return np.nanmean(np.abs(e - e_true) ** 2) / np.nanmean(np.abs(e_true) ** 2)
 
 
-def normalize(x: np.ndarray, 
-              min_val: float = None, max_val: float = None, 
-              a: float = 0, b:float = 1) -> float:
+def normalize(x: np.ndarray, min_val: float = None, max_val: float = None, a: float = 0, b: float = 1) -> float:
     """Normalize x to the range [a, b]
 
     :param x: Input array
@@ -246,9 +266,9 @@ def normalize(x: np.ndarray,
 
 @cache.memoize()
 def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r):
-    '''
+    """
     Run and get the solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
-    
+
     :param sphere_radius: Description
     :param n_sphere: Description
     :param n_background: Description
@@ -257,38 +277,36 @@ def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r,
     :param y_r: Description
     :param z_r: Description
     :return: analytical solution for scattered field from Mie theory
-    '''
-    x_r, y_r, z_r = np.meshgrid(
-        x_r.astype(np.float64), y_r.astype(np.float64), z_r.astype(np.float64), indexing='ij'
-    )
+    """
+    x_r, y_r, z_r = np.meshgrid(x_r.astype(np.float64), y_r.astype(np.float64), z_r.astype(np.float64), indexing="ij")
     n_size = np.array(x_r.shape)
 
-    if use_engine == 'matlab':
+    if use_engine == "matlab":
         eng = matlab.engine.start_matlab()
-    elif use_engine == 'octave':
+    elif use_engine == "octave":
         eng = octave
     else:
         raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
 
-    eng.addpath(eng.genpath('MatScat/'))
-    u_ref = np.array(eng.calcmie_nf(
-        float(sphere_radius), float(n_sphere), float(n_background), float(wavelength), x_r, y_r, z_r
-    ))
+    eng.addpath(eng.genpath("MatScat/"))
+    u_ref = np.array(
+        eng.calcmie_nf(float(sphere_radius), float(n_sphere), float(n_background), float(wavelength), x_r, y_r, z_r)
+    )
 
-    if use_engine == 'matlab':
+    if use_engine == "matlab":
         eng.quit()
 
     u_ref = np.moveaxis(u_ref, (0, -1), (2, 0))  # change MATLAB [y, x, z, pol] to [pol, x, y, z]
     u_ref = u_ref[(1, 0, 2), ...]  # x and y polarization are switched in MATLAB
 
     # for some reason is the center pixel value for the returned field is zero
-    # when even number of grid points are used. we fill in center pixel with 
+    # when even number of grid points are used. we fill in center pixel with
     # the average value of direct neighbours
     if n_size[0] % 2 == 0:
         for i in range(u_ref.shape[0]):
-            u_ref[i, *n_size//2-1] = (
-                u_ref[i, n_size[0]//2-1, n_size[1]//2 - 2, n_size[2]//2] + 
-                u_ref[i, n_size[0]//2-1, n_size[1]//2, n_size[2]//2-1]
+            u_ref[i, *n_size // 2 - 1] = (
+                u_ref[i, n_size[0] // 2 - 1, n_size[1] // 2 - 2, n_size[2] // 2]
+                + u_ref[i, n_size[0] // 2 - 1, n_size[1] // 2, n_size[2] // 2 - 1]
             ) / 2
 
     return u_ref.astype(np.complex64)

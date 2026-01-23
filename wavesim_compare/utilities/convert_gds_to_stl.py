@@ -4,6 +4,7 @@ import trimesh
 from shapely.ops import unary_union
 from shapely.geometry import Polygon, MultiPolygon
 
+
 # Function to convert GDS to STL and export material information
 def gds_to_stl(gds_file, stl_file=None, meta_file=None, thickness=0.22):
     """
@@ -40,10 +41,10 @@ def gds_to_stl(gds_file, stl_file=None, meta_file=None, thickness=0.22):
         path_polygons = path.to_polygons()
         for points in path_polygons:
             polygons.append(Polygon(points))
-        
+
         # Store material information if available
-        if hasattr(path, 'properties') and path.properties and 'material' in path.properties:
-            materials[str(path)] = path.properties['material']
+        if hasattr(path, "properties") and path.properties and "material" in path.properties:
+            materials[str(path)] = path.properties["material"]
 
     if not polygons:
         print("No polygons found!")
@@ -73,7 +74,7 @@ def gds_to_stl(gds_file, stl_file=None, meta_file=None, thickness=0.22):
     # Combine all meshes into one
     if meshes:
         combined_mesh = trimesh.util.concatenate(meshes)
-        
+
         if stl_file is not None:
             # Export the mesh to STL
             combined_mesh.export(stl_file)
@@ -84,11 +85,12 @@ def gds_to_stl(gds_file, stl_file=None, meta_file=None, thickness=0.22):
 
     if meta_file is not None:
         # Export material information to JSON
-        with open(meta_file, 'w') as meta:
+        with open(meta_file, "w") as meta:
             json.dump(materials, meta, indent=4)
         print(f"✓ Metadata saved: {meta_file}")
 
     return combined_mesh
+
 
 # # Example usage
 # # Update the file path to use the GDS file in the parent directory and ignore the samples directory

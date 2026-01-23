@@ -9,8 +9,8 @@ from .utilities import (
     max_abs_error,
     relative_error,
     normalize,
-    get_matscat_solution
+    get_matscat_solution,
 )
 from .convert_gds_to_stl import gds_to_stl
 
-um = 1.e-6
+um = 1.0e-6
