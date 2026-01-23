@@ -197,7 +197,7 @@ class WaveSimSolver(Solver):
         callback: Optional[Callable] | None = None,
     ) -> tuple[np.ndarray, int, float]:
 
-        max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
+        max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter)) if max_iterations is None else max_iterations
 
         start = default_timer()
         u, iterations, _ = wavesim.iteration.preconditioned_richardson(
@@ -306,8 +306,6 @@ class MacroMaxSolver(Solver):
         **kwargs
     ):
         # max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
-        # solution = copy.deepcopy(self.solution)
-        # solution = [self.solution].copy()[0]
 
         self.solution.E = 0.0
 
@@ -453,15 +451,15 @@ class MeepSolver(Solver):
 
     def simulate(
         self,
+        max_iterations: Optional[int] = None,
         **kwargs
     ):
-        # self.sim.reset_meep()  # does it reset the geometry? Yes
-        # self.sim.restart_fields()
+        self.sim.restart_fields()
 
         # Take the Fourier transform of Ex using add_dft_fields
         dft_obj = self.sim.add_dft_fields([self.source.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
 
-        max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
+        max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter)) if max_iterations is None else max_iterations
 
         start = default_timer()
         self.sim.run(until=max_iterations)
@@ -470,11 +468,12 @@ class MeepSolver(Solver):
         # Get the electric field data
         # time-domain solver and then dft to get frequency-domain field
         u = self.sim.get_dft_array(dft_obj, self.source.component, 0)
-        # The numerical solution needs the following tweaks to somewhat match the analytic solution
+
+        # The numerical solution needs the following tweaks to somewhat match the solution
         roi = tuple(slice(1, -1) for _ in range(self.dimensions))
         u = u[*roi]
 
-        # The factor below gives the best match with the analytical solution
+        # The factor below gives the best match with the (analytical 1d) solution
         # u *= (-1j * 1e-2 * 0.78)
         # convert to resolution dependent factor
         u *= (-1j * 1e-1 * 1.56 / (self.resolution ** self.dimensions))
