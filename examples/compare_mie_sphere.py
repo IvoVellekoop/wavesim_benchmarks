@@ -9,6 +9,7 @@ from wavesim_compare.source import Source
 from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
 from wavesim_compare.utilities import max_abs_error, relative_error, get_matscat_solution
 from wavesim_compare.utilities.plotting import plot_computed_and_reference
+from examples import *
 
 # Parameters
 sim_size = (24, 24, 24)  # size of simulation domain in x direction in micrometer (μm)

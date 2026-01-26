@@ -6,6 +6,7 @@ sys.path.append(".")
 from wavesim_compare.source import Source
 from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
 from wavesim_compare.utilities import analytical_solution, max_abs_error, relative_error
+from examples import *
 
 # Parameters
 sim_size = 50  # size of simulation domain in x direction in micrometer (μm)

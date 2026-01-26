@@ -211,7 +211,7 @@ class Source:
 
         if self.type == "plane_wave":
             source_values, _ = plane_wave(
-                shape=shape,
+                shape=self.shape,
                 origin=self.origin,
                 position=position,
                 source_plane=self.source_plane,

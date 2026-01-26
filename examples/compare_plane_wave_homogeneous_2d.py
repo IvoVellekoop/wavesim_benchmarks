@@ -13,6 +13,7 @@ sys.path.append(".")
 from wavesim_compare.source import Source
 from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
 from wavesim_compare.utilities.plotting import plot_computed
+from examples import *
 
 # Parameters
 sim_size = (10, 10)  # size of simulation domain in x direction in micrometer (μm)

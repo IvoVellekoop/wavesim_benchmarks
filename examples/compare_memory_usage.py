@@ -17,6 +17,7 @@ import gc
 sys.path.append(".")
 from wavesim_compare.source import Source
 from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
+from examples import *
 
 # cp.cuda.set_allocator(None)
 mempool = cp.get_default_memory_pool()
