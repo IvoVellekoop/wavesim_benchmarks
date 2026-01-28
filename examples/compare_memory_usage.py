@@ -19,6 +19,11 @@ from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
 
 
 def clear_memory():
+    """
+    Clear CPU and GPU memory. With a debugger, for cupy code, sometimes GPU memory appears to be not fully released,
+    but it does actually get freed. This can be confirmed by running the .py script, and maybe adding a time.sleep()
+    at the end of this function, and checking the GPU memory usage.
+    """
     mempool.free_all_blocks()
     pinned_mempool.free_all_blocks()
     gc.collect()
@@ -26,12 +31,18 @@ def clear_memory():
 
 
 def run_simulation():
+    """
+    Function to run a single simulation. Needed mainly for memory profiling by memory_profiler.memory_usage().
+    """
     s = solver(**params)
     u, iterations, sim_time = s.simulate(max_iterations=1)
     return s, u, iterations, sim_time
 
 
 def save_log(log_data):
+    """
+    Save log data to a file
+    """
     with open("logs/log_compare_memory_usage.txt", "a") as file:
         file.write(log_data)
 
@@ -106,6 +117,7 @@ for sim_size in sim_sizes:
             print(f"not running {name} {device_used} [{i}]")
             continue
 
+        # this call is needed to free GPU memory before a simulation run, escpecially for PyTorch after an OOM error
         clear_memory()
 
         try:
