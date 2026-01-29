@@ -418,7 +418,7 @@ class MeepSolver(Solver):
 
                 self.geometry = [
                     mp.Block(
-                        size=permittivity.shape,
+                        size=self.sim_size,
                         material=mp.MaterialGrid(
                             grid_size=tuple(self.n_size),
                             medium1=mp.Medium(
@@ -434,6 +434,7 @@ class MeepSolver(Solver):
                                 D_conductivity=2 * np.pi * (1 / self.wavelength) * medium2.imag / medium2.real,
                             ),
                             weights=permittivity,
+                            beta=1.0e16,
                         ),
                     )
                 ]
