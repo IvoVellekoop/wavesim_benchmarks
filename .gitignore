@@ -178,6 +178,7 @@ __pycache__
 logs
 *.nsys-rep
 *.sqlite
+cachedir
 
 # Ignore certain files in the docs directory
 auto_examples
