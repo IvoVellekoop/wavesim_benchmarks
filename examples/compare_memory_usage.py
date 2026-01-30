@@ -4,12 +4,14 @@ Memory usage comparison between WaveSim, MacroMax and Meep
 A common script to compare the memory usage of WaveSim, MacroMax and Meep.
 """
 
+import os
 import gc
 import sys
+import psutil
 import cupy as cp
 import numpy as np
 from itertools import chain, product
-from memory_profiler import memory_usage
+from multiprocessing import Process, Queue
 from cupy.fft.config import get_plan_cache
 from torch.cuda import empty_cache, max_memory_allocated, mem_get_info
 
@@ -18,7 +20,7 @@ from wavesim_compare.source import Source
 from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
 
 
-def clear_memory():
+def clear_memory(mempool, pinned_mempool):
     """
     Clear CPU and GPU memory. With a debugger, for cupy code, sometimes GPU memory appears to be not fully released,
     but it does actually get freed. This can be confirmed by running the .py script, and maybe adding a time.sleep()
@@ -30,13 +32,23 @@ def clear_memory():
     empty_cache()
 
 
-def run_simulation():
+def run_simulation(solver, params):
     """
-    Function to run a single simulation. Needed mainly for memory profiling by memory_profiler.memory_usage().
+    Function to run a single simulation and get the peak CPU memory usage.
     """
+    process = psutil.Process(os.getpid())
     s = solver(**params)
-    u, iterations, sim_time = s.simulate(max_iterations=1)
-    return s, u, iterations, sim_time
+    _, iterations, sim_time = s.simulate(max_iterations=1)
+    peak_memory = process.memory_info().rss / (1024**3)  # in GB
+    return iterations, sim_time, peak_memory
+
+
+def target(solver, params, queue):
+    """
+    Function for `target` argument of multiprocessing.Process(), which creates an independent process for
+    run_simulation on the CPU and gives a better measure of the CPU memory used.
+    """
+    queue.put((run_simulation(solver, params)))
 
 
 def save_log(log_data):
@@ -47,9 +59,9 @@ def save_log(log_data):
         file.write(log_data)
 
 
-_, max_mem = mem_get_info(device="cuda:0")
-max_mem = max_mem / 1024**3  # convert bytes to GB
-print(f"GPU VRAM (used as memory threshold): {max_mem:.2f} GB")
+_, max_memory = mem_get_info(device="cuda:0")
+max_memory = max_memory / 1024**3  # convert bytes to GB
+print(f"GPU VRAM (used as memory threshold): {max_memory:.2f} GB")
 mempool = cp.get_default_memory_pool()
 pinned_mempool = cp.get_default_pinned_memory_pool()
 cache = get_plan_cache()
@@ -67,12 +79,10 @@ solvers_names_errors = [
 ]
 
 # For each pixel size, loop over sim_sizes to find max possible simulation size with each solver
-sim_sizes = np.arange(70, 120)
+sim_sizes = np.arange(17, 20)  # np.arange(70, 120)
 
-skip_solver = [True] * 5
-skip_solver[2] = False
+skip_solver = [False] * 5
 data = [None] * 5
-
 for sim_size in sim_sizes:
     sim_size = (int(sim_size),) * 3
     print(f"\t sim_size {np.array(sim_size)}")
@@ -117,45 +127,41 @@ for sim_size in sim_sizes:
             print(f"not running {name} {device_used} [{i}]")
             continue
 
-        # this call is needed to free GPU memory before a simulation run, escpecially for PyTorch after an OOM error
-        clear_memory()
-
         try:
+            gpu_peak_memory_list = []
             peak_memory_list = []
-            for _ in range(10):
+            for _ in range(5):
+                # free (GPU) memory before a simulation run, especially needed for PyTorch after an OOM error
+                clear_memory(mempool, pinned_mempool)
                 if name == "Meep" or not params["use_gpu"]:
-                    peak_memory, [s, u, iterations, sim_time] = memory_usage(
-                        run_simulation,
-                        interval=0.1,
-                        timeout=None,
-                        max_usage=True,
-                        multiprocess=True if name == "Meep" else False,
-                        retval=True,
-                    )  # Peak CPU memory in MiB
-                    peak_memory = peak_memory / 1024
+                    queue = Queue()
+                    process = Process(target=target, args=(solver, params, queue))
+                    process.start()
+                    process.join()
+                    iterations, sim_time, peak_memory = queue.get()  # Get memory from child process
                 else:
-                    s, u, iterations, sim_time = run_simulation()
-
-                    if name == "WaveSim":
-                        peak_memory = mempool.total_bytes() / 1024**3
-                    elif name == "MacroMax":
-                        peak_memory = max_memory_allocated() / 1024**3
+                    iterations, sim_time, _ = run_simulation(solver, params)
+                    if name == "MacroMax":  # PyTorch
+                        peak_memory = max_memory_allocated() / 1024**3  # in GB
+                    elif name == "WaveSim":  # CuPy
+                        peak_memory = mempool.total_bytes() / 1024**3  # in GB
+                    else:
+                        peak_memory = 0.0
                 peak_memory_list.append(round(peak_memory, 4))
-                del s, u
-                clear_memory()
+                clear_memory(mempool, pinned_mempool)
 
-            peak_memory = np.average(sorted(peak_memory_list)[:3])
+            peak_memory_avg = np.average(sorted(peak_memory_list))
 
             stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; peak_memory {peak_memory:.2f} GB"
             print(f"{stats} ({device_used})")
 
-            if peak_memory >= max_mem:
+            if peak_memory >= max_memory:
                 raise error
 
             data[i] = (
                 f"Solver {name} {device_used}; sim_size {sim_size}; pixel_size {pixel_size:.3f}; "
                 + stats
-                + f"; max_mem {max_mem:.2f} GB; peak_memory_list {peak_memory_list} \n"
+                + f"; max_memory {max_memory:.2f} GB; ; peak_memory_list {peak_memory_list} \n"
             )
 
             # Save log

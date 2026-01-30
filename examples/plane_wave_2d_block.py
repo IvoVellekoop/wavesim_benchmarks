@@ -34,8 +34,8 @@ source = Source(
 periodic = [False, False, True]  # for WaveSim
 
 n_size = (np.array(sim_size) / pixel_size).astype(int)
-n_background = 1.5  # background refractive index
-n_material = 1.2  # refractive index of material
+n_background = 1  # background refractive index
+n_material = 1.2 + 0.1j  # refractive index of material
 permittivity = np.full(n_size, n_background**2, dtype=np.complex64)
 permittivity[10:20, 20:50] = n_material**2
 
