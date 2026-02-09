@@ -1,7 +1,11 @@
 import numpy as np
 import matplotlib.pyplot as plt
 
-filenames = ["logs/log_compare_homogeneous_1D.txt", "logs/log_compare_plane_wave_homogeneous_2D.txt"]
+filenames = [
+    "logs/log_compare_homogeneous_1D.txt",
+    "logs/log_compare_plane_wave_homogeneous_2D.txt",
+    "logs/log_compare_mie_sphere.txt",
+]
 
 params_1d = dict(
     {
@@ -16,7 +20,10 @@ params_1d = dict(
 params_2d = params_1d.copy()
 params_2d.update(example="2d", figsize=(8, 4), nrows=1, gridspec_kw={"wspace": 0.29})
 
-for params, filename in zip([params_1d, params_2d], filenames):
+params_mie = params_1d.copy()
+params_mie.update(example="mie")
+
+for params, filename in zip([params_1d, params_2d, params_mie], filenames):
     data = np.loadtxt(filename, dtype=str, delimiter=";")
     wavelength = 1.0
 
@@ -40,7 +47,7 @@ for params, filename in zip([params_1d, params_2d], filenames):
     iterations = np.array([int(iterations[i].split("Iterations ", maxsplit=1)[-1]) for i in range(len(iterations))])
     iterations = iterations.reshape(len_, -1)
 
-    if params["example"] == "1d":
+    if params["example"] != "2d":
         mae = [data[i, 4] for i in range(len(data))]
         mae = np.array([float(mae[i].split("MAE ", maxsplit=1)[-1]) for i in range(len(mae))])
         mae = mae.reshape(len_, -1)
@@ -73,16 +80,18 @@ for params, filename in zip([params_1d, params_2d], filenames):
     ax0.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
 
     ax1 = axs.flat[1]
+    # plotter = ax1.semilogy if params["example"] == "mie" else ax1.plot
     for i in range(num_solvers):
-        ax1.plot(ppw[:, i], iterations[:, i], clm[i], lw=1.0, markersize=5, label=solver[0, i])
+        ax1.semilogy(ppw[:, i], iterations[:, i], clm[i], lw=1.0, markersize=5, label=solver[0, i])
     if params["example"] == "2d":
         ax1.set_xlabel("Points per wavelength")
     ax1.set_ylabel("Iterations")
     ax1.set_xticks([*ppw[:, 0]])
+    ax1.set_yticks([1e2, 1e3, 1e4])
     ax1.grid(True, which="major", linestyle="--", linewidth=0.5)
     ax1.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
 
-    if params["example"] == "1d":
+    if params["example"] != "2d":
         ax2 = axs.flat[2]
         for i in range(num_solvers):
             ax2.semilogy(ppw[:, i], re[:, i], clm[i], lw=1.0, markersize=5, label=solver[0, i])
@@ -106,7 +115,7 @@ for params, filename in zip([params_1d, params_2d], filenames):
     labels = ["(a)", "(b)", "(c)", "(d)"]
     for i, ax in enumerate(axs.flat):
         ax.text(
-            0.5, -0.1 if i < 2 and params["example"] == "1d" else -0.2, labels[i], transform=ax.transAxes, ha="center"
+            0.5, -0.1 if i < 2 and params["example"] != "2d" else -0.2, labels[i], transform=ax.transAxes, ha="center"
         )
 
     figname = filename.split(".txt", maxsplit=1)[0]
