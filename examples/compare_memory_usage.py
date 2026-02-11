@@ -20,6 +20,10 @@ from wavesim_compare.source import Source
 from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
 
 
+os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
+os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+
+
 def clear_memory(mempool, pinned_mempool):
     """
     Clear CPU and GPU memory. With a debugger, for cupy code, sometimes GPU memory appears to be not fully released,
@@ -51,11 +55,11 @@ def target(solver, params, queue):
     queue.put((run_simulation(solver, params)))
 
 
-def save_log(log_data):
+def save_log(filename, log_data):
     """
     Save log data to a file
     """
-    with open("logs/log_compare_memory_usage.txt", "a") as file:
+    with open(f"logs/log_compare_memory_usage_{filename}.txt", "a") as file:
         file.write(log_data)
 
 
@@ -79,7 +83,7 @@ solvers_names_errors = [
 ]
 
 # For each pixel size, loop over sim_sizes to find max possible simulation size with each solver
-sim_sizes = np.arange(17, 20)  # np.arange(70, 120)
+sim_sizes = np.arange(10, 300, 5)
 
 skip_solver = [False] * 5
 data = [None] * 5
@@ -100,6 +104,7 @@ for sim_size in sim_sizes:
             "sim_size": sim_size,
             "wavelength": wavelength,
             "pixel_size": pixel_size,
+            "boundary_width": 4 * wavelength,
             "medium": "homogeneous",
             "source": source,
             "pseudo_propagation_distance": 0,
@@ -128,7 +133,7 @@ for sim_size in sim_sizes:
             continue
 
         try:
-            gpu_peak_memory_list = []
+            sim_time_list = []
             peak_memory_list = []
             for _ in range(5):
                 # free (GPU) memory before a simulation run, especially needed for PyTorch after an OOM error
@@ -147,30 +152,29 @@ for sim_size in sim_sizes:
                         peak_memory = mempool.total_bytes() / 1024**3  # in GB
                     else:
                         peak_memory = 0.0
+                sim_time_list.append(round(sim_time, 4))
                 peak_memory_list.append(round(peak_memory, 4))
                 clear_memory(mempool, pinned_mempool)
 
-            peak_memory_avg = np.average(sorted(peak_memory_list))
+            peak_memory_avg = np.average(sorted(peak_memory_list)[:3])
+            sim_time = np.average(sorted(sim_time_list)[:3])
 
-            stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; peak_memory {peak_memory:.2f} GB"
+            stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; peak memory {peak_memory:.2f} GB"
             print(f"{stats} ({device_used})")
 
-            if peak_memory >= max_memory:
+            if peak_memory_avg >= max_memory:
+                print(f"No OOM, but peak memory higher than max memory. {peak_memory_avg} > {max_memory}")
                 raise error
 
             data[i] = (
-                f"Solver {name} {device_used}; sim_size {sim_size}; pixel_size {pixel_size:.3f}; "
+                f"Solver {name} {device_used}; sim size {sim_size}; pixel size {pixel_size:.3f}; "
                 + stats
-                + f"; max_memory {max_memory:.2f} GB; ; peak_memory_list {peak_memory_list} \n"
+                + f"; max memory {max_memory:.2f} GB; peak memory list {peak_memory_list} \n"
             )
 
             # Save log
-            save_log(data[i]) if sim_size[0] == sim_sizes[-1] else None
+            save_log(f"{name}_{device_used}", data[i])
         except error:
             print(f"sim size {sim_size} @ ppw {ppw} too large for {name} ({device_used})")
             skip_solver[i] = True
-
-            # Save log
-            save_log(data[i]) if data[i] is not None else None
-
     print("-" * 100)
