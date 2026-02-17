@@ -56,12 +56,15 @@ for pixel_size in pixel_sizes:
 
         sim_time_list = []
         for _ in range(8):
-            u, iterations, sim_time = s.simulate(max_iterations=mmax_iterations if s.name == "MacroMax" else None)
+            u, iterations, sim_time = s.simulate()
             sim_time_list.append(round(sim_time, 4))
         sim_time = np.average(sorted(sim_time_list)[:3])
 
-        if s.name == "WaveSim":
-            mmax_iterations = iterations
+        if s.name == "Meep":
+            # Normalize u to minimize ||s.u - u_ref||^2
+            # Optimal scaling factor: s = <u, u_ref> / <u, u>
+            scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
+            u = u * scale_factor
 
         # Compute maximum absolute error and relative error with respect to the analytical solution
         mae = max_abs_error(u, u_ref)

@@ -68,7 +68,7 @@ class Solver(metaclass=ABCMeta):
         if isinstance(self.medium, str):
             if self.medium == "homogeneous":
                 self.permittivity = np.full(
-                    shape=self.n_size, fill_value=self.refractive_index_medium1, dtype=np.complex64
+                    shape=tuple(self.n_size), fill_value=self.refractive_index_medium1, dtype=np.complex64
                 )
             elif self.medium == "custom":
                 assert self.permittivity is not None, "For a custom permittivity, input a permittivity array"
@@ -95,7 +95,7 @@ class Solver(metaclass=ABCMeta):
     @abstractmethod
     def simulate(
         self,
-        max_iterations: int,
+        max_iterations: int | None,
         threshold: float,
         crop_boundaries: bool,
         alpha: float,
@@ -192,18 +192,14 @@ class WaveSimSolver(Solver):
 
     def simulate(
         self,
-        max_iterations: int = 100000,
+        max_iterations: int | None = None,
         threshold: float = 1.0e-16,
-        alpha: float = 0.75,
         crop_boundaries: bool = True,
+        alpha: float = 0.75,
         callback: Optional[Callable] | None = None,
     ) -> tuple[np.ndarray, int, float]:
-
-        max_iterations = (
-            int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
-            if max_iterations is None
-            else max_iterations
-        )
+        if max_iterations is None:
+            max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
 
         start = default_timer()
         u, iterations, _ = wavesim.iteration.preconditioned_richardson(
@@ -300,12 +296,26 @@ class MacroMaxSolver(Solver):
             dtype=np.complex64,
         )
 
-        k0 = np.sqrt(self.solution._Solution__alpha).real
-        c = 1 / self.solution._Solution__alpha.imag
-        self.ppd_per_iter = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
+        # Compute the pseudo-propagation distance per iteration.
+        # It is determined by the decay of the Green's function kernel,
+        # which is controlled by the imaginary part of self.solution._Solution__alpha
 
-    def simulate(self, max_iterations: int = 10000, threshold: float = 1.0e-3, crop_boundaries: bool = True, **kwargs):
-        # max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
+        # The Green's function kernel decays as exp(-kappa * k0 * r)
+        # where kappa = sqrt(self.solution._Solution__alpha.imag) approximately for large distances
+        kappa = np.sqrt(self.solution._Solution__alpha.imag)
+
+        # 1/e decay length (where field amplitude drops to 1/e)
+        decay_length = 1.0 / (kappa * self.solution.wavenumber * self.solution.wavelength)  # in micrometers (μm)
+
+        # Effective pseudo-propagation distance (often taken as ~2-3 decay lengths)
+        # Here we use 2 decay lengths as a conservative estimate
+        self.ppd_per_iter = 2.0 * decay_length
+
+    def simulate(
+        self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
+    ) -> tuple[np.ndarray, int, float]:
+        if max_iterations is None:
+            max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
 
         self.solution.E = 0.0
 
@@ -348,7 +358,7 @@ class MeepSolver(Solver):
         pseudo_propagation_distance: float | None = None,
         **kwargs,
     ):
-        self.geometry = None
+        self.geometry: list = [None]
 
         self.name = "Meep"
         print(f"Running {self.name}...")
@@ -455,17 +465,14 @@ class MeepSolver(Solver):
         k_m = (self.permittivity * 2 * np.pi / self.wavelength).max()
         self.ppd_per_iter = np.abs(np.pi / (4 * k_m * np.sqrt(self.dimensions)))
 
-    def simulate(self, max_iterations: Optional[int] = None, **kwargs):
+    def simulate(self, max_iterations: int | None = None, **kwargs) -> tuple[np.ndarray, int, float]:
         self.sim.restart_fields()
 
         # Take the Fourier transform of Ex using add_dft_fields
         dft_obj = self.sim.add_dft_fields([self.source.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
 
-        max_iterations = (
-            int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
-            if max_iterations is None
-            else max_iterations
-        )
+        if max_iterations is None:
+            max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
 
         start = default_timer()
         self.sim.run(until=max_iterations)

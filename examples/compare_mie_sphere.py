@@ -33,7 +33,7 @@ params = dict(
     }
 )
 
-solvers = [WaveSimSolver, MacroMaxSolver, MeepSolver]
+solvers = [WaveSimSolver, MacroMaxSolver]  # , MeepSolver]
 run_configs = list(product([params], solvers))
 
 # Loop over params dict-solver combinations over pixel_sizes
@@ -82,21 +82,13 @@ for pixel_size in pixel_sizes:
 
         sim_time_list = []
         for _ in range(5):
-            u_sphere, iterations, sim_time_sphere = s.simulate(
-                max_iterations=mmax_iterations if s.name == "MacroMax" else None
-            )
-            u_bg, iterations_bg, sim_time_bg = s_bg.simulate(
-                max_iterations=mmax_iterations_bg if s_bg.name == "MacroMax" else None
-            )
+            u_sphere, iterations, sim_time_sphere = s.simulate()
+            u_bg, iterations_bg, sim_time_bg = s_bg.simulate()
             sim_time_list.append(round(sim_time_sphere + sim_time_bg, 4))
         sim_time = np.average(sorted(sim_time_list)[:3])
 
         # Subtract background to get the scattered field
         u = u_sphere - u_bg
-
-        if s.name == "WaveSim":
-            mmax_iterations = iterations
-            mmax_iterations_bg = iterations_bg
 
         if s.name == "Meep":
             # Normalize u to minimize ||s.u - u_ref||^2

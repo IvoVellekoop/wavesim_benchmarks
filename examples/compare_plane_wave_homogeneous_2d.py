@@ -54,12 +54,9 @@ for pixel_size in pixel_sizes:
 
         sim_time_list = []
         for _ in range(5):
-            u, iterations, sim_time = s.simulate(max_iterations=mmax_iterations if s.name == "MacroMax" else None)
+            u, iterations, sim_time = s.simulate()
             sim_time_list.append(round(sim_time, 4))
         sim_time = np.average(sorted(sim_time_list)[:3])
-
-        if s.name == "WaveSim":
-            mmax_iterations = iterations
 
         # Plot the results
         plot_computed(
