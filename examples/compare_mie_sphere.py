@@ -1,6 +1,7 @@
 import sys
 import numpy as np
 from itertools import product
+from timeit import default_timer
 from scipy.signal.windows import tukey
 from wavesim.utilities.create_medium import sphere_permittivity
 
@@ -32,13 +33,13 @@ params = dict(
     }
 )
 
-solvers = [WaveSimSolver, MacroMaxSolver]  # , MeepSolver]
+solvers = [WaveSimSolver, MacroMaxSolver, MeepSolver]
 run_configs = list(product([params], solvers))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.array(
-    [5, 8, 10, 20]
-)  # np.concatenate((np.arange(5,11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
+    np.concatenate((np.arange(5, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
+)
 for pixel_size in pixel_sizes:
     ppw = np.round(wavelength / pixel_size).astype(int)
     print(f"points per wavelength: {ppw}")
@@ -68,9 +69,11 @@ for pixel_size in pixel_sizes:
     )
 
     # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
+    s_ = default_timer()
     u_ref = get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r)[
         pol, ...
     ]  # pol for polarization component
+    print(f"MatScat solution in {default_timer() - s_:.2f} s")
 
     for params, solver in run_configs:
         s = solver(pixel_size=pixel_size, permittivity=permittivity, source=source, **params)
@@ -78,7 +81,7 @@ for pixel_size in pixel_sizes:
         s_bg = solver(pixel_size=pixel_size, permittivity=permittivity_bg, source=source, **params)
 
         sim_time_list = []
-        for _ in range(1):
+        for _ in range(5):
             u_sphere, iterations, sim_time_sphere = s.simulate(
                 max_iterations=mmax_iterations if s.name == "MacroMax" else None
             )
@@ -86,14 +89,20 @@ for pixel_size in pixel_sizes:
                 max_iterations=mmax_iterations_bg if s_bg.name == "MacroMax" else None
             )
             sim_time_list.append(round(sim_time_sphere + sim_time_bg, 4))
-        sim_time = np.average(sorted(sim_time_list))  # [:3])
+        sim_time = np.average(sorted(sim_time_list)[:3])
 
         # Subtract background to get the scattered field
-        u = u_sphere - u_bg  # [n_size[0]//2, ...]
+        u = u_sphere - u_bg
 
         if s.name == "WaveSim":
             mmax_iterations = iterations
             mmax_iterations_bg = iterations_bg
+
+        if s.name == "Meep":
+            # Normalize u to minimize ||s.u - u_ref||^2
+            # Optimal scaling factor: s = <u, u_ref> / <u, u>
+            scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
+            u = u * scale_factor
 
         # Compute maximum absolute error and relative error with respect to the analytical solution
         mae = max_abs_error(u, u_ref)
@@ -102,7 +111,8 @@ for pixel_size in pixel_sizes:
         stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; MAE {mae:.2e}; RE {re:.2e}"
         print(f"{stats}")
 
-        # Plot the results
+        filename = f"logs/compare_mie_sphere_pxl{pixel_size:.2f}_{s.name}"
+        # Plot and save the results
         plot_computed_and_reference(
             u=u[n_size[0] // 2, ...],
             u_ref=u_ref[n_size[0] // 2, ...],
@@ -111,8 +121,9 @@ for pixel_size in pixel_sizes:
             normalize_u=False,
             show=False,
             save=True,
-            filename=f"logs/compare_mie_sphere_pxl{pixel_size:.2f}_{s.name}",
+            filename=filename,
         )
+        np.save(filename, u)
 
         if s.name == "Meep":
             device_used = "CPU"
