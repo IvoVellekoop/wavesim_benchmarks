@@ -79,8 +79,8 @@ for params, filename in zip([params_1d, params_2d, params_mie], filenames):
         complexity_fdtd = n**4  # complexity is O(N^4) for 3D FFT-based solver like Meep
         complexity_mbs = n**3 * np.log(n)  # complexity is O(N^DlogN) WaveSim and MacroMax
 
-        complexity_fdtd = complexity_fdtd / complexity_fdtd[0] * sim_time[0, 2]  # scale to match the first data point
-        complexity_mbs = complexity_mbs / complexity_mbs[0] * sim_time[0, 0]  # scale to match the first data point
+        complexity_fdtd = complexity_fdtd / complexity_fdtd[-1] * sim_time[-1, 2]  # scale to match the last data point
+        complexity_mbs = complexity_mbs / complexity_mbs[-1] * sim_time[-1, 0]  # scale to match the last data point
         plotter(ppw[:, 2], complexity_fdtd, "k--", lw=1.0, label=r"$\mathcal{O}(N^4)$")
         plotter(ppw[:, 2], complexity_mbs, "k:", lw=1.0, label=r"$\mathcal{O}(N^3logN)$")
     ax0.legend()
