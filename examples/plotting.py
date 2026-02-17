@@ -74,6 +74,16 @@ for params, filename in zip([params_1d, params_2d, params_mie], filenames):
     if params["example"] == "2d":
         ax0.set_xlabel("Points per wavelength")
         ax0.legend()
+    if params["example"] == "mie":
+        n = 24 * ppw[:, 2]  # number of voxels in each dimension
+        complexity_fdtd = n**4  # complexity is O(N^4) for 3D FFT-based solver like Meep
+        complexity_mbs = n**3 * np.log(n)  # complexity is O(N^DlogN) WaveSim and MacroMax
+
+        complexity_fdtd = complexity_fdtd / complexity_fdtd[0] * sim_time[0, 2]  # scale to match the first data point
+        complexity_mbs = complexity_mbs / complexity_mbs[0] * sim_time[0, 0]  # scale to match the first data point
+        plotter(ppw[:, 2], complexity_fdtd, "k--", lw=1.0, label=r"$\mathcal{O}(N^4)$")
+        plotter(ppw[:, 2], complexity_mbs, "k:", lw=1.0, label=r"$\mathcal{O}(N^3logN)$")
+    ax0.legend()
     ax0.set_ylabel("Time (s)")
     ax0.set_xticks([*ppw[:, 0]])
     ax0.grid(True, which="major", linestyle="--", linewidth=0.5)
