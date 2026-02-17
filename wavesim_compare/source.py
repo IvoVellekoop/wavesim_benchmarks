@@ -25,7 +25,7 @@ class Source:
     position: Sequence[float]
     amplitude: complex = 1.0
     source_values: np.ndarray | None = None
-    shape: shape_like | None = None
+    shape: int | shape_like | None = None
     origin: str | None = None
     source_plane: str | None = None
     theta: float | None = None

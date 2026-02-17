@@ -86,7 +86,7 @@ solvers_names_errors = [
 sim_sizes = np.arange(10, 300, 5)
 
 skip_solver = [False] * 5
-data = [None] * 5
+data: list = [None] * 5
 for sim_size in sim_sizes:
     sim_size = (int(sim_size),) * 3
     print(f"\t sim_size {np.array(sim_size)}")
