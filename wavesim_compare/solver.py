@@ -68,7 +68,7 @@ class Solver(metaclass=ABCMeta):
         if isinstance(self.medium, str):
             if self.medium == "homogeneous":
                 self.permittivity = np.full(
-                    shape=tuple(self.n_size), fill_value=self.refractive_index_medium1, dtype=np.complex64
+                    shape=tuple(self.n_size), fill_value=self.refractive_index_medium1**2, dtype=np.complex64
                 )
             elif self.medium == "custom":
                 assert self.permittivity is not None, "For a custom permittivity, input a permittivity array"
@@ -461,9 +461,11 @@ class MeepSolver(Solver):
             force_complex_fields=True,
         )
 
-        # Set the number of time steps to run for based on pseudopropagation distance
-        k_m = (self.permittivity * 2 * np.pi / self.wavelength).max()
-        self.ppd_per_iter = np.abs(np.pi / (4 * k_m * np.sqrt(self.dimensions)))
+        # Set the number of time steps to run for based on pseudopropagation distance and estimated pseudo-propagation distance in wavelengths per iteration
+        k_m = (np.sqrt(self.permittivity) * 2 * np.pi / self.wavelength).max()  # maximum wavenumber in the simulation
+        self.ppd_per_iter = (
+            np.abs(np.pi / (4 * k_m * np.sqrt(self.dimensions))) / self.wavelength
+        )  # pseudo-propagation distance in wavelengths per iteration
 
     def simulate(self, max_iterations: int | None = None, **kwargs) -> tuple[np.ndarray, int, float]:
         self.sim.restart_fields()
