@@ -17,7 +17,6 @@ source = Source(
     type="point_source",
     position=[sim_size / 2, 0, 0],  # source top left position in (x, y, z) in micrometer (μm)
 )
-use_gpu = False  # for WaveSim and MacroMax
 periodic = [False, True, True]  # for WaveSim
 
 params_cpu = dict(
@@ -27,7 +26,7 @@ params_cpu = dict(
         "medium": medium,
         "source": source,
         "pseudo_propagation_distance": pseudo_propagation_distance,
-        "use_gpu": use_gpu,
+        "use_gpu": False,
         "periodic": periodic,
     }
 )

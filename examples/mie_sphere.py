@@ -1,6 +1,6 @@
 import sys
 import numpy as np
-from itertools import product
+from itertools import chain, product
 from timeit import default_timer
 from scipy.signal.windows import tukey
 from wavesim.utilities.create_medium import sphere_permittivity
@@ -8,7 +8,7 @@ from wavesim.utilities.create_medium import sphere_permittivity
 sys.path.append(".")
 from wavesim_compare.source import Source
 from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
-from wavesim_compare.utilities import max_abs_error, relative_error, get_matscat_solution
+from wavesim_compare.utilities import get_matscat_solution, max_abs_error, relative_error
 from wavesim_compare.utilities.plotting import plot_computed_and_reference
 from examples import *
 
@@ -22,19 +22,26 @@ sphere_radius = 6.0  # micrometer (μm)
 periodic = [False, False, False]  # for WaveSim
 pol = 1  # y-polarization component (x=0, y=1, z=2)
 
-params = dict(
+params_cpu = dict(
     {
         "sim_size": sim_size,
         "wavelength": wavelength,
         "refractive_index_medium1": n_background,
         "refractive_index_medium2": n_sphere,
         "pseudo_propagation_distance": pseudo_propagation_distance,
+        "use_gpu": False,
         "periodic": periodic,
     }
 )
 
-solvers = [WaveSimSolver, MacroMaxSolver]  # , MeepSolver]
-run_configs = list(product([params], solvers))
+params_gpu = params_cpu.copy()
+params_gpu.update(use_gpu=True)
+
+solvers = [WaveSimSolver, MacroMaxSolver, MeepSolver]
+
+runs_cpu = product([params_cpu], solvers)
+runs_gpu = product([params_gpu], solvers[:2])
+run_configs = list(chain(runs_cpu, runs_gpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.array(
@@ -117,7 +124,7 @@ for pixel_size in pixel_sizes:
         )
         np.save(filename, u)
 
-        if s.name == "Meep":
+        if not params["use_gpu"] or s.name == "Meep":
             device_used = "CPU"
         else:
             device_used = "GPU"

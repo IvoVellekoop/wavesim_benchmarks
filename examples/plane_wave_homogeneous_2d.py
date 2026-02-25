@@ -7,7 +7,7 @@ homogeneous medium using WaveSim, MacroMax and Meep.
 
 import sys
 import numpy as np
-from itertools import product
+from itertools import chain, product
 
 sys.path.append(".")
 from wavesim_compare.source import Source
@@ -29,20 +29,26 @@ source = Source(
 )
 periodic = [False, False, True]  # for WaveSim
 
-params = dict(
+params_cpu = dict(
     {
         "sim_size": sim_size,
         "wavelength": wavelength,
         "medium": medium,
         "source": source,
         "pseudo_propagation_distance": pseudo_propagation_distance,
+        "use_gpu": False,
         "periodic": periodic,
     }
 )
 
+params_gpu = params_cpu.copy()
+params_gpu.update(use_gpu=True)
+
 solvers = [WaveSimSolver, MacroMaxSolver, MeepSolver]
 
-run_configs = list(product([params], solvers))
+runs_cpu = product([params_cpu], solvers)
+runs_gpu = product([params_gpu], solvers[:2])
+run_configs = list(chain(runs_cpu, runs_gpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
@@ -71,7 +77,7 @@ for pixel_size in pixel_sizes:
         stats = f"Time {sim_time:2.2f} s; Iterations {iterations}"
         print(f"{stats}")
 
-        if s.name == "Meep":
+        if not params["use_gpu"] or s.name == "Meep":
             device_used = "CPU"
         else:
             device_used = "GPU"
