@@ -182,11 +182,14 @@ class WaveSimSolver(Solver):
             periodic=self.periodic,
         )
 
-        # temporary workaround. shift should be a scalar irrespective of ndim. #TODO To correct in wavesim_py
-        if self.permittivity.gather().squeeze().ndim == 1:
-            k0 = np.sqrt((self.domain.shift.gather()[0] - 1) / self.domain.scale).real
-        else:
+        # temporary workaround. shift should be a scalar irrespective of ndim.
+        # Update: not linked to ndim, but to vectorial (MaxwellDomain) vs scalar (HelmholtzDomain).
+        # Shift is a scalar for vectorial (Maxwell) and tensor for Helmholtz.
+        # TODO To correct in wavesim_py
+        if self.source.vectorial:
             k0 = np.sqrt((self.domain.shift - 1) / self.domain.scale).real
+        else:
+            k0 = np.sqrt((self.domain.shift.gather()[0, 0, 0] - 1) / self.domain.scale).real
         c = self.domain.scale
         self.ppd_per_iter = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
 
