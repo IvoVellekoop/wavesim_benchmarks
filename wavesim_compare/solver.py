@@ -54,13 +54,13 @@ class Solver(metaclass=ABCMeta):
         if self.pixel_size >= self.wavelength / 2:
             raise ValueError("Pixel size must be < wavelength/2")
 
-        self.n_size = np.array(sim_size) / pixel_size
+        self.n_size = np.round(np.array(sim_size) / pixel_size)
         if isinstance(sim_size, int) or isinstance(sim_size, float):
             self.n_size = (int(self.n_size),)
         else:
             self.n_size = self.n_size.astype(int)
 
-        self.boundary_width_voxels = (np.asarray(self.boundary_width) / self.pixel_size).astype(
+        self.boundary_width_voxels = (np.round(np.asarray(self.boundary_width) / self.pixel_size)).astype(
             int
         )  # Boundary width in voxels
 
@@ -172,8 +172,6 @@ class WaveSimSolver(Solver):
             domain_ = wavesim.helmholtzdomain.Helmholtz
 
         self.periodic = [True, True, True] if not self.wrapping_correction else self.periodic
-
-        # permittivity = self.factory(data=self.permittivity.d, copy=True)
 
         self.domain = domain_(
             permittivity=self.permittivity,
