@@ -2,6 +2,7 @@ import numpy as np
 from typing import Sequence
 from scipy.special import exp1
 from scipy.sparse.linalg import eigs
+from scipy.signal.windows import tukey
 from scipy.sparse import csr_matrix, eye_array
 from diskcache import Cache
 
@@ -172,18 +173,18 @@ def svmodes(wavelength: float, guess: complex, nmodes: int, dx: float, dy: float
 
 
 ## Mie sphere
-def create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index, center=None):
+def create_sphere(n_size, pixel_size, sphere_radius, n_sphere, n_background, center=None):
     """
     Returns a 3-D matrix of refractive indices for single sphere and the coordinate ranges.
-    The refractive index will be sphere_index inside a sphere and bg_index outside the sphere,
+    The refractive index will be n_sphere inside a sphere and n_background outside the sphere,
     with radius sphere_radius (in micrometers) and pixel_size (in micrometers).
 
     Args:
         n_size: Number of points in each dimension (Nx, Ny, Nz)
         pixel_size: Pixel size in micrometers
         sphere_radius: Sphere radius in micrometers
-        sphere_index: Refractive index of the sphere
-        bg_index: Background refractive index
+        n_sphere: Refractive index of the sphere
+        n_background: Background refractive index
         center: Center of the sphere (default: [0, 0, 0])
     """
 
@@ -197,9 +198,31 @@ def create_sphere(n_size, pixel_size, sphere_radius, sphere_index, bg_index, cen
 
     # Calculate refractive index
     inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
-    n = np.full(n_size, bg_index) + inside * (sphere_index - bg_index)
+    n = np.full(n_size, n_background) + inside * (n_sphere - n_background)
 
     return n.astype(np.complex64), x_range, y_range, z_range
+
+
+## Mie source
+def create_mie_source(n_background, wavelength, pixel_size, n_size, z_r):
+    """
+    Generate a linearly-polarized apodized plane wave source for Mie scattering simulation
+    Args:
+        n_background: Background refractive index
+        wavelength: Wavelength in micrometers
+        pixel_size: Pixel size in micrometers
+        n_size: Number of points in each dimension (Nx, Ny, Nz)
+        z_r: z coordinates of the simulation grid (in micrometers)
+    """
+    # calculate source prefactor
+    k = n_background * 2 * np.pi / wavelength
+    prefactor = 2 * k / (1.0j * pixel_size)
+
+    # (filter edges to reduce diffraction and the source extends into the absorbing boundaries)
+    src0 = tukey(n_size[0], 0.5).reshape((-1, 1))
+    src1 = tukey(n_size[1], 0.5).reshape((1, -1))
+    source_values = (prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1).astype(np.complex64)
+    return source_values
 
 
 def analytical_solution(x: Sequence[float], wavelength: float):
@@ -310,3 +333,11 @@ def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r,
             ) / 2
 
     return u_ref.astype(np.complex64)
+
+
+def save_log(filename, log_data):
+    """
+    Save log data to a file
+    """
+    with open(f"{filename}.txt", "a") as file:
+        file.write(log_data)

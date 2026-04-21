@@ -1,0 +1,67 @@
+import os
+import gc
+import psutil
+import cupy as cp
+from cupy.fft.config import get_plan_cache
+from multiprocessing import Process, Queue
+from torch.cuda import empty_cache, mem_get_info
+
+
+def memory_comparison_settings():
+    """
+    Get memory settings for comparison. This includes the maximum GPU memory, the default memory pool and pinned memory pool for cupy, and the plan cache for cupy FFT.
+    """
+    os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
+    os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+    _, max_memory = mem_get_info(device="cuda:0")
+    max_memory = max_memory / 1024**3  # convert bytes to GB
+    mempool = cp.get_default_memory_pool()
+    pinned_mempool = cp.get_default_pinned_memory_pool()
+    cache = get_plan_cache()
+    cache.set_size(0)  # disable the cache
+    return max_memory, mempool, pinned_mempool, cache
+
+
+def clear_memory(mempool, pinned_mempool):
+    """
+    Clear CPU and GPU memory. With a debugger, for cupy code, sometimes GPU memory appears to be not fully released,
+    but it does actually get freed. This can be confirmed by running the .py script, and maybe adding a time.sleep()
+    at the end of this function, and checking the GPU memory usage.
+    """
+    mempool.free_all_blocks()
+    pinned_mempool.free_all_blocks()
+    gc.collect()
+    empty_cache()
+
+
+def get_memory_usage(solver, params):
+    """
+    Function to run a single simulation and get the peak CPU memory usage. Creating an independent process for
+    run_single_iteration on the CPU gives a better measure of the CPU memory used.
+    """
+    queue = Queue()
+    process = Process(target=target, args=(solver, params, queue))
+    process.start()
+    process.join()
+    iterations, sim_time, peak_memory = queue.get()  # Get memory from child process
+    process.close()
+    return iterations, sim_time, peak_memory
+
+
+def target(solver, params, queue):
+    """
+    Function for `target` argument of multiprocessing.Process(), which creates an independent process for
+    run_single_iteration on the CPU and gives a better measure of the CPU memory used.
+    """
+    queue.put((run_single_iteration(solver, params)))
+
+
+def run_single_iteration(solver, params):
+    """
+    Function to run a single simulation and get the peak CPU memory usage.
+    """
+    process = psutil.Process(os.getpid())
+    s = solver(**params)
+    _, iterations, sim_time = s.simulate(max_iterations=1)
+    peak_memory = process.memory_info().rss / (1024**3)  # in GB
+    return iterations, sim_time, peak_memory
