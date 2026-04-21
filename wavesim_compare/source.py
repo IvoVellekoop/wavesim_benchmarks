@@ -207,7 +207,13 @@ class Source:
         elif p == 2:
             self.component = mp.Ez
         else:
-            raise ValueError("Invalid polarization axis")
+            self.vectorial = False
+            if dimensions == 1:
+                self.component = mp.Ex
+            elif dimensions == 2:
+                self.component = mp.Ez
+            else:
+                raise ValueError("Invalid polarization axis")
 
         if self.type == "plane_wave":
             source_values, _ = plane_wave(
@@ -221,7 +227,8 @@ class Source:
                 phi=self.phi,
                 wavelength=wavelength,
             )
-            source_values = source_values[0, ...]
+            if self.vectorial:
+                source_values = source_values[0, ...]
         elif self.type == "custom":
             assert (
                 self.source_values is not None
@@ -231,10 +238,15 @@ class Source:
             for _ in range(3 - source_values.ndim):
                 source_values = np.expand_dims(source_values, axis=-1)
 
+        if not self.vectorial and dimensions == 2:
+            component = mp.Ez
+        else:
+            component = self.component
+
         return [
             mp.Source(
                 mp.ContinuousSource(frequency=1 / wavelength),
-                component=self.component,
+                component=component,
                 center=center,
                 size=size,
                 amp_data=source_values.astype(np.complex128),
