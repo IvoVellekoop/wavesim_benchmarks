@@ -10,6 +10,15 @@ from wavesim.engine import CupyArray, NumpyArray
 from .source import Source
 from .utilities import um
 
+try:
+    import matlab.engine
+
+    use_engine = "matlab"
+except ModuleNotFoundError:
+    from oct2py import octave
+
+    use_engine = "octave"
+
 mp.verbosity(0)
 
 
@@ -84,7 +93,8 @@ class Solver(metaclass=ABCMeta):
 
     def get_roi(self):
         self.roi = tuple(
-            slice(self.boundary_width_voxels, -self.boundary_width_voxels) for _ in range(self.permittivity.ndim)
+            slice(self.boundary_width_voxels, None if self.boundary_width_voxels == 0 else -self.boundary_width_voxels)
+            for _ in range(self.permittivity.ndim)
         )
         for _ in range(3 - self.permittivity.ndim):
             self.roi += (slice(0, None),)
@@ -337,6 +347,151 @@ class MacroMaxSolver(Solver):
         u = u * 1e12  # Scale to Volt·micrometer^{-1} (V·μm^{-1})
 
         iterations = self.solution.iteration
+
+        return u, iterations, sim_time
+
+
+class kWaveSolver(Solver):
+    """k-Wave solver class"""
+
+    def __init__(
+        self,
+        *,
+        sim_size: shape_like,
+        wavelength: float,
+        pixel_size: float,
+        source: Source,
+        boundary_width: float = 0.0,
+        medium: str = "custom",
+        refractive_index_medium1: complex = 1.0 + 0j,
+        refractive_index_medium2: complex | None = None,
+        permittivity: np.ndarray | None = None,
+        pseudo_propagation_distance: float | None = None,
+        use_gpu: bool = True,
+        **kwargs,
+    ):
+        self.name = "k-Wave"
+        print(f"Running {self.name}...")
+        for key, value in kwargs.items():
+            setattr(self, key, value)
+        # if boundary_width is None:
+        #     boundary_width = 10 * wavelength  # boundary width in micrometer (μm)
+        super().__init__(
+            medium=medium,
+            sim_size=np.array(sim_size) * um,
+            wavelength=wavelength * um,
+            pixel_size=pixel_size * um,
+            boundary_width=boundary_width * um,
+            refractive_index_medium1=refractive_index_medium1,
+            refractive_index_medium2=refractive_index_medium2,
+            permittivity=permittivity,
+            pseudo_propagation_distance=pseudo_propagation_distance * um,
+            source=source,
+        )
+
+        if isinstance(self.sim_size, int) or isinstance(self.sim_size, float):
+            self.dimensions = 1
+        elif len(self.sim_size) == 2:
+            self.dimensions = 2
+        elif len(self.sim_size) == 3:
+            self.dimensions = 3
+        else:
+            raise ValueError(f"Invalid simulation size {self.sim_size}; should be 1, 2, or 3-dimensional")
+
+        self.use_gpu = use_gpu
+        self.factory = CupyArray if self.use_gpu else NumpyArray
+
+        super().set_permittivity()
+        c_ref = 3e8  # reference speed of light in vacuum in m/s
+        self.permittivity = c_ref / np.real(
+            self.permittivity
+        )  # k-Wave uses sound speed and density, so convert permittivity to effective sound speed
+        super().get_roi()
+        self.setup_simulation()
+
+    def setup_simulation(self):
+        self.sources = self.source.generate_source_macromax(
+            self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi
+        )
+
+        if self.dimensions != 1:
+            self.filename = "kwave_input.h5"
+
+            if use_engine == "matlab":
+                eng = matlab.engine.start_matlab()
+            elif use_engine == "octave":
+                eng = octave
+            else:
+                raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
+
+            eng.addpath(eng.genpath("examples/"))
+            eng.setup_kwave_simulation(
+                self.sim_size,
+                self.wavelength,
+                self.pixel_size,
+                self.sources,
+                self.permittivity,
+                self.pseudo_propagation_distance,
+                self.dimensions,
+                self.use_gpu,
+                self.filename,
+            )
+
+            if use_engine == "matlab":
+                eng.quit()
+
+    def simulate(
+        self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
+    ) -> tuple[np.ndarray, int, float]:
+
+        if self.dimensions == 1:
+            if use_engine == "matlab":
+                eng = matlab.engine.start_matlab()
+            elif use_engine == "octave":
+                eng = octave
+            else:
+                raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
+
+            eng.addpath(eng.genpath("examples/"))
+            start = default_timer()
+            # u_time = np.array(
+            iterations, iterations_extra, u_time = eng.setup_kwave_simulation(
+                self.sim_size,
+                self.wavelength,
+                self.pixel_size,
+                self.sources[..., None],
+                self.permittivity[..., None],
+                self.pseudo_propagation_distance,
+                self.dimensions,
+                self.use_gpu,
+                nargout=3,  # can be varied to get the required outputs
+            )
+            sim_time = default_timer() - start
+
+            if use_engine == "matlab":
+                eng.quit()
+
+        else:
+            raise NotImplementedError("k-Wave solver is not yet implemented for 2D and 3D")
+
+        u_time = np.array(u_time)
+        iterations = int(iterations)
+        iterations_extra = int(iterations_extra)
+
+        u_time_steady = u_time[..., :iterations_extra]
+
+        f0 = np.max(self.permittivity) / self.wavelength
+        ppw = self.wavelength / self.pixel_size  # points per wavelength
+        ppp = ppw / 0.3  # points per period (default cfl = 0.3)
+        dt = 1 / (f0 * ppp)
+        freqs = np.fft.fftfreq(iterations_extra, dt).astype(np.float32)
+        f_idx = np.argmin(np.abs(freqs + f0))
+
+        f_err = np.min(np.abs(freqs + f0))
+        assert f_err == 0.0, f"Center frequency error {f_err}"
+
+        u_f = np.fft.fftn(u_time_steady, axes=[-1])
+        u = u_f[:, f_idx]
 
         return u, iterations, sim_time
 

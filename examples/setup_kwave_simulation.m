@@ -1,0 +1,99 @@
+function [Nt, Nt_extra, u_time] = setup_kwave_simulation( ...
+    sim_size, ...
+    wavelength, ...
+    pixel_size, ...
+    sources, ...
+    permittivity, ...
+    pseudo_propagation_distance, ...
+    dimensions, ...
+    use_gpu, ...
+    filename, ...
+    varargin ...
+    )
+
+%% to get the full pathname to the root directory in the k-Wave Toolbox
+% and add to path to be able to run this function from python
+path = getkWavePath();
+addpath(path);
+
+%% Creating the k-space grid and defining the medium properties
+% create the computational grid
+ppw = wavelength / pixel_size;
+
+if dimensions == 1
+    % number of grid points in the x (row) direction
+    Nx = round(sim_size / pixel_size);
+    kgrid = kWaveGrid(Nx, pixel_size);
+elseif dimensions == 2
+    % number of grid points in the x (row) and y direction
+    Nx, Ny = round(sim_size / pixel_size);
+    kgrid = kWaveGrid(Nx, pixel_size, Ny, pixel_size);
+elseif dimensions == 3
+    % number of grid points in the x (row), y, and z direction
+    Nx, Ny, Nz = round(sim_size / pixel_size);
+    kgrid = kWaveGrid(Nx, pixel_size, Ny, pixel_size, Nz, pixel_size);
+else
+    error('Incorrect number of dimensions. Should be 1, 2, or 3.');
+end
+
+num_periods_record = 12;  % number of extra periods to record beyond steady state 
+% (to get the Fourier transformed, frequency domain solution)
+PPP = ppw / 0.3;  % points per period (default cfl = 0.3)
+
+%% Optical parameters
+medium.sound_speed = permittivity;    % [m/s]
+medium.density = ones(size(permittivity));
+f0 = max(permittivity, [], "all") / wavelength;  % center frequency in Hz
+
+%% Time parameters - need enough time for steady state and good temporal resolution
+% Time to run the simulation for until steady state, based on the solution 
+% travelling through the entire domain (once or twice) divided by the (minimum) speed
+% of light in the medium
+t_end = pseudo_propagation_distance / min(permittivity, [], "all");  % in seconds (s)
+dt = 1 / (f0 * PPP);  % time step in seconds (s)
+kgrid.makeTime(medium.sound_speed, [], t_end);
+Nt = kgrid.Nt;  % get the default number of time steps
+
+% extra periods to run after steady state, to Fourier transform and get the
+% frequency domain solution
+t_extra = num_periods_record * PPP * dt;  % in seconds (s)
+Nt_extra = t_extra / dt;
+t_end = t_end + t_extra;  % in seconds (s)
+
+kgrid.makeTime(medium.sound_speed, [], t_end);
+
+%% Define a point source at the center
+% source.p_mask = zeros(Nx, 1);  % Initialize the pressure source
+% source.p_mask(round(Nx/2)) = 1;  % Set the pressure at the center of the grid
+source.p_mask = zeros(size(sources));  % Initialize the pressure source
+source.p_mask(find(sources)) = 1;  % Set the pressure at the nonzeros of the grid
+
+% Define a point source that is on at all times
+source_mag = sources(find(sources));         % [Pa]
+source.p = source_mag * sin(2 * pi * f0 * kgrid.t_array);
+
+%% create a Cartesian sensor mask
+% sensor.mask = ones(Nx, 1);  % record entire domain
+sensor.mask = ones(size(sources));  % record entire domain
+sensor.record = {'p'};  % record the pressure
+% only record the extra time steps after steady state
+sensor.record_start_index = kgrid.Nt - num_periods_record * ceil(PPP) + 1;
+
+%% Set DataCast to toggle using GPU
+if use_gpu
+    DataCast = 'gpuArray-single';
+else
+    DataCast = 'single';
+end
+
+%% Running the simulation
+if dimensions == 1
+    [results, u_time] = evalc("kspaceFirstOrder1D(kgrid, medium, source, sensor, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false)");
+    u_time = gather(u_time.p);
+elseif dimensions == 2
+    kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
+elseif dimensions == 3
+    kspaceFirstOrder3D(kgrid, medium, source, sensor, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
+else
+    error('Incorrect number of dimensions. Should be 1, 2, or 3.');
+end
