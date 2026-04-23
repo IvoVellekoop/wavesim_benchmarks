@@ -30,7 +30,7 @@ from wavesim_compare.utilities import (
 )
 from examples import *
 
-filename = "logs/mie_vector"  # for saving logs and results
+filename = "logs/vector_mie"  # for saving logs and results
 compare_memory_usage = True  # set to True to compare memory usage, False to compare accuracy and time
 os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
 if compare_memory_usage:

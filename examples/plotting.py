@@ -9,12 +9,12 @@ rc("font", **font)
 rcParams["mathtext.fontset"] = "cm"
 
 filenames = [
-    "logs/mie_vector",
+    "logs/vector_mie",
 ]
 
 params_mie_vector = dict(
     {
-        "example": "mie_vector",
+        "example": "vector_mie",
         "figsize": (8, 4),
         "nrows": 1,
         "ncols": 2,
