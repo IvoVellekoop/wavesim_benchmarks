@@ -14,8 +14,7 @@ from torch.cuda import device, max_memory_allocated
 from wavesim.utilities.create_medium import sphere_permittivity
 
 sys.path.append(".")
-from wavesim_compare.source import Source
-from wavesim_compare.solver import WaveSimSolver, MacroMaxSolver, MeepSolver
+from wavesim_compare import Source, WaveSimSolver, MacroMaxSolver, MeepSolver
 from wavesim_compare.utilities import (
     create_mie_source,
     get_matscat_solution,
@@ -24,8 +23,8 @@ from wavesim_compare.utilities import (
     plot_computed_and_reference,
     save_log,
     clear_memory,
-    run_single_iteration,
     get_memory_usage,
+    run_single_iteration,
     memory_comparison_settings,
 )
 from examples import *
@@ -208,10 +207,10 @@ for pixel_size in pixel_sizes:
             print(f"{stats} ({device_used})")
 
             # Save log
-            data: str = (
+            data_mem = (
                 f"Solver {s.name} {device_used}; pixel size {pixel_size:.3f}; " + stats + f"; Times {sim_time_list}\n"
             )
-            save_log(filename, data)
+            save_log(filename, data_mem)
 
             figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
             # Plot and save the results
@@ -226,6 +225,4 @@ for pixel_size in pixel_sizes:
                 filename=figname,
             )
             np.save(figname, u)
-
-
 print("-" * 100)
