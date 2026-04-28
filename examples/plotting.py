@@ -9,16 +9,17 @@ rc("font", **font)
 rcParams["mathtext.fontset"] = "cm"
 
 filenames = [
-    "logs/vector_mie",
+    "logs/mie_vector",
 ]
 
 params_mie_vector = dict(
     {
-        "example": "vector_mie",
+        "example": "mie_vector",
         "figsize": (8, 4),
         "nrows": 1,
         "ncols": 2,
-        "gridspec_kw": {"hspace": 0.15, "wspace": 0.29},
+        # "gridspec_kw": {"hspace": 0.15, "wspace": 0.29},
+        "gridspec_kw": {"hspace": 0.15, "wspace": 0.75},
     }
 )
 
@@ -59,7 +60,7 @@ for params, filename in zip([params_mie_vector], filenames):
         figsize=params["figsize"],
         nrows=params["nrows"],
         ncols=params["ncols"],
-        sharex=True,
+        sharex=False,
         gridspec_kw=params["gridspec_kw"],
     )
 
@@ -149,17 +150,17 @@ for params, filename in zip([params_mie_vector], filenames):
         transform=ax0.transAxes,
     )
 
-    legend1 = ax0.legend(loc="upper left", bbox_to_anchor=(0.14, 1))
-    ax0.add_artist(legend1)
-    # produce a legend with a cross-section of sizes from the scatter
-    handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6)
-    labels = ppw[:, 0]
-    legend2 = ax0.legend(
-        handles,
-        labels,
-        title="Points per wavelength",
-        loc="lower right",
-    )
+    # legend1 = ax0.legend(loc="upper left", bbox_to_anchor=(0.14, 1))
+    # ax0.add_artist(legend1)
+    # # produce a legend with a cross-section of sizes from the scatter
+    # handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6)
+    # labels = ppw[:, 0]
+    # legend2 = ax0.legend(
+    #     handles,
+    #     labels,
+    #     title="Points per wavelength",
+    #     loc="lower right",
+    # )
 
     ax0.set_xlim(xmin, xmax)
     ax0.set_ylim(ymin, ymax)
@@ -209,28 +210,29 @@ for params, filename in zip([params_mie_vector], filenames):
     for i in range(num_solvers):
         # plot the line connecting the points for better visibility
         ax1.semilogx(
-            re[:2, i],
-            memory_usage_list[i],
+            re[:, i],
+            memory_usage_list[i][:7],
             c=c[i],
             lw=0.75,
             zorder=0,
         )
         # plot the scatter points with marker size proportional to points per wavelength ^1.5
         scatter = ax1.scatter(
-            re[:2, i],
-            memory_usage_list[i],
-            s=(ppw[:2, i]) ** 1.5,
+            re[:, i],
+            memory_usage_list[i][:7],
+            s=(ppw[:, i]) ** 1.5,
             color=c[i],
             marker=marker[i],
             lw=0.75,
             edgecolors=c[i],
             facecolors=facecolors[i],
-            label=solver_list[i][0],
+            # label=solver_list[i][0],
             zorder=1,
         )
 
     # set axis limits with some margins
-    ymin, ymax = 0.8 * np.nanmin(np.array(memory_usage_list)), 1.2 * np.nanmax(np.array(memory_usage_list))
+    ymin = 0.5 * np.nanmin([np.nanmin(m[:7]) for m in memory_usage_list])
+    ymax = 1.05 * np.nanmax([np.nanmax(m[:7]) for m in memory_usage_list])
 
     # highlight the region with insufficient accuracy (relative error > 0.1) and add text annotation
     ax1.add_patch(
@@ -257,12 +259,12 @@ for params, filename in zip([params_mie_vector], filenames):
         bbox=dict(facecolor="white", alpha=0.5, edgecolor="none"),
     )
 
-    legend1 = ax1.legend(loc="upper left")
-    ax1.add_artist(legend1)
-    # produce a legend with a cross-section of sizes from the scatter
-    handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6)
-    labels = ppw[:, 0]
-    legend2 = ax1.legend(handles, labels, title="Points per wavelength", loc="lower right")
+    # legend1 = ax1.legend(loc="upper left")
+    # ax1.add_artist(legend1)
+    # # produce a legend with a cross-section of sizes from the scatter
+    # handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6)
+    # labels = ppw[:, 0]
+    # legend2 = ax1.legend(handles, labels, title="Points per wavelength", loc="lower right")
 
     ax1.set_xlim(xmin, xmax)
     ax1.set_ylim(ymin, ymax)
@@ -270,6 +272,19 @@ for params, filename in zip([params_mie_vector], filenames):
     ax1.set_xlabel("Relative error")
     ax1.grid(True, which="major", linestyle="--", linewidth=0.5)
     ax1.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
+
+    legend1 = fig.legend(title="Solver", loc="outside upper center", bbox_to_anchor=(0.49, 0.89))
+    fig.add_artist(legend1)
+    # produce a legend with a cross-section of sizes from the scatter
+    handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6)
+    labels = ppw[:, 0]
+    legend2 = fig.legend(
+        handles,
+        labels,
+        title="Points per wavelength",
+        loc="outside lower center",
+        bbox_to_anchor=(0.49, 0.1),
+    )
 
     # Add text boxes with labels (a), (b), (c), ...
     labels = ["(a)", "(b)", "(c)", "(d)"]
