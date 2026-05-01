@@ -1,14 +1,17 @@
+import h5py
 import wavesim
 import macromax
 import meep as mp
 import numpy as np
+from io import StringIO
+from subprocess import run
 from timeit import default_timer
-from abc import ABCMeta, abstractmethod
 from typing import Callable, Optional
-from wavesim.engine.index_utils import shape_like
+from abc import ABCMeta, abstractmethod
 from wavesim.engine import CupyArray, NumpyArray
+from wavesim.engine.index_utils import shape_like
 from .source import Source
-from .utilities import um
+from .utilities import um, results_dict
 
 try:
     import matlab.engine
@@ -110,7 +113,7 @@ class Solver(metaclass=ABCMeta):
         crop_boundaries: bool,
         alpha: float,
         callback: Optional[Callable],
-    ) -> tuple[np.ndarray, int, float]: ...
+    ) -> dict[str, np.ndarray | int | float | None]: ...
 
 
 class WaveSimSolver(Solver):
@@ -231,7 +234,7 @@ class WaveSimSolver(Solver):
         if self.source.vectorial:
             u = u[self.source.position[0], ...]
 
-        return u, iterations, sim_time
+        return results_dict(u, iterations, sim_time)
 
 
 class MacroMaxSolver(Solver):
@@ -348,7 +351,7 @@ class MacroMaxSolver(Solver):
 
         iterations = self.solution.iteration
 
-        return u, iterations, sim_time
+        return results_dict(u, iterations, sim_time)
 
 
 class kWaveSolver(Solver):
@@ -368,9 +371,10 @@ class kWaveSolver(Solver):
         permittivity: np.ndarray | None = None,
         pseudo_propagation_distance: float | None = None,
         use_gpu: bool = True,
+        filename: str | None = "kwave_data.h5",
         **kwargs,
     ):
-        self.name = "k-Wave"
+        self.name = "kWave"
         print(f"Running {self.name}...")
         for key, value in kwargs.items():
             setattr(self, key, value)
@@ -400,6 +404,7 @@ class kWaveSolver(Solver):
 
         self.use_gpu = use_gpu
         self.factory = CupyArray if self.use_gpu else NumpyArray
+        self.filename = f"examples/{filename}"
 
         super().set_permittivity()
         c_ref = 3e8  # reference speed of light in vacuum in m/s
@@ -415,8 +420,6 @@ class kWaveSolver(Solver):
         )
 
         if self.dimensions != 1:
-            self.filename = "kwave_input.h5"
-
             if use_engine == "matlab":
                 eng = matlab.engine.start_matlab()
             elif use_engine == "octave":
@@ -425,7 +428,7 @@ class kWaveSolver(Solver):
                 raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
 
             eng.addpath(eng.genpath("examples/"))
-            eng.setup_kwave_simulation(
+            self.iterations, self.iterations_extra, self.kwave_path = eng.setup_kwave_simulation(
                 self.sim_size,
                 self.wavelength,
                 self.pixel_size,
@@ -435,6 +438,9 @@ class kWaveSolver(Solver):
                 self.dimensions,
                 self.use_gpu,
                 self.filename,
+                nargout=3,  # can be varied to get the required outputs
+                stdout=StringIO(),
+                stderr=StringIO(),
             )
 
             if use_engine == "matlab":
@@ -444,56 +450,77 @@ class kWaveSolver(Solver):
         self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
     ) -> tuple[np.ndarray, int, float]:
 
-        if self.dimensions == 1:
-            if use_engine == "matlab":
-                eng = matlab.engine.start_matlab()
-            elif use_engine == "octave":
-                eng = octave
-            else:
-                raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
+        if use_engine == "matlab":
+            eng = matlab.engine.start_matlab()
+            error = matlab.engine.MatlabExecutionError
+        elif use_engine == "octave":
+            eng = octave
+            # error = octave._engine.error_handler.
+        else:
+            raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
 
-            eng.addpath(eng.genpath("examples/"))
+        eng.addpath(eng.genpath("examples/"))
+
+        if self.dimensions == 1:
             start = default_timer()
-            # u_time = np.array(
-            iterations, iterations_extra, u_time = eng.setup_kwave_simulation(
-                self.sim_size,
-                self.wavelength,
-                self.pixel_size,
-                self.sources[..., None],
-                self.permittivity[..., None],
-                self.pseudo_propagation_distance,
-                self.dimensions,
-                self.use_gpu,
-                nargout=3,  # can be varied to get the required outputs
+            try:
+                self.iterations, self.iterations_extra, self.kwave_path, u_time = eng.setup_kwave_simulation(
+                    self.sim_size,
+                    self.wavelength,
+                    self.pixel_size,
+                    self.sources[..., None],
+                    self.permittivity[..., None],
+                    self.pseudo_propagation_distance,
+                    self.dimensions,
+                    self.use_gpu,
+                    nargout=4,  # can be varied to get the required outputs
+                    stdout=StringIO(),
+                    stderr=StringIO(),
+                )
+            except error:
+                raise MemoryError
+            sim_time = default_timer() - start
+            self.iterations = int(self.iterations)
+            self.iterations_extra = int(self.iterations_extra)
+            u_time = np.array(u_time)
+            peak_memory = None  # Not straightforward to get peak memory for 1D k-Wave, so we set it to None
+        else:
+            # raise NotImplementedError("k-Wave solver is not yet implemented for 2D and 3D")
+            start = default_timer()
+            binary_path = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"
+            run(
+                [
+                    f"{self.kwave_path}/binaries/{binary_path}",
+                    "-i",
+                    f"{self.filename}",
+                    "-o",
+                    f"./{self.filename}",
+                ]
             )
             sim_time = default_timer() - start
+            output = h5py.File(f"{self.filename}", "r")
+            u_time = output["p"][:].astype(np.complex64)
+            peak_memory = float(output.attrs["total_memory_in_use"].decode().split("MB", maxsplit=1)[0]) / 1024  # in GB
 
-            if use_engine == "matlab":
-                eng.quit()
+        if use_engine == "matlab":
+            eng.quit()
 
-        else:
-            raise NotImplementedError("k-Wave solver is not yet implemented for 2D and 3D")
-
-        u_time = np.array(u_time)
-        iterations = int(iterations)
-        iterations_extra = int(iterations_extra)
-
-        u_time_steady = u_time[..., :iterations_extra]
+        u_time_steady = u_time[..., : self.iterations_extra]
 
         f0 = np.max(self.permittivity) / self.wavelength
         ppw = self.wavelength / self.pixel_size  # points per wavelength
         ppp = ppw / 0.3  # points per period (default cfl = 0.3)
         dt = 1 / (f0 * ppp)
-        freqs = np.fft.fftfreq(iterations_extra, dt).astype(np.float32)
+        freqs = np.fft.fftfreq(self.iterations_extra, dt).astype(np.float32)
         f_idx = np.argmin(np.abs(freqs + f0))
 
         f_err = np.min(np.abs(freqs + f0))
         assert f_err == 0.0, f"Center frequency error {f_err}"
 
         u_f = np.fft.fftn(u_time_steady, axes=[-1])
-        u = u_f[:, f_idx]
+        u = u_f[:, f_idx].astype(np.complex64)
 
-        return u, iterations, sim_time
+        return results_dict(u, self.iterations, sim_time, peak_memory)
 
 
 class MeepSolver(Solver):
@@ -651,4 +678,4 @@ class MeepSolver(Solver):
 
         iterations = self.sim.timestep()
 
-        return u, iterations, sim_time
+        return results_dict(u, iterations, sim_time)

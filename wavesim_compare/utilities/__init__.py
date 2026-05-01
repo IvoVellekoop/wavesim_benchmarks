@@ -14,6 +14,7 @@ from .utilities import (
     normalize,
     get_matscat_solution,
     save_log,
+    results_dict,
 )
 from .convert_gds_to_stl import gds_to_stl
 

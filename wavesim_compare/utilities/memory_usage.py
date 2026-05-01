@@ -62,6 +62,11 @@ def run_single_iteration(solver, params):
     """
     process = psutil.Process(os.getpid())
     s = solver(**params)
-    _, iterations, sim_time = s.simulate(max_iterations=1)
-    peak_memory = process.memory_info().rss / (1024**3)  # in GB
+    results_dict = s.simulate(max_iterations=1)
+    iterations = results_dict["iterations"]
+    sim_time = results_dict["sim_time"]
+    if s.name == "kWave":
+        peak_memory = results_dict["peak_memory"]  # in GB
+    else:
+        peak_memory = process.memory_info().rss / (1024**3)  # in GB
     return iterations, sim_time, peak_memory

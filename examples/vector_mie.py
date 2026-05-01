@@ -9,9 +9,8 @@ import sys
 import numpy as np
 from timeit import default_timer
 from itertools import chain, product
-from cupy.cuda.runtime import setDevice
-from torch.cuda import device, max_memory_allocated
-from wavesim.utilities.create_medium import sphere_permittivity
+from torch.cuda import max_memory_allocated
+from wavesim.utilities import sphere_permittivity
 
 sys.path.append(".")
 from wavesim_compare import Source, WaveSimSolver, MacroMaxSolver, MeepSolver
@@ -37,14 +36,10 @@ if compare_memory_usage:
     os.environ["CUDA_VISIBLE_DEVICES"] = "0"
     max_memory, mempool, pinned_mempool, cache = memory_comparison_settings()
     print(f"GPU VRAM (used as memory threshold): {max_memory:.2f} GB")
-    setDevice(0)  # cupy
-    device(0)  # torch
     skip_solver = [False] * 5
-    data: list = [None] * 5
+    data_mem: list = [None] * 5
 else:
     print("Comparing accuracy and time...")
-    setDevice(1)  # cupy
-    device(1)  # torch
 
 # Parameters
 sim_size = (24, 24, 24)  # size of simulation domain in x direction in micrometer (μm)
@@ -80,7 +75,9 @@ solvers_names_errors = [
 ]
 
 runs_cpu = product([params_cpu], solvers_names_errors)
-runs_gpu = product([params_gpu], solvers_names_errors[:2])
+runs_gpu = product(
+    [params_gpu], solvers_names_errors[:-1]
+)  # Meep does not support GPU, so we only include it in CPU runs
 run_configs = list(chain(runs_cpu, runs_gpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
@@ -169,12 +166,12 @@ for pixel_size in pixel_sizes:
                     raise error
 
                 # Save log
-                data[i] = (
+                data_mem[i] = (
                     f"Solver {name} {device_used}; sim size {sim_size}; pixel size {pixel_size:.3f}; "
                     + stats
                     + f"; max memory {max_memory:.2f} GB; peak memory list {peak_memory_list} \n"
                 )
-                save_log(f"{filename}_memory_{name}_{device_used}", data[i])
+                save_log(f"{filename}_memory_{name}_{device_used}", data_mem[i])
             except error:
                 print(f"sim size {sim_size} @ ppw {ppw} too large for {name} ({device_used})")
                 skip_solver[i] = True
@@ -185,8 +182,20 @@ for pixel_size in pixel_sizes:
 
             sim_time_list = []
             for _ in range(5):
-                u_sphere, iterations, sim_time_sphere = s.simulate()
-                u_bg, iterations_bg, sim_time_bg = s_bg.simulate()
+                results_dict_sphere = s.simulate(
+                    alpha=1.0 if name == "WaveSim" else None
+                )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
+                u_sphere = results_dict_sphere["u"]
+                iterations = results_dict_sphere["iterations"]
+                sim_time_sphere = results_dict_sphere["sim_time"]
+
+                results_dict_bg = s_bg.simulate(
+                    alpha=1.0 if name == "WaveSim" else None
+                )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
+                u_bg = results_dict_bg["u"]
+                iterations_bg = results_dict_bg["iterations"]
+                sim_time_bg = results_dict_bg["sim_time"]
+
                 sim_time_list.append(round(sim_time_sphere + sim_time_bg, 4))
             sim_time = np.average(sorted(sim_time_list)[:3])
 
@@ -207,10 +216,10 @@ for pixel_size in pixel_sizes:
             print(f"{stats} ({device_used})")
 
             # Save log
-            data_mem = (
+            data_time = (
                 f"Solver {s.name} {device_used}; pixel size {pixel_size:.3f}; " + stats + f"; Times {sim_time_list}\n"
             )
-            save_log(filename, data_mem)
+            save_log(filename, data_time)
 
             figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
             # Plot and save the results

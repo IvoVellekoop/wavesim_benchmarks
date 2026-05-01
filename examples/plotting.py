@@ -15,11 +15,10 @@ filenames = [
 params_mie_vector = dict(
     {
         "example": "mie_vector",
-        "figsize": (8, 4),
+        "figsize": (12, 4),
         "nrows": 1,
         "ncols": 2,
-        # "gridspec_kw": {"hspace": 0.15, "wspace": 0.29},
-        "gridspec_kw": {"hspace": 0.15, "wspace": 0.75},
+        "gridspec_kw": {"hspace": 0.15, "wspace": 0.45},
     }
 )
 
@@ -130,37 +129,25 @@ for params, filename in zip([params_mie_vector], filenames):
     )
 
     # add arrows pointing to lower relative error and time to show the desired direction
-    ax0.add_patch(FancyArrowPatch((0.4, 0.2), (0.2, 0.2), mutation_scale=10, transform=ax0.transAxes, color="black"))
+    ax0.add_patch(FancyArrowPatch((0.5, 0.1), (0.3, 0.1), mutation_scale=10, transform=ax0.transAxes, color="black"))
     ax0.text(
-        0.3,
-        0.17,
+        0.4,
+        0.07,
         "Lower error",
         horizontalalignment="center",
         verticalalignment="center",
         transform=ax0.transAxes,
     )
-    ax0.add_patch(FancyArrowPatch((0.2, 0.4), (0.2, 0.2), mutation_scale=10, transform=ax0.transAxes, color="black"))
+    ax0.add_patch(FancyArrowPatch((0.3, 0.3), (0.3, 0.1), mutation_scale=10, transform=ax0.transAxes, color="black"))
     ax0.text(
-        0.17,
-        0.3,
+        0.26,
+        0.2,
         "Lower time",
         horizontalalignment="center",
         verticalalignment="center",
         rotation=90,
         transform=ax0.transAxes,
     )
-
-    # legend1 = ax0.legend(loc="upper left", bbox_to_anchor=(0.14, 1))
-    # ax0.add_artist(legend1)
-    # # produce a legend with a cross-section of sizes from the scatter
-    # handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6)
-    # labels = ppw[:, 0]
-    # legend2 = ax0.legend(
-    #     handles,
-    #     labels,
-    #     title="Points per wavelength",
-    #     loc="lower right",
-    # )
 
     ax0.set_xlim(xmin, xmax)
     ax0.set_ylim(ymin, ymax)
@@ -171,11 +158,11 @@ for params, filename in zip([params_mie_vector], filenames):
 
     # Second subplot: relative error vs memory usage
     mem_filenames = [
-        f"{filename}_memory_Meep_CPU",
-        f"{filename}_memory_MacroMax_CPU",
-        f"{filename}_memory_MacroMax_GPU",
         f"{filename}_memory_WaveSim_CPU",
+        f"{filename}_memory_MacroMax_CPU",
+        f"{filename}_memory_Meep_CPU",
         f"{filename}_memory_WaveSim_GPU",
+        f"{filename}_memory_MacroMax_GPU",
     ]
 
     num_solvers = len(mem_filenames)
@@ -231,8 +218,8 @@ for params, filename in zip([params_mie_vector], filenames):
         )
 
     # set axis limits with some margins
-    ymin = 0.5 * np.nanmin([np.nanmin(m[:7]) for m in memory_usage_list])
-    ymax = 1.05 * np.nanmax([np.nanmax(m[:7]) for m in memory_usage_list])
+    ymin = 0  # 0.5 * np.nanmin([np.nanmin(m[:7]) for m in memory_usage_list])
+    ymax = 1.05 * np.nanmax([np.nanmax(m[:7]) for m in memory_usage_list])  # 1.05
 
     # highlight the region with insufficient accuracy (relative error > 0.1) and add text annotation
     ax1.add_patch(
@@ -259,21 +246,36 @@ for params, filename in zip([params_mie_vector], filenames):
         bbox=dict(facecolor="white", alpha=0.5, edgecolor="none"),
     )
 
-    # legend1 = ax1.legend(loc="upper left")
-    # ax1.add_artist(legend1)
-    # # produce a legend with a cross-section of sizes from the scatter
-    # handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6)
-    # labels = ppw[:, 0]
-    # legend2 = ax1.legend(handles, labels, title="Points per wavelength", loc="lower right")
+    # add arrows pointing to lower relative error and time to show the desired direction
+    ax1.add_patch(FancyArrowPatch((0.5, 0.1), (0.3, 0.1), mutation_scale=10, transform=ax1.transAxes, color="black"))
+    ax1.text(
+        0.4,
+        0.07,
+        "Lower error",
+        horizontalalignment="center",
+        verticalalignment="center",
+        transform=ax1.transAxes,
+    )
+    ax1.add_patch(FancyArrowPatch((0.3, 0.3), (0.3, 0.1), mutation_scale=10, transform=ax1.transAxes, color="black"))
+    ax1.text(
+        0.26,
+        0.2,
+        "Lower \n memory",
+        horizontalalignment="center",
+        verticalalignment="center",
+        rotation=90,
+        transform=ax1.transAxes,
+    )
 
     ax1.set_xlim(xmin, xmax)
     ax1.set_ylim(ymin, ymax)
     ax1.set_ylabel("Peak Memory (GB)")
     ax1.set_xlabel("Relative error")
+    plt.minorticks_on()
     ax1.grid(True, which="major", linestyle="--", linewidth=0.5)
     ax1.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
 
-    legend1 = fig.legend(title="Solver", loc="outside upper center", bbox_to_anchor=(0.49, 0.89))
+    legend1 = fig.legend(title="Solver", loc="outside upper center", bbox_to_anchor=(0.5, 0.89))
     fig.add_artist(legend1)
     # produce a legend with a cross-section of sizes from the scatter
     handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6)
@@ -283,7 +285,7 @@ for params, filename in zip([params_mie_vector], filenames):
         labels,
         title="Points per wavelength",
         loc="outside lower center",
-        bbox_to_anchor=(0.49, 0.1),
+        bbox_to_anchor=(0.5, 0.1),
     )
 
     # Add text boxes with labels (a), (b), (c), ...
@@ -291,7 +293,6 @@ for params, filename in zip([params_mie_vector], filenames):
     for i, ax in enumerate(axs.flat):
         ax.text(0.5, -0.15, labels[i], transform=ax.transAxes, ha="center")
 
-    figname = filename  # .split(".txt", maxsplit=1)[0]
-    plt.savefig(f"{figname}.png", bbox_inches="tight", pad_inches=0.05, dpi=300)
-    plt.savefig(f"{figname}.pdf", bbox_inches="tight", pad_inches=0.05, dpi=300)
+    plt.savefig(f"{filename}.png", bbox_inches="tight", pad_inches=0.05, dpi=300)
+    plt.savefig(f"{filename}.pdf", bbox_inches="tight", pad_inches=0.05, dpi=300)
     plt.close("all")

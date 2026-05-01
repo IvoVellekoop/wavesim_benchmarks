@@ -341,3 +341,10 @@ def save_log(filename, log_data):
     """
     with open(f"{filename}.txt", "a") as file:
         file.write(log_data)
+
+
+def results_dict(u: np.ndarray, iterations: int, sim_time: float, peak_memory: float | None = None):
+    """
+    Return a dictionary of results with keys 'u' (field), 'iterations', and 'sim_time', and if given, 'peak_memory'
+    """
+    return {"u": u, "iterations": iterations, "sim_time": sim_time, "peak_memory": peak_memory}
