@@ -1,4 +1,5 @@
-function [Nt, Nt_extra, u_time] = setup_kwave_simulation( ...
+% function [Nt, Nt_extra, u_time, path] = setup_kwave_simulation( ...
+function [Nt, Nt_extra, path, u_time] = setup_kwave_simulation( ...
     sim_size, ...
     wavelength, ...
     pixel_size, ...
@@ -15,6 +16,7 @@ function [Nt, Nt_extra, u_time] = setup_kwave_simulation( ...
 % and add to path to be able to run this function from python
 path = getkWavePath();
 addpath(path);
+% addpath("C:\Users\MacheS.AD\AppData\Roaming\MathWorks\MATLAB Add-Ons\Collections\k-Wave\k-Wave\")
 
 %% Creating the k-space grid and defining the medium properties
 % create the computational grid
@@ -26,7 +28,8 @@ if dimensions == 1
     kgrid = kWaveGrid(Nx, pixel_size);
 elseif dimensions == 2
     % number of grid points in the x (row) and y direction
-    Nx, Ny = round(sim_size / pixel_size);
+    Nx = round(sim_size(1) / pixel_size);  % number of grid points in the x (row) direction
+    Ny = round(sim_size(2) / pixel_size);  % number of grid points in the x (row) direction
     kgrid = kWaveGrid(Nx, pixel_size, Ny, pixel_size);
 elseif dimensions == 3
     % number of grid points in the x (row), y, and z direction
@@ -51,16 +54,23 @@ f0 = max(permittivity, [], "all") / wavelength;  % center frequency in Hz
 % of light in the medium
 t_end = pseudo_propagation_distance / min(permittivity, [], "all");  % in seconds (s)
 dt = 1 / (f0 * PPP);  % time step in seconds (s)
+if pseudo_propagation_distance == 0
+    t_end = dt;
+    Nt_extra = 0;
+end
 kgrid.makeTime(medium.sound_speed, [], t_end);
 Nt = kgrid.Nt;  % get the default number of time steps
 
-% extra periods to run after steady state, to Fourier transform and get the
-% frequency domain solution
-t_extra = num_periods_record * PPP * dt;  % in seconds (s)
-Nt_extra = t_extra / dt;
-t_end = t_end + t_extra;  % in seconds (s)
+if pseudo_propagation_distance ~= 0
+    % extra periods to run after steady state, to Fourier transform and get the
+    % frequency domain solution
+    t_extra = num_periods_record * PPP * dt;  % in seconds (s)
+    Nt_extra = t_extra / dt;
+    t_end = t_end + t_extra;  % in seconds (s)
+    
+    kgrid.makeTime(medium.sound_speed, [], t_end);
+end
 
-kgrid.makeTime(medium.sound_speed, [], t_end);
 
 %% Define a point source at the center
 % source.p_mask = zeros(Nx, 1);  % Initialize the pressure source
@@ -77,7 +87,11 @@ source.p = source_mag * sin(2 * pi * f0 * kgrid.t_array);
 sensor.mask = ones(size(sources));  % record entire domain
 sensor.record = {'p'};  % record the pressure
 % only record the extra time steps after steady state
-sensor.record_start_index = kgrid.Nt - num_periods_record * ceil(PPP) + 1;
+if pseudo_propagation_distance == 0
+    sensor.record_start_index = kgrid.Nt;
+else
+    sensor.record_start_index = kgrid.Nt - num_periods_record * ceil(PPP) + 1;
+end
 
 %% Set DataCast to toggle using GPU
 if use_gpu
@@ -87,6 +101,7 @@ else
 end
 
 %% Running the simulation
+start = tic;
 if dimensions == 1
     [results, u_time] = evalc("kspaceFirstOrder1D(kgrid, medium, source, sensor, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false)");
     u_time = gather(u_time.p);
@@ -97,3 +112,6 @@ elseif dimensions == 3
 else
     error('Incorrect number of dimensions. Should be 1, 2, or 3.');
 end
+sim_time = toc(start);
+% kspaceFirstOrder2DC(kgrid, medium, source, sensor, 'PMLInside', false, ...
+%     'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
