@@ -29,7 +29,7 @@ from wavesim_compare.utilities import (
 from examples import *
 
 filename = "logs/vector_mie"  # for saving logs and results
-compare_memory_usage = True  # set to True to compare memory usage, False to compare accuracy and time
+compare_memory_usage = False  # set to True to compare memory usage, False to compare accuracy and time
 os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
 if compare_memory_usage:
     print("Comparing memory usage...")
@@ -143,12 +143,14 @@ for pixel_size in pixel_sizes:
                         iterations_bg, sim_time_bg, peak_memory_bg = get_memory_usage(solver, params_bg)
                         peak_memory = max(peak_memory_sphere, peak_memory_bg)
                     else:
-                        iterations, sim_time_sphere, _ = run_single_iteration(solver, params)
-                        iterations_bg, sim_time_bg, _ = run_single_iteration(solver, params_bg)
+                        iterations, sim_time_sphere, peak_memory_sphere = run_single_iteration(solver, params)
+                        iterations_bg, sim_time_bg, peak_memory_bg = run_single_iteration(solver, params_bg)
                         if name == "MacroMax":  # PyTorch
                             peak_memory = max_memory_allocated() / 1024**3  # in GB
                         elif name == "WaveSim":  # CuPy
                             peak_memory = mempool.total_bytes() / 1024**3  # in GB
+                        elif name == "k-Wave":  # Use the memory usage reported by k-Wave
+                            peak_memory = max(peak_memory_sphere, peak_memory_bg)
                         else:
                             peak_memory = 0.0
                     sim_time_list.append(round(sim_time_sphere + sim_time_bg, 4))

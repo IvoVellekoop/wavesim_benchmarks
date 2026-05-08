@@ -9,12 +9,12 @@ rc("font", **font)
 rcParams["mathtext.fontset"] = "cm"
 
 filenames = [
-    "logs/mie_vector",
+    "logs/vector_mie",
 ]
 
 params_mie_vector = dict(
     {
-        "example": "mie_vector",
+        "example": "vector_mie",
         "figsize": (12, 4),
         "nrows": 1,
         "ncols": 2,
@@ -152,7 +152,7 @@ for params, filename in zip([params_mie_vector], filenames):
     ax0.set_xlim(xmin, xmax)
     ax0.set_ylim(ymin, ymax)
     ax0.set_ylabel("Time (s)")
-    ax0.set_xlabel("Relative error")
+    ax0.set_xlabel("Error")
     ax0.grid(True, which="major", linestyle="--", linewidth=0.5)
     ax0.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
 
@@ -270,7 +270,7 @@ for params, filename in zip([params_mie_vector], filenames):
     ax1.set_xlim(xmin, xmax)
     ax1.set_ylim(ymin, ymax)
     ax1.set_ylabel("Peak Memory (GB)")
-    ax1.set_xlabel("Relative error")
+    ax1.set_xlabel("Error")
     plt.minorticks_on()
     ax1.grid(True, which="major", linestyle="--", linewidth=0.5)
     ax1.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")

@@ -24,7 +24,7 @@ from wavesim_compare.utilities import (
 )
 from examples import *
 
-filename = "logs/freespace_1D"  # for saving logs
+filename = "logs/scalar_freespace_1D"  # for saving logs
 compare_memory_usage = False  # set to True to compare memory usage, False to compare accuracy and time
 os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
 if compare_memory_usage:
@@ -66,8 +66,8 @@ params_gpu = params_cpu.copy()
 params_gpu.update(use_gpu=True)
 
 solvers_names_errors = [
-    [MacroMaxSolver, "MacroMax", RuntimeError],
     [WaveSimSolver, "WaveSim", MemoryError],
+    [MacroMaxSolver, "MacroMax", RuntimeError],
     [kWaveSolver, "kWave", MemoryError],
     [MeepSolver, "Meep", MemoryError],
 ]
