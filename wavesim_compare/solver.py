@@ -4,8 +4,8 @@ import macromax
 import meep as mp
 import numpy as np
 from io import StringIO
-from subprocess import run
 from timeit import default_timer
+from subprocess import run, DEVNULL
 from typing import Callable, Optional
 from abc import ABCMeta, abstractmethod
 from wavesim.engine import CupyArray, NumpyArray
@@ -473,6 +473,7 @@ class kWaveSolver(Solver):
                     self.pseudo_propagation_distance,
                     self.dimensions,
                     self.use_gpu,
+                    self.filename,
                     nargout=4,  # can be varied to get the required outputs
                     stdout=StringIO(),
                     stderr=StringIO(),
@@ -480,12 +481,9 @@ class kWaveSolver(Solver):
             except error:
                 raise MemoryError
             sim_time = default_timer() - start
-            self.iterations = int(self.iterations)
-            self.iterations_extra = int(self.iterations_extra)
             u_time = np.array(u_time)
             peak_memory = None  # Not straightforward to get peak memory for 1D k-Wave, so we set it to None
         else:
-            # raise NotImplementedError("k-Wave solver is not yet implemented for 2D and 3D")
             start = default_timer()
             binary_path = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"
             run(
@@ -495,16 +493,23 @@ class kWaveSolver(Solver):
                     f"{self.filename}",
                     "-o",
                     f"./{self.filename}",
-                ]
+                ],
+                stdout=DEVNULL,
+                stderr=DEVNULL,
             )
             sim_time = default_timer() - start
             output = h5py.File(f"{self.filename}", "r")
-            u_time = output["p"][:].astype(np.complex64)
+            u_time = output["p"][:].astype(np.complex64).squeeze().transpose()
+            u_time = np.reshape(
+                u_time, (*self.permittivity.shape, -1), order="F"
+            )  # reshape to original permittivity shape + time dimension, using Fortran order to match MATLAB's column-major order
             peak_memory = float(output.attrs["total_memory_in_use"].decode().split("MB", maxsplit=1)[0]) / 1024  # in GB
 
         if use_engine == "matlab":
             eng.quit()
 
+        self.iterations = int(self.iterations)
+        self.iterations_extra = int(self.iterations_extra)
         u_time_steady = u_time[..., : self.iterations_extra]
 
         f0 = np.max(self.permittivity) / self.wavelength
@@ -518,7 +523,7 @@ class kWaveSolver(Solver):
         assert f_err == 0.0, f"Center frequency error {f_err}"
 
         u_f = np.fft.fftn(u_time_steady, axes=[-1])
-        u = u_f[:, f_idx].astype(np.complex64)
+        u = u_f[..., f_idx].astype(np.complex64)
 
         return results_dict(u, self.iterations, sim_time, peak_memory)
 
