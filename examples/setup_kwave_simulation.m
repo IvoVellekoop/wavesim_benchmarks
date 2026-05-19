@@ -1,4 +1,3 @@
-% function [Nt, Nt_extra, u_time, path] = setup_kwave_simulation( ...
 function [Nt, Nt_extra, path, u_time] = setup_kwave_simulation( ...
     sim_size, ...
     wavelength, ...
@@ -6,6 +5,7 @@ function [Nt, Nt_extra, path, u_time] = setup_kwave_simulation( ...
     sources, ...
     permittivity, ...
     pseudo_propagation_distance, ...
+    PMLAlpha, ...
     dimensions, ...
     use_gpu, ...
     filename, ...
@@ -16,7 +16,6 @@ function [Nt, Nt_extra, path, u_time] = setup_kwave_simulation( ...
 % and add to path to be able to run this function from python
 path = getkWavePath();
 addpath(path);
-% addpath("C:\Users\MacheS.AD\AppData\Roaming\MathWorks\MATLAB Add-Ons\Collections\k-Wave\k-Wave\")
 
 %% Creating the k-space grid and defining the medium properties
 % create the computational grid
@@ -29,11 +28,13 @@ if dimensions == 1
 elseif dimensions == 2
     % number of grid points in the x (row) and y direction
     Nx = round(sim_size(1) / pixel_size);  % number of grid points in the x (row) direction
-    Ny = round(sim_size(2) / pixel_size);  % number of grid points in the x (row) direction
+    Ny = round(sim_size(2) / pixel_size);  % number of grid points in the y direction
     kgrid = kWaveGrid(Nx, pixel_size, Ny, pixel_size);
 elseif dimensions == 3
     % number of grid points in the x (row), y, and z direction
-    Nx, Ny, Nz = round(sim_size / pixel_size);
+    Nx = round(sim_size(1) / pixel_size);  % number of grid points in the x (row) direction
+    Ny = round(sim_size(2) / pixel_size);  % number of grid points in the y direction
+    Nz = round(sim_size(3) / pixel_size);  % number of grid points in the z direction
     kgrid = kWaveGrid(Nx, pixel_size, Ny, pixel_size, Nz, pixel_size);
 else
     error('Incorrect number of dimensions. Should be 1, 2, or 3.');
@@ -101,17 +102,19 @@ else
 end
 
 %% Running the simulation
-start = tic;
+% start = tic;
 if dimensions == 1
-    [results, u_time] = evalc("kspaceFirstOrder1D(kgrid, medium, source, sensor, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false)");
+    [~, u_time] = evalc("kspaceFirstOrder1D(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false)");
     u_time = gather(u_time.p);
 elseif dimensions == 2
-    kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
+    kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
+    % u_time = kspaceFirstOrder2DC(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false);
+    % u_time = gather(u_time.p);
 elseif dimensions == 3
-    kspaceFirstOrder3D(kgrid, medium, source, sensor, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
+    kspaceFirstOrder3D(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
 else
     error('Incorrect number of dimensions. Should be 1, 2, or 3.');
 end
-sim_time = toc(start);
+% sim_time = toc(start);
 % kspaceFirstOrder2DC(kgrid, medium, source, sensor, 'PMLInside', false, ...
 %     'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
