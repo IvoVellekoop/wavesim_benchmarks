@@ -1,6 +1,6 @@
 import numpy as np
 from typing import Sequence
-from scipy.special import exp1
+from scipy.special import exp1, hankel1
 from scipy.sparse.linalg import eigs
 from scipy.signal.windows import tukey
 from scipy.sparse import csr_matrix, eye_array
@@ -203,6 +203,36 @@ def create_sphere(n_size, pixel_size, sphere_radius, n_sphere, n_background, cen
     return n.astype(np.complex64), x_range, y_range, z_range
 
 
+def create_cylinder(n_size, pixel_size, cylinder_radius, n_cylinder, n_background, center=None):
+    """
+    Returns a 3-D matrix of refractive indices for single cylinder and the coordinate ranges.
+    The refractive index will be n_cylinder inside a cylinder and n_background outside the cylinder,
+    with radius cylinder_radius (in micrometers) and pixel_size (in micrometers).
+
+    Args:
+        n_size: Number of points in each dimension (Nx, Ny, Nz)
+        pixel_size: Pixel size in micrometers
+        cylinder_radius: Cylinder radius in micrometers
+        n_cylinder: Refractive index of the cylinder
+        n_background: Background refractive index
+        center: Center of the cylinder (default: [0, 0, 0])
+    """
+
+    center = [0, 0, 0] if center is None else center
+
+    # Calculate coordinate ranges
+    center = (np.array(n_size) / 2) * pixel_size + center
+    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center[0]), (1, n_size[1], 1)).astype(np.float32)
+    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center[1]), (n_size[0], 1, 1)).astype(np.float32)
+    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center[2]), (1, 1, n_size[2])).astype(np.float32)
+
+    # Calculate refractive index
+    inside = (x_range**2 + y_range**2) < cylinder_radius**2
+    n = np.full(n_size, n_background) + inside * (n_cylinder - n_background)
+
+    return n.astype(np.complex64), x_range, y_range, z_range
+
+
 ## Mie source
 def create_mie_source(n_background, wavelength, pixel_size, n_size, z_r):
     """
@@ -211,7 +241,7 @@ def create_mie_source(n_background, wavelength, pixel_size, n_size, z_r):
         n_background: Background refractive index
         wavelength: Wavelength in micrometers
         pixel_size: Pixel size in micrometers
-        n_size: Number of points in each dimension (Nx, Ny, Nz)
+        n_size: Number of points in each dimension (Nx, Ny, (Nz))
         z_r: z coordinates of the simulation grid (in micrometers)
     """
     # calculate source prefactor
@@ -219,9 +249,13 @@ def create_mie_source(n_background, wavelength, pixel_size, n_size, z_r):
     prefactor = 2 * k / (1.0j * pixel_size)
 
     # (filter edges to reduce diffraction and the source extends into the absorbing boundaries)
-    src0 = tukey(n_size[0], 0.5).reshape((-1, 1))
-    src1 = tukey(n_size[1], 0.5).reshape((1, -1))
-    source_values = (prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1).astype(np.complex64)
+    if isinstance(n_size, int) or isinstance(n_size, np.int64):
+        src0 = tukey(n_size, 0.5)
+        source_values = (prefactor * np.exp(1.0j * k * z_r[0, 0]) * src0).astype(np.complex64)
+    else:
+        src0 = tukey(n_size[0], 0.5).reshape((-1, 1))
+        src1 = tukey(n_size[1], 0.5).reshape((1, -1))
+        source_values = (prefactor * np.exp(1.0j * k * z_r[0, 0, 0]) * src0 * src1).astype(np.complex64)
     return source_values
 
 
@@ -240,21 +274,54 @@ def analytical_solution(x: Sequence[float], wavelength: float):
     phi = k * x
 
     with np.errstate(invalid="ignore"):
-        u_theory = 1.0j * h / (2 * k) * np.exp(1.0j * phi) - h / (4 * np.pi * k) * (  # propagating plane wave
-            np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x) - exp1(1.0j * (k + np.pi / h) * x))
-            - np.exp(-1.0j * phi) * (-exp1(-1.0j * (k - np.pi / h) * x) + exp1(-1.0j * (k + np.pi / h) * x))
-        )
+        u_theory = 1.0j * h / (2 * k) * np.exp(1.0j * phi) - (  # propagating plane wave
+            h
+            / (4 * np.pi * k)
+            * (
+                np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x) - exp1(1.0j * (k + np.pi / h) * x))
+                - np.exp(-1.0j * phi) * (-exp1(-1.0j * (k - np.pi / h) * x) + exp1(-1.0j * (k + np.pi / h) * x))
+            )
+        )  # diffracted wave due to the finite pixel size, which can be expressed in terms of exponential integral functions
     small = np.abs(k * x) < 1.0e-10  # special case for values close to 0
     u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0.
     return u_theory
 
 
+def analytical_solution_2d(x: Sequence[float], y: Sequence[float], wavelength: float):
+    """Compute analytic solution for the (scalar) propagation of a plane wave in a 2D homogeneous medium.
+    The source is a plane wave propagating in the +x direction. The domain is periodic in the y direction,
+    so there are no diffraction effects and the solution is simply the plane wave solution.
+
+    Args:
+        x: 1D array of x-positions to compute the solution at. Must be equally spaced and increasing
+        y: 1D array of y-positions to compute the solution at. Must be equally spaced and increasing
+        wavelength: Wavelength in micrometers
+    Returns:
+        u_theory: 2D array of the same shape as (len(x), len(y)) containing the analytic solution for the
+        field at each (x, y) position.
+    """
+
+    x = np.asarray(x)
+    y = np.asarray(y)
+    hx = np.abs(x[1] - x[0]) if len(x) > 1 else 1.0
+    k = 2.0 * np.pi / wavelength
+
+    u_theory = (
+        1.0j * hx / (2 * k) * np.exp(1.0j * k * x[:, None]) * np.ones_like(y)[None, :]
+    )  # plane wave solution (with prefactor to account for pixel size)
+    small = np.abs(k * x[:, None] * np.ones_like(y)[None, :]) < 1.0e-10  # special case for values close to 0
+    u_theory[small] = 1.0j * hx / (2 * k) * (1 + 2j * np.arctanh(hx * k / np.pi) / np.pi)  # exact value at 0.
+    return u_theory.astype(np.complex64)
+
+
 def max_abs_error(e, e_true):
     """(Normalized) Maximum Absolute Error (MAE) ||e-e_true||_{inf} / ||e_true||
 
-    :param e: Computed field
-    :param e_true: True field
-    :return: (Normalized) MAE
+    Args:
+        e: Computed field
+        e_true: True field
+    Returns:
+        (Normalized) MAE
     """
     return np.max(np.abs(e - e_true)) / np.linalg.norm(e_true)
 
@@ -262,9 +329,11 @@ def max_abs_error(e, e_true):
 def relative_error(e, e_true):
     """Relative error ``⟨|e-e_true|^2⟩ / ⟨|e_true|^2⟩``
 
-    :param e: Computed field
-    :param e_true: True field
-    :return: Relative Error
+    Args:
+        e: Computed field
+        e_true: True field
+    Returns:
+        Relative Error
     """
     return np.nanmean(np.abs(e - e_true) ** 2) / np.nanmean(np.abs(e_true) ** 2)
 
@@ -272,12 +341,14 @@ def relative_error(e, e_true):
 def normalize(x: np.ndarray, min_val: float = None, max_val: float = None, a: float = 0, b: float = 1) -> float:
     """Normalize x to the range [a, b]
 
-    :param x: Input array
-    :param min_val: Minimum value (of x)
-    :param max_val: Maximum value (of x)
-    :param a: Lower bound for normalization
-    :param b: Upper bound for normalization
-    :return: Normalized x
+    Args:
+        x: Input array
+        min_val: Minimum value (of x)
+        max_val: Maximum value (of x)
+        a: Lower bound for normalization
+        b: Upper bound for normalization
+    Returns:
+        Normalized x
     """
     if min_val is None:
         min_val = x.min()
@@ -288,18 +359,21 @@ def normalize(x: np.ndarray, min_val: float = None, max_val: float = None, a: fl
 
 
 @cache.memoize()
-def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r):
+def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r, z_r, sphere=True):
     """
     Run and get the solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
 
-    :param sphere_radius: Description
-    :param n_sphere: Description
-    :param n_background: Description
-    :param wavelength: Description
-    :param x_r: Description
-    :param y_r: Description
-    :param z_r: Description
-    :return: analytical solution for scattered field from Mie theory
+    Args:
+        radius: Radius of the sphere or cylinder in micrometers
+        n_material: Refractive index of the sphere or cylinder material
+        n_background: Refractive index of the background material
+        wavelength: Wavelength in micrometers
+        x_r: Coordinate vector for x dimension (in micrometers)
+        y_r: Coordinate vector for y dimension (in micrometers)
+        z_r: Coordinate vector for z dimension (in micrometers)
+        sphere: Whether the object is a sphere (True) or a cylinder (False)
+    Returns:
+        analytical solution for scattered field from Mie theory
     """
     x_r, y_r, z_r = np.meshgrid(x_r.astype(np.float64), y_r.astype(np.float64), z_r.astype(np.float64), indexing="ij")
     n_size = np.array(x_r.shape)
@@ -312,9 +386,14 @@ def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r,
         raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
 
     eng.addpath(eng.genpath("MatScat/"))
-    u_ref = np.array(
-        eng.calcmie_nf(float(sphere_radius), float(n_sphere), float(n_background), float(wavelength), x_r, y_r, z_r)
-    )
+    if sphere:
+        u_ref = np.array(
+            eng.calcmie_nf(float(radius), float(n_material), float(n_background), float(wavelength), x_r, y_r, z_r)
+        )
+    else:
+        u_ref = np.array(
+            eng.calccyl_nf(float(radius), float(n_material), float(n_background), float(wavelength), x_r, y_r, z_r)
+        )
 
     if use_engine == "matlab":
         eng.quit()
@@ -325,11 +404,17 @@ def get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r,
     # for some reason is the center pixel value for the returned field is zero
     # when even number of grid points are used. we fill in center pixel with
     # the average value of direct neighbours
-    if n_size[0] % 2 == 0:
+    if sphere:
+        if n_size[0] % 2 == 0:
+            for i in range(u_ref.shape[0]):
+                u_ref[i, *n_size // 2 - 1] = (
+                    u_ref[i, n_size[0] // 2 - 1, n_size[1] // 2 - 2, n_size[2] // 2]
+                    + u_ref[i, n_size[0] // 2 - 1, n_size[1] // 2, n_size[2] // 2 - 1]
+                ) / 2
+    else:
         for i in range(u_ref.shape[0]):
-            u_ref[i, *n_size // 2 - 1] = (
-                u_ref[i, n_size[0] // 2 - 1, n_size[1] // 2 - 2, n_size[2] // 2]
-                + u_ref[i, n_size[0] // 2 - 1, n_size[1] // 2, n_size[2] // 2 - 1]
+            u_ref[i, *(n_size // 2 - 1)[:2]] = (
+                u_ref[i, n_size[0] // 2, n_size[1] // 2 - 1] + u_ref[i, n_size[0] // 2 - 2, n_size[1] // 2 - 1]
             ) / 2
 
     return u_ref.astype(np.complex64)

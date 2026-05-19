@@ -1,0 +1,241 @@
+"""
+Mie scattering by a cylinder (scalar)
+===================================
+Compare the performance (accuracy and time, or memory) of WaveSim, MacroMax, k-Wave, and Meep for simulating Mie scattering by a cylinder for different pixel sizes. The results are saved in log files for further plotting and analysis, and the analytical solution and computed fields are plotted.
+"""
+
+import os
+import sys
+import numpy as np
+from timeit import default_timer
+from itertools import chain, product
+from torch.cuda import max_memory_allocated
+
+sys.path.append(".")
+from wavesim_compare import Source, WaveSimSolver, MacroMaxSolver, MeepSolver
+from wavesim_compare.utilities import (
+    create_cylinder,
+    create_mie_source,
+    get_matscat_solution,
+    max_abs_error,
+    relative_error,
+    plot_computed_and_reference,
+    save_log,
+    clear_memory,
+    get_memory_usage,
+    run_single_iteration,
+    memory_comparison_settings,
+)
+from examples import *
+
+filename = "logs/scalar_mie"  # for saving logs and results
+compare_memory_usage = False  # set to True to compare memory usage, False to compare accuracy and time
+os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
+if compare_memory_usage:
+    print("Comparing memory usage...")
+    os.environ["CUDA_VISIBLE_DEVICES"] = "0"
+    max_memory, mempool, pinned_mempool, cache = memory_comparison_settings()
+    print(f"GPU VRAM (used as memory threshold): {max_memory:.2f} GB")
+    skip_solver = [False] * 5
+    data_mem: list = [None] * 5
+else:
+    print("Comparing accuracy and time...")
+
+# Parameters
+sim_size = (24, 24)  # size of simulation domain in x direction in micrometer (μm)
+wavelength = 1  # wavelength in micrometer (μm)
+pseudo_propagation_distance = (
+    0 if compare_memory_usage else 2 * max(sim_size) / wavelength
+)  # pseudo-propagation distance in wavelengths
+n_background = 1  # background refractive index
+n_cylinder = 1.2  # refractive index of cylinder
+cylinder_radius = 6.0  # micrometer (μm)
+periodic = [False, False, True]  # for WaveSim
+
+params_cpu = dict(
+    {
+        "sim_size": sim_size,
+        "wavelength": wavelength,
+        "refractive_index_medium1": n_background,
+        "refractive_index_medium2": n_cylinder,
+        "pseudo_propagation_distance": pseudo_propagation_distance,
+        "use_gpu": False,
+        "periodic": periodic,
+    }
+)
+
+params_gpu = params_cpu.copy()
+params_gpu.update(use_gpu=True)
+
+solvers_names_errors = [
+    [WaveSimSolver, "WaveSim", MemoryError],
+    # [MacroMaxSolver, "MacroMax", RuntimeError],
+    [MeepSolver, "Meep", MemoryError],
+]
+
+runs_cpu = product([params_cpu], solvers_names_errors)
+runs_gpu = product(
+    [params_gpu], solvers_names_errors[:-1]
+)  # Meep does not support GPU, so we only include it in CPU runs
+# run_configs = list(chain(runs_cpu, runs_gpu))
+run_configs = list(chain(runs_gpu))
+
+# Loop over params dict-solver combinations over pixel_sizes
+pixel_sizes = wavelength / np.array(
+    [5]
+    # np.concatenate((np.arange(5, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
+)
+for pixel_size in pixel_sizes:
+    ppw = np.round(wavelength / pixel_size).astype(int)
+    print(f"points per wavelength: {ppw}")
+
+    # Create custom permittivity
+    n_size = (np.array(sim_size) / pixel_size).astype(int)
+    permittivity, x_r, y_r, z_r = create_cylinder(
+        (*n_size, int(24 / pixel_size)), pixel_size, cylinder_radius, n_cylinder**2, n_background**2
+    )
+    permittivity = permittivity[..., 0]  # for scalar simulation, we take only the circle
+    # To run similar simulation, but without the medium (to get the background field)
+    permittivity_bg = np.full(n_size, n_background**2, dtype=np.complex64)
+
+    # Create linearly-polarized apodized plane wave
+    source_values = create_mie_source(n_background, wavelength, pixel_size, n_size[0], y_r[..., 0])
+    source = Source(
+        type="custom",
+        position=[0, 0, 0],
+        source_values=source_values,
+        source_plane="x",
+    )
+
+    # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
+    s_ = default_timer()
+    u_ref = get_matscat_solution(cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r, sphere=False)[
+        2, ..., 0
+    ]  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
+    print(f"MatScat solution in {default_timer() - s_:.2f} s")
+
+    for i, params_solver_name_error in enumerate(run_configs):
+        params, solver_name_error = params_solver_name_error
+        solver, name, error = solver_name_error
+
+        if not params["use_gpu"] or name == "Meep":
+            device_used = "CPU"
+        else:
+            device_used = "GPU"
+
+        if compare_memory_usage:
+            if skip_solver[i]:
+                print(f"not running {name} {device_used} [{i}]")
+                continue
+
+            try:
+                params["pixel_size"] = pixel_size
+                params["source"] = source
+
+                params_bg = params.copy()
+                params_bg["permittivity"] = permittivity_bg
+
+                params["permittivity"] = permittivity
+
+                sim_time_list = []
+                peak_memory_list = []
+                for _ in range(5):
+                    # free (GPU) memory before a simulation run, especially needed for PyTorch after an OOM error
+                    clear_memory(mempool, pinned_mempool)
+                    if name == "Meep" or not params["use_gpu"]:
+                        iterations, sim_time_cylinder, peak_memory_cylinder = get_memory_usage(solver, params)
+                        iterations_bg, sim_time_bg, peak_memory_bg = get_memory_usage(solver, params_bg)
+                        peak_memory = max(peak_memory_cylinder, peak_memory_bg)
+                    else:
+                        iterations, sim_time_cylinder, _ = run_single_iteration(solver, params)
+                        iterations_bg, sim_time_bg, _ = run_single_iteration(solver, params_bg)
+                        if name == "MacroMax":  # PyTorch
+                            peak_memory = max_memory_allocated() / 1024**3  # in GB
+                        elif name == "WaveSim":  # CuPy
+                            peak_memory = mempool.total_bytes() / 1024**3  # in GB
+                        else:
+                            peak_memory = 0.0
+                    sim_time_list.append(round(sim_time_cylinder + sim_time_bg, 4))
+                    peak_memory_list.append(round(peak_memory, 4))
+                    clear_memory(mempool, pinned_mempool)
+
+                peak_memory_avg = np.average(sorted(peak_memory_list)[:3])
+                sim_time = np.average(sorted(sim_time_list)[:3])
+
+                stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; peak memory {peak_memory:.2f} GB"
+                print(f"{stats} ({device_used})")
+
+                if peak_memory_avg >= max_memory:
+                    print(f"No OOM, but peak memory higher than max memory. {peak_memory_avg} > {max_memory}")
+                    raise error
+
+                # Save log
+                data_mem[i] = (
+                    f"Solver {name} {device_used}; sim size {sim_size}; pixel size {pixel_size:.3f}; "
+                    + stats
+                    + f"; max memory {max_memory:.2f} GB; peak memory list {peak_memory_list} \n"
+                )
+                save_log(f"{filename}_memory_{name}_{device_used}", data_mem[i])
+            except error:
+                print(f"sim size {sim_size} @ ppw {ppw} too large for {name} ({device_used})")
+                skip_solver[i] = True
+        else:
+            s = solver(pixel_size=pixel_size, permittivity=permittivity, source=source, **params)
+
+            s_bg = solver(pixel_size=pixel_size, permittivity=permittivity_bg, source=source, **params)
+
+            sim_time_list = []
+            for _ in range(1):
+                results_dict_cylinder = s.simulate(
+                    alpha=1.0 if name == "WaveSim" else None
+                )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
+                u_cylinder = results_dict_cylinder["u"]
+                iterations = results_dict_cylinder["iterations"]
+                sim_time_cylinder = results_dict_cylinder["sim_time"]
+
+                results_dict_bg = s_bg.simulate(
+                    alpha=1.0 if name == "WaveSim" else None
+                )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
+                u_bg = results_dict_bg["u"]
+                iterations_bg = results_dict_bg["iterations"]
+                sim_time_bg = results_dict_bg["sim_time"]
+
+                sim_time_list.append(round(sim_time_cylinder + sim_time_bg, 4))
+            sim_time = np.average(sorted(sim_time_list))  # [:3])
+
+            # Subtract background to get the scattered field
+            u = u_cylinder - u_bg
+
+            if s.name == "Meep":
+                # Normalize u to minimize ||s.u - u_ref||^2
+                # Optimal scaling factor: s = <u, u_ref> / <u, u>
+                scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
+                u = u * scale_factor
+
+            # Compute maximum absolute error and relative error with respect to the analytical solution
+            mae = max_abs_error(u, u_ref)
+            re = relative_error(u, u_ref)
+
+            stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; MAE {mae:.2e}; RE {re:.2e}"
+            print(f"{stats} ({device_used})")
+
+            # Save log
+            data_time = (
+                f"Solver {s.name} {device_used}; pixel size {pixel_size:.3f}; " + stats + f"; Times {sim_time_list}\n"
+            )
+            save_log(filename, data_time)
+
+            figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
+            # Plot and save the results
+            plot_computed_and_reference(
+                u=u,
+                u_ref=u_ref,
+                pixel_size=pixel_size,
+                re=re,
+                normalize_u=False,
+                show=False,
+                save=True,
+                filename=figname,
+            )
+            np.save(figname, u)
+print("-" * 100)

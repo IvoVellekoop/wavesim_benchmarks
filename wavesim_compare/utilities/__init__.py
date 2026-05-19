@@ -7,8 +7,10 @@ from .plotting import plot_computed, plot_computed_and_reference
 from .utilities import (
     svmodes,
     create_sphere,
+    create_cylinder,
     create_mie_source,
     analytical_solution,
+    analytical_solution_2d,
     max_abs_error,
     relative_error,
     normalize,

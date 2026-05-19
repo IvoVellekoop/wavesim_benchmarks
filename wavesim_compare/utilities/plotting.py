@@ -388,9 +388,9 @@ def plot_computed_and_reference(
         plt.figure(figsize=(10, 5))
         plt.subplot(121)
         if log:
-            plt.imshow(u_ref, cmap=cmap, norm=colors.LogNorm(vmin=a, vmax=b), extent=extent)
+            plt.imshow(u_ref.T, cmap=cmap, norm=colors.LogNorm(vmin=a, vmax=b), extent=extent)
         else:
-            plt.imshow(u_ref, cmap=cmap, vmin=a, vmax=b, extent=extent)
+            plt.imshow(u_ref.T, cmap=cmap, vmin=a, vmax=b, extent=extent)
         cbar0 = plt.colorbar(fraction=fraction, pad=pad)
         cbar0.ax.set_title(r"$|\mathbf{x}|$")
         plt.xlabel(r"$x~(\mu m)$")
@@ -399,9 +399,9 @@ def plot_computed_and_reference(
 
         plt.subplot(122)
         if log:
-            plt.imshow(u, cmap=cmap, norm=colors.LogNorm(vmin=a, vmax=b), extent=extent)
+            plt.imshow(u.T, cmap=cmap, norm=colors.LogNorm(vmin=a, vmax=b), extent=extent)
         else:
-            plt.imshow(u, cmap=cmap, vmin=a, vmax=b, extent=extent)
+            plt.imshow(u.T, cmap=cmap, vmin=a, vmax=b, extent=extent)
         cbar0 = plt.colorbar(fraction=fraction, pad=pad)
         cbar0.ax.set_title(r"$|\mathbf{x}|$")
         plt.xlabel(r"$x~(\mu m)$")
