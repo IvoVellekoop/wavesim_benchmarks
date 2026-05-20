@@ -43,7 +43,7 @@ else:
 sim_size = (20, 10)  # size of simulation domain in x direction in micrometer (μm)
 wavelength = 1  # wavelength in micrometer (μm)
 pseudo_propagation_distance = (
-    0 if compare_memory_usage else 0.2 * max(sim_size) / wavelength
+    0 if compare_memory_usage else 2 * max(sim_size) / wavelength
 )  # pseudo-propagation distance in wavelengths
 medium = "homogeneous"
 source = Source(
@@ -82,11 +82,11 @@ runs_gpu = product(
     [params_gpu], solvers_names_errors[:-1]
 )  # Meep does not support GPU, so we only include it in CPU runs
 # run_configs = list(chain(runs_cpu, runs_gpu))
-run_configs = list(chain(runs_gpu))
+run_configs = list(chain(runs_cpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.array(
-    [10]
+    [5]
     # [3, 4, 5, 10]
 )  # np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
 for pixel_size in pixel_sizes:
