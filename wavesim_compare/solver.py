@@ -380,7 +380,7 @@ class kWaveMATLABSolver(Solver):
         pseudo_propagation_distance: float | None = None,
         periodic: tuple[bool, bool, bool] | None = None,
         use_gpu: bool = True,
-        filename: str | None = "kwave_data.h5",
+        filename: str | None = "kwave_data_python.h5",
         **kwargs,
     ):
         self.name = "kWave"
@@ -543,12 +543,12 @@ class kWaveMATLABSolver(Solver):
 
         u = np.reshape(
             u, self.permittivity.shape, order="F"
-        )  # reshape to original permittivity shape + time dimension, using Fortran order to match MATLAB's column-major order
+        )  # reshape to original permittivity shape, using Fortran order
 
         return results_dict(u, self.iterations, sim_time, peak_memory)
 
 
-class kWaveSolver(Solver):
+class kWavePythonSolver(Solver):
     """k-Wave (python) solver class"""
 
     def __init__(
@@ -573,8 +573,6 @@ class kWaveSolver(Solver):
         print(f"Running {self.name}...")
         for key, value in kwargs.items():
             setattr(self, key, value)
-        # if boundary_width is None:
-        #     boundary_width = 10 * wavelength  # boundary width in micrometer (μm)
         super().__init__(
             medium=medium,
             sim_size=np.array(sim_size) * um,
@@ -597,6 +595,7 @@ class kWaveSolver(Solver):
         else:
             raise ValueError(f"Invalid simulation size {self.sim_size}; should be 1, 2, or 3-dimensional")
 
+        self.boundary_width_voxels = 10 if self.dimensions == 3 else 20
         self.periodic = periodic
         self.use_gpu = use_gpu
         self.factory = CupyArray if self.use_gpu else NumpyArray
@@ -612,7 +611,13 @@ class kWaveSolver(Solver):
 
     def setup_simulation(self):
         self.sources = self.source.generate_source_macromax(
-            self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi
+            self.wavelength,
+            self.pixel_size,
+            self.permittivity.shape,
+            self.factory,
+            tuple(
+                slice(0, None, None) for _ in range(3)
+            ),  # pass the full domain to the source generation, since k-Wave will handle the absorbing boundaries internally with PML (no need to add them to the permittivity or source)
         )
 
         kgrid = kWaveGrid(self.permittivity.shape, (self.pixel_size,) * self.dimensions)
@@ -625,13 +630,15 @@ class kWaveSolver(Solver):
         dt = 1 / (f0 * PPP)  # time step in seconds (s)
         if self.pseudo_propagation_distance == 0:
             t_end = dt
-            Nt_extra = 0  # number of extra time steps to record beyond steady state
+            self.iterations_extra = 0  # number of extra time steps to record beyond steady state
         kgrid.makeTime(c=self.permittivity, t_end=t_end)
-        Nt = kgrid.Nt  # get the default number of time steps
+        self.iterations = kgrid.Nt  # get the default number of time steps
         if self.pseudo_propagation_distance != 0:
             # extra periods to run after steady state, to Fourier transform and get the frequency domain solution
             t_extra = num_periods_record / f0  # extra time to run in seconds (s)
-            Nt_extra = int(np.ceil(t_extra / dt))  # number of extra time steps to record beyond steady state
+            self.iterations_extra = int(
+                np.ceil(t_extra / dt)
+            )  # number of extra time steps to record beyond steady state
             t_end += t_extra  # update total time to run
             kgrid.makeTime(c=self.permittivity, t_end=t_end)  # update time array with new t_end
 
@@ -646,20 +653,22 @@ class kWaveSolver(Solver):
         source = kSource()
         source.p_mask = self.sources.astype(bool)  # source mask (True where source is present)
         source_magnitude = self.sources[np.nonzero(self.sources)]  # get the non-zero source magnitude
-        source.p = (source_magnitude[..., None] * np.sin(2 * np.pi * f0 * kgrid.t_array)).astype(
-            np.float64
+        source.p = source_magnitude[..., None] * np.sin(
+            2 * np.pi * f0 * kgrid.t_array
         )  # source pressure time series in Pa
 
-        sensor = kSensor(
-            mask=np.ones(self.permittivity.shape, dtype=bool),  # record at all points in the domain
-            record=["p"],  # record the pressure field (which is analogous to the electric field in our case)
-        )
+        sensor = kSensor()
 
-        # only record the extra time steps after steady state
-        if self.pseudo_propagation_distance == 0:
-            sensor.record_start_index = kgrid.Nt  # start recording from the end (no recording)
-        else:
-            sensor.record_start_index = kgrid.Nt - int(num_periods_record * PPP) + 1
+        # sensor = kSensor(
+        #     mask=np.ones(self.permittivity.shape, dtype=bool),  # record at all points in the domain
+        #     record=["p"],  # record the pressure field (which is analogous to the electric field in our case)
+        # )
+
+        # # only record the extra time steps after steady state
+        # if self.pseudo_propagation_distance == 0:
+        #     sensor.record_start_index = kgrid.Nt  # start recording from the end (no recording)
+        # else:
+        #     sensor.record_start_index = kgrid.Nt - int(num_periods_record * PPP) + 1
 
         pml_alpha = np.array(
             [0.0 if p else 2.0 for p in self.periodic[: self.dimensions]]
@@ -667,6 +676,11 @@ class kWaveSolver(Solver):
 
         backend = "cpp"  # use the C++ backend for better performance
         device = "gpu" if self.use_gpu else "cpu"
+
+        try:
+            os.remove(f"{self.data_path}/kwave_input.h5")  # clean up input file
+        except OSError:
+            pass  # if files are already removed or cannot be removed, ignore the error
 
         self.result = kspaceFirstOrder(
             kgrid,
@@ -676,13 +690,9 @@ class kWaveSolver(Solver):
             pml_alpha=pml_alpha,
             backend=backend,
             device=device,
-            save_only=False,  # set to True to only save the input file and not run the simulation
+            save_only=True,  # set to True to only save the input file and not run the simulation
             data_path=self.data_path,
         )
-
-        print(self.result["input_file"])  # path to HDF5 input
-        print(self.result["output_file"])  # path where C++ will write results
-        print("done")
 
     def simulate(
         self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
@@ -713,7 +723,12 @@ class kWaveSolver(Solver):
         u_time = output["p"][:].astype(np.complex64).squeeze().transpose()
         # u_time = np.reshape(
         #     u_time, (*self.permittivity.shape, -1), order="F"
-        # )  # reshape to original permittivity shape + time dimension, using Fortran order to match MATLAB's column-major order
+        # )  # reshape to original permittivity shape, using Fortran order
+        u_time = np.reshape(
+            u_time, (output["Nx"][:].squeeze(), output["Ny"][:].squeeze(), output["Nt"][:].squeeze()), order="F"
+        )[
+            *self.roi
+        ]  # reshape to original permittivity shape using Fortran order and crop to roi
         peak_memory = float(output.attrs["total_memory_in_use"].decode().split("MB", maxsplit=1)[0]) / 1024  # in GB
 
         self.iterations = int(self.iterations)
@@ -721,9 +736,7 @@ class kWaveSolver(Solver):
         u_time_steady = u_time[..., : self.iterations_extra]
 
         f0 = np.max(self.permittivity) / self.wavelength
-        ppw = self.wavelength / self.pixel_size  # points per wavelength
-        ppp = ppw / 0.3  # points per period (default cfl = 0.3)
-        dt = 1 / (f0 * ppp)
+        dt = output["dt"][:].squeeze()
         freqs = np.fft.fftfreq(self.iterations_extra, dt).astype(np.float32)
         f_idx = np.argmin(np.abs(freqs + f0))
 
@@ -732,8 +745,6 @@ class kWaveSolver(Solver):
 
         u_f = np.fft.fftn(u_time_steady, axes=[-1])
         u = u_f[..., f_idx].astype(np.complex64)
-
-        u = np.reshape(u, self.permittivity.shape)  # reshape to original permittivity shape
 
         return results_dict(u, self.iterations, sim_time, peak_memory)
 
