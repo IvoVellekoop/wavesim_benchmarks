@@ -11,6 +11,16 @@ function [Nt, Nt_extra, path, u_time] = setup_kwave_simulation( ...
     filename, ...
     varargin ...
     )
+%% Convert all to double to properly preprocess python inputs. 
+% Otherwise these inputs are formatted as single, 
+% causing small but accumulating errors in the time array and 
+% thus the source term (time-varying source that we use in our tests)
+sim_size = double(sim_size);
+wavelength = double(wavelength);
+pixel_size = double(pixel_size);
+sources = double(sources);
+permittivity = double(permittivity);
+pseudo_propagation_distance = double(pseudo_propagation_distance);
 
 %% to get the full pathname to the root directory in the k-Wave Toolbox
 % and add to path to be able to run this function from python
@@ -72,7 +82,6 @@ if pseudo_propagation_distance ~= 0
     kgrid.makeTime(medium.sound_speed, [], t_end);
 end
 
-
 %% Define a point source at the center
 % source.p_mask = zeros(Nx, 1);  % Initialize the pressure source
 % source.p_mask(round(Nx/2)) = 1;  % Set the pressure at the center of the grid
@@ -87,12 +96,12 @@ source.p = source_mag * sin(2 * pi * f0 * kgrid.t_array);
 % sensor.mask = ones(Nx, 1);  % record entire domain
 sensor.mask = ones(size(sources));  % record entire domain
 sensor.record = {'p'};  % record the pressure
-% only record the extra time steps after steady state
-if pseudo_propagation_distance == 0
-    sensor.record_start_index = kgrid.Nt;
-else
-    sensor.record_start_index = kgrid.Nt - num_periods_record * ceil(PPP) + 1;
-end
+% % only record the extra time steps after steady state
+% if pseudo_propagation_distance == 0
+%     sensor.record_start_index = kgrid.Nt;
+% else
+%     sensor.record_start_index = kgrid.Nt - num_periods_record * ceil(PPP) + 1;
+% end
 
 %% Set DataCast to toggle using GPU
 if use_gpu
@@ -107,7 +116,7 @@ if dimensions == 1
     [~, u_time] = evalc("kspaceFirstOrder1D(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false)");
     u_time = gather(u_time.p);
 elseif dimensions == 2
-    kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
+    result = kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
     % u_time = kspaceFirstOrder2DC(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false);
     % u_time = gather(u_time.p);
 elseif dimensions == 3

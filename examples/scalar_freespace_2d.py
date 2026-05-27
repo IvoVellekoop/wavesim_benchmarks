@@ -40,8 +40,8 @@ else:
     print("Comparing accuracy and time...")
 
 # Parameters
-sim_size = (20, 10)  # size of simulation domain in x direction in micrometer (μm)
-wavelength = 1  # wavelength in micrometer (μm)
+sim_size = (20.0, 10.0)  # size of simulation domain in x direction in micrometer (μm)
+wavelength = 1.0  # wavelength in micrometer (μm)
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * max(sim_size) / wavelength
 )  # pseudo-propagation distance in wavelengths
@@ -86,7 +86,7 @@ run_configs = list(chain(runs_cpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.array(
-    [5]
+    [5.0]
     # [3, 4, 5, 10]
 )  # np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
 for pixel_size in pixel_sizes:

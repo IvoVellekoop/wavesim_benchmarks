@@ -362,7 +362,7 @@ class MacroMaxSolver(Solver):
         return results_dict(u, iterations, sim_time)
 
 
-class kWaveMATLABSolver(Solver):
+class kWaveSolver(Solver):
     """k-Wave (MATLAB) solver class"""
 
     def __init__(
@@ -431,7 +431,7 @@ class kWaveMATLABSolver(Solver):
     def setup_simulation(self):
         self.sources = self.source.generate_source_macromax(
             self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi
-        )
+        ).astype(np.float32)
 
         if self.dimensions != 1:
             if use_engine == "matlab":
