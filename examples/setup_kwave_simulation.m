@@ -5,12 +5,17 @@ function [Nt, Nt_extra, path, u_time] = setup_kwave_simulation( ...
     sources, ...
     permittivity, ...
     pseudo_propagation_distance, ...
-    PMLAlpha, ...
+    PMLSize, ...
     dimensions, ...
     use_gpu, ...
     filename, ...
     varargin ...
     )
+
+if filename == "nargout"
+    filename = false;
+end
+
 %% Convert all to double to properly preprocess python inputs. 
 % Otherwise these inputs are formatted as single, 
 % causing small but accumulating errors in the time array and 
@@ -111,19 +116,15 @@ else
 end
 
 %% Running the simulation
-% start = tic;
 if dimensions == 1
-    [~, u_time] = evalc("kspaceFirstOrder1D(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false)");
+    [~, u_time] = evalc("kspaceFirstOrder1D(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false)");
     u_time = gather(u_time.p);
 elseif dimensions == 2
-    result = kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
-    % u_time = kspaceFirstOrder2DC(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false);
+    u_time = kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
+    % u_time = kspaceFirstOrder2DG(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false);
     % u_time = gather(u_time.p);
 elseif dimensions == 3
-    kspaceFirstOrder3D(kgrid, medium, source, sensor, 'PMLAlpha', PMLAlpha, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
+    kspaceFirstOrder3D(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
 else
     error('Incorrect number of dimensions. Should be 1, 2, or 3.');
 end
-% sim_time = toc(start);
-% kspaceFirstOrder2DC(kgrid, medium, source, sensor, 'PMLInside', false, ...
-%     'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);

@@ -416,9 +416,10 @@ class kWaveSolver(Solver):
         self.factory = CupyArray if self.use_gpu else NumpyArray
         self.filename = f"examples/{filename}"
 
-        self.PMLAlpha = np.array(
-            [0.0 if p else 2.0 for p in self.periodic[: self.dimensions]]
-        )  # PML alpha values for each dimension; 0 for periodic, 2 (k-Wave default) for non-periodic
+        # PML size values in pixels for each dimension; 0 for periodic, k-Wave default for non-periodic (20 for 1D and 2D, 10 for 3D)
+        self.PMLSize = np.array(
+            [0.0 if p else (20.0 if self.dimensions < 3 else 10.0) for p in self.periodic[: self.dimensions]]
+        )
 
         super().set_permittivity()
         c_ref = 3.0e8  # reference speed of light in vacuum in m/s
@@ -449,13 +450,13 @@ class kWaveSolver(Solver):
                 self.sources,
                 self.permittivity,
                 self.pseudo_propagation_distance,
-                self.PMLAlpha,
+                self.PMLSize,
                 self.dimensions,
                 self.use_gpu,
                 self.filename,
                 nargout=3,  # can be varied to get the required outputs
-                # stdout=StringIO(),
-                # stderr=StringIO(),
+                stdout=StringIO(),
+                stderr=StringIO(),
             )
 
             if use_engine == "matlab":
@@ -476,6 +477,7 @@ class kWaveSolver(Solver):
 
         eng.addpath(eng.genpath("examples/"))
 
+        # For 1D simulations, k-Wave has no C++ implementation, so we run the MATLAB code directly. For 2D and 3D, we run the C++ binaries.
         if self.dimensions == 1:
             start = default_timer()
             try:
@@ -486,7 +488,7 @@ class kWaveSolver(Solver):
                     self.sources[..., None],
                     self.permittivity[..., None],
                     self.pseudo_propagation_distance,
-                    self.PMLAlpha,
+                    self.PMLSize,
                     self.dimensions,
                     self.use_gpu,
                     self.filename,
@@ -500,8 +502,8 @@ class kWaveSolver(Solver):
             u_time = np.array(u_time)
             peak_memory = None  # Not straightforward to get peak memory for 1D k-Wave, so we set it to None
         else:
-            start = default_timer()
             binary_name = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"
+            start = default_timer()
             run(
                 [
                     f"{self.kwave_path}binaries/{binary_name}",
@@ -511,14 +513,11 @@ class kWaveSolver(Solver):
                     f"./{self.filename}",
                 ],
                 stdout=DEVNULL,
-                stderr=DEVNULL,
+                stderr=DEVNULL,  # TODO: to get the error message when an OOM error occurs, we can capture stderr and print it in an except block below.
             )
             sim_time = default_timer() - start
             output = h5py.File(f"{self.filename}", "r")
             u_time = output["p"][:].astype(np.complex64).squeeze().transpose()
-            # u_time = np.reshape(
-            #     u_time, (*self.permittivity.shape, -1), order="F"
-            # )  # reshape to original permittivity shape + time dimension, using Fortran order to match MATLAB's column-major order
             peak_memory = float(output.attrs["total_memory_in_use"].decode().split("MB", maxsplit=1)[0]) / 1024  # in GB
 
         if use_engine == "matlab":
@@ -526,19 +525,22 @@ class kWaveSolver(Solver):
 
         self.iterations = int(self.iterations)
         self.iterations_extra = int(self.iterations_extra)
-        u_time_steady = u_time[..., : self.iterations_extra]
+        if (
+            self.iterations_extra == 0
+        ):  # if no extra iterations were run, it means the compare_memory_usage flag was set and we only care about the memory usage
+            u = None
+            return results_dict(u, self.iterations, sim_time, peak_memory)
+        u_time_steady = u_time[..., -self.iterations_extra :]
 
         f0 = np.max(self.permittivity) / self.wavelength
-        ppw = self.wavelength / self.pixel_size  # points per wavelength
-        ppp = ppw / 0.3  # points per period (default cfl = 0.3)
-        dt = 1 / (f0 * ppp)
+        dt = output["dt"][:].squeeze()
         freqs = np.fft.fftfreq(self.iterations_extra, dt).astype(np.float32)
         f_idx = np.argmin(np.abs(freqs + f0))
 
         f_err = np.min(np.abs(freqs + f0))
         assert f_err == 0.0, f"Center frequency error {f_err}"
 
-        u_f = np.fft.fftn(u_time_steady, axes=[-1])
+        u_f = np.fft.fftn(u_time_steady, axes=[-1]) / self.iterations_extra
         u = u_f[..., f_idx].astype(np.complex64)
 
         u = np.reshape(
@@ -733,7 +735,7 @@ class kWavePythonSolver(Solver):
 
         self.iterations = int(self.iterations)
         self.iterations_extra = int(self.iterations_extra)
-        u_time_steady = u_time[..., : self.iterations_extra]
+        u_time_steady = u_time[..., -self.iterations_extra :]
 
         f0 = np.max(self.permittivity) / self.wavelength
         dt = output["dt"][:].squeeze()

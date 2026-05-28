@@ -40,7 +40,7 @@ else:
     print("Comparing accuracy and time...")
 
 # Parameters
-sim_size = (20.0, 10.0)  # size of simulation domain in x direction in micrometer (μm)
+sim_size = (200.0, 100.0)  # size of simulation domain in x direction in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * max(sim_size) / wavelength
@@ -71,8 +71,8 @@ params_gpu = params_cpu.copy()
 params_gpu.update(use_gpu=True)
 
 solvers_names_errors = [
-    # [WaveSimSolver, "WaveSim", MemoryError],
-    # [MacroMaxSolver, "MacroMax", RuntimeError],
+    [WaveSimSolver, "WaveSim", MemoryError],
+    [MacroMaxSolver, "MacroMax", RuntimeError],
     [kWaveSolver, "kWave", MemoryError],
     [MeepSolver, "Meep", MemoryError],
 ]
@@ -81,14 +81,12 @@ runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
     [params_gpu], solvers_names_errors[:-1]
 )  # Meep does not support GPU, so we only include it in CPU runs
-# run_configs = list(chain(runs_cpu, runs_gpu))
-run_configs = list(chain(runs_cpu))
+run_configs = list(chain(runs_gpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.array(
-    [5.0]
-    # [3, 4, 5, 10]
-)  # np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
+    np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))
+)  # pixel sizes in micrometer (μm)
 for pixel_size in pixel_sizes:
     ppw = np.round(wavelength / pixel_size).astype(int)
     print(f"points per wavelength: {ppw}")
@@ -130,8 +128,8 @@ for pixel_size in pixel_sizes:
                             peak_memory = max_memory_allocated() / 1024**3  # in GB
                         elif name == "WaveSim":  # CuPy
                             peak_memory = mempool.total_bytes() / 1024**3  # in GB
-                        # else:
-                        #     peak_memory = 0.0
+                        elif name == "kWave":  # MATLAB
+                            pass  # already obtained from .h5 file
                     if peak_memory < 0.01:
                         save_formatting = ".2e"
                         peak_memory_list.append(peak_memory)
@@ -167,24 +165,20 @@ for pixel_size in pixel_sizes:
             s = solver(pixel_size=pixel_size, **params)
 
             sim_time_list = []
-            for _ in range(1):
+            for _ in range(5):
                 results_dict = s.simulate()
                 u = results_dict["u"]
                 iterations = results_dict["iterations"]
                 sim_time = results_dict["sim_time"]
                 sim_time_list.append(round(sim_time, 4))
-            sim_time = np.average(sorted(sim_time_list))  # [:3])
+            sim_time = np.average(sorted(sim_time_list)[:3])
 
             figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
 
-            # # Normalize u to minimize ||s.u - u_ref||^2
-            # # Optimal scaling factor: s = <u, u_ref> / <u, u>
-            # if (
-            #     name == "Meep" or name == "kWave"
-            # ):  # Meep and k-Wave do not have the same normalization as the analytical solution, so we scale the computed solution to minimize the error with respect to the analytical solution
-            #     scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
-            #     u = u * scale_factor
-            #     print(scale_factor)
+            # Normalize u to minimize ||s.u - u_ref||^2
+            # Optimal scaling factor: s = <u, u_ref> / <u, u>
+            scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
+            u = u * scale_factor
 
             # Compute maximum absolute error and relative error with respect to the analytical solution
             mae = max_abs_error(u, u_ref)
