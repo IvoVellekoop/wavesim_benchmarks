@@ -1,11 +1,12 @@
 #!/bin/bash
 # parameters for slurm
-#SBATCH -J run_compare          # job name, don't use spaces, keep it short
-#SBATCH -c 7                    # number of cores, 2
+# SBATCH -J mie_vector_time      # job name, don't use spaces, keep it short
+#SBATCH -J scalar_freespace_2d  # job name, don't use spaces, keep it short
+#SBATCH -c 1                    # number of cores, 2
 #SBATCH -p main,bmpi            # partition to use (main,bmpi)
 #SBATCH --gres=gpu:1            # number of gpus 1, remove if you don't use gpu's
-#SBATCH --constraint=[a40|l40s] # gpu type (e.g., l40s, a40, [a40|l40s])
-#SBATCH --mem=48gb              # Job memory request
+#SBATCH --constraint=a40        # gpu type (e.g., l40s, a40, [a40|l40s])
+#SBATCH --mem=3gb              # Job memory request
 #SBATCH --time=32-00:00         # time limit 32 days
 
 # Create a directory for this job on the node
@@ -20,6 +21,7 @@ cd $ScratchDir
 
 # # Copy input and executable to the node
 # instead of copying everything, just copy the necessary files
+cp -r ${SLURM_SUBMIT_DIR}/MatScat .
 cp -r ${SLURM_SUBMIT_DIR}/wavesim_compare .
 cp -r ${SLURM_SUBMIT_DIR}/examples .
 mkdir -p logs
@@ -41,7 +43,9 @@ echo "GPU Name                    : $(nvidia-smi --query-gpu=name --format=csv,n
 echo "Starting worker: "
 
 # Run the job -- make sure that it terminates itself before time is up
-python examples/compare_mode_converter.py
+# python examples/scalar_freespace_1d.py
+python examples/scalar_freespace_2d.py
+# python examples/vector_mie.py
 
 # Copy output back to the master, comment with # if not used
 cp -r logs/ ${SLURM_SUBMIT_DIR}/
