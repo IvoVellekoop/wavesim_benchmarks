@@ -90,8 +90,7 @@ class Source:
             ), "For a custom source, input a source array to the source_values argument"
             source_values = self.source_values.copy()
 
-            dims = len(n_size)
-            for _ in range(dims - source_values.ndim):
+            for _ in range(3 - source_values.ndim):
                 source_values = np.expand_dims(source_values, axis=-1)
 
             if self.vectorial and source_values.ndim != 4:

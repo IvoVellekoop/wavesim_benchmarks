@@ -121,7 +121,7 @@ if dimensions == 1
     u_time = gather(u_time.p);
 elseif dimensions == 2
     u_time = kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
-    % u_time = kspaceFirstOrder2DG(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false);
+    % u_time = kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false);
     % u_time = gather(u_time.p);
 elseif dimensions == 3
     kspaceFirstOrder3D(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);

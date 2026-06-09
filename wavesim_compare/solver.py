@@ -283,6 +283,15 @@ class MacroMaxSolver(Solver):
             source=source,
         )
 
+        if isinstance(self.sim_size, int) or isinstance(self.sim_size, float):
+            self.dimensions = 1
+        elif len(self.sim_size) == 2:
+            self.dimensions = 2
+        elif len(self.sim_size) == 3:
+            self.dimensions = 3
+        else:
+            raise ValueError(f"Invalid simulation size {self.sim_size}; should be 1, 2, or 3-dimensional")
+
         if use_gpu:
             macromax.backend.config(dict(type="torch", device="cuda"))
             self.factory = CupyArray
@@ -292,11 +301,10 @@ class MacroMaxSolver(Solver):
 
         super().set_permittivity()
         super().pad_permittivity()
-        self.permittivity = self.permittivity.gather().squeeze()
-        # super().get_roi()
+        self.permittivity = self.permittivity.gather()
 
         # Grid
-        self.grid_shape = self.permittivity.shape
+        self.grid_shape = self.permittivity.squeeze().shape
         self.grid = macromax.Grid(shape=self.grid_shape, step=self.pixel_size)
 
         # # absorbing boundary
@@ -313,7 +321,7 @@ class MacroMaxSolver(Solver):
             vectorial=self.source.vectorial,
             vacuum_wavelength=self.wavelength,
             source_distribution=sources,
-            epsilon=self.permittivity,
+            epsilon=self.permittivity.squeeze(),
             # bound=self.bound,
             dtype=np.complex64,
         )
@@ -352,8 +360,9 @@ class MacroMaxSolver(Solver):
 
         # crop the field
         if crop_boundaries:
-            ndim = self.permittivity.ndim  # + source.vectorial  # permittivity dims + if vectorial, polarization dim
-            u = u[*self.roi[:ndim]]
+            # ndim = self.permittivity.ndim  # + source.vectorial  # permittivity dims + if vectorial, polarization dim
+            # u = u[*self.roi[:ndim]]
+            u = u[*self.roi[: self.dimensions]]
 
         u = u * 1e12  # Scale to Volt·micrometer^{-1} (V·μm^{-1})
 
@@ -767,6 +776,7 @@ class MeepSolver(Solver):
         refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
         pseudo_propagation_distance: float | None = None,
+        periodic: tuple[bool, bool, bool] | None = None,
         **kwargs,
     ):
         self.geometry: list = [None]
@@ -791,30 +801,73 @@ class MeepSolver(Solver):
         )
 
         self.resolution = self.wavelength / self.pixel_size
+        self.periodic = periodic
+        self.k_point = (
+            False  # default k-point for non-periodic simulations; will be updated if periodicity is specified
+        )
+        pml_size = [
+            2 * self.boundary_width
+        ] * 3  # default PML size in all dimensions; will be updated to 0 for periodic dimensions
+        self.boundary_layers = []  # initialize boundary layers list
 
         if isinstance(self.sim_size, int) or isinstance(self.sim_size, float):
-            self.cell_size = mp.Vector3(0, 0, self.sim_size + 2 * self.boundary_width)
-            self.cell_size_nonpml = mp.Vector3(0, 0, self.sim_size)
             self.dimensions = 1
+            self.cell_size_nonpml = mp.Vector3(0, 0, self.sim_size)
+            if self.periodic[0]:
+                self.cell_size = mp.Vector3(0, 0, self.sim_size)
+                self.k_point = mp.Vector3(0, 0, 0)  # set k-point for periodicity in x-direction
+            else:
+                self.cell_size = mp.Vector3(0, 0, self.sim_size + 2 * self.boundary_width)
+                self.boundary_layers = [mp.PML(self.boundary_width)]
         elif len(self.sim_size) == 2:
-            self.cell_size = mp.Vector3(*(s + 2 * self.boundary_width for s in self.sim_size), 0)
-            self.cell_size_nonpml = mp.Vector3(*self.sim_size, 0)
             self.dimensions = 2
+            self.cell_size_nonpml = mp.Vector3(*self.sim_size, 0)
+            for d in range(self.dimensions):
+                if self.periodic[d]:
+                    pml_size[d] = 0.0  # set PML size to 0 for periodic dimensions
+                    self.k_point = mp.Vector3(0, 0, 0)  # set k-point for periodicity in x and/or y direction
+                else:
+                    if d == 0:
+                        self.boundary_layers.append(
+                            mp.PML(self.boundary_width, direction=mp.X)
+                        )  # set PML for non-periodic x dimension
+                    elif d == 1:
+                        self.boundary_layers.append(
+                            mp.PML(self.boundary_width, direction=mp.Y)
+                        )  # set PML for non-periodic y dimension
+            self.cell_size = mp.Vector3(*(s + p for s, p in zip(self.sim_size, pml_size[: self.dimensions])), 0)
         elif len(self.sim_size) == 3:
-            self.cell_size = mp.Vector3(*(s + 2 * self.boundary_width for s in self.sim_size))
-            self.cell_size_nonpml = mp.Vector3(*self.sim_size)
             self.dimensions = 3
+            self.cell_size_nonpml = mp.Vector3(*self.sim_size)
+            for d in range(self.dimensions):
+                if self.periodic[d]:
+                    pml_size[d] = 0.0  # set PML size to 0 for periodic dimensions
+                    self.k_point = mp.Vector3(0, 0, 0)  # set k-point for periodicity in x, y, and/or z direction
+                else:
+                    if d == 0:
+                        self.boundary_layers.append(
+                            mp.PML(self.boundary_width, direction=mp.X)
+                        )  # set PML for non-periodic x dimension
+                    elif d == 1:
+                        self.boundary_layers.append(
+                            mp.PML(self.boundary_width, direction=mp.Y)
+                        )  # set PML for non-periodic y dimension
+                    elif d == 2:
+                        self.boundary_layers.append(
+                            mp.PML(self.boundary_width, direction=mp.Z)
+                        )  # set PML for non-periodic z dimension
+            self.cell_size = mp.Vector3(*(s + p for s, p in zip(self.sim_size, pml_size)))
         else:
             raise ValueError(f"Invalid simulation size {self.sim_size}; should be 1, 2, or 3-dimensional")
 
         self.nonpml_vol = mp.Volume(center=mp.Vector3(), size=self.cell_size_nonpml)
 
-        self.boundary_layers = [mp.PML(self.boundary_width)]
+        self.factory = NumpyArray
 
         super().set_permittivity()
         self.set_permittivity()
-        self.permittivity = np.pad(self.permittivity, self.boundary_width_voxels, mode="edge")
-        super().get_roi()
+        super().pad_permittivity()
+        self.permittivity = self.permittivity.gather().squeeze()
         self.setup_simulation()
 
     def set_permittivity(self):
@@ -870,6 +923,7 @@ class MeepSolver(Solver):
             dimensions=self.dimensions,
             boundary_layers=self.boundary_layers,
             force_complex_fields=True,
+            k_point=self.k_point,
         )
 
         # Set the number of time steps to run for based on pseudopropagation distance and estimated pseudo-propagation distance in wavelengths per iteration

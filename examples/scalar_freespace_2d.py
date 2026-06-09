@@ -53,7 +53,11 @@ source = Source(
     origin="topleft",  # source position is defined with respect to this origin
     source_plane="y",
 )
-periodic = [False, True, True]  # for WaveSim
+periodic = [
+    False,
+    True,
+    True,
+]  # whether to use periodic boundary conditions in (x, y, z) directions. TODO: implement for Meep
 
 params_cpu = dict(
     {
@@ -81,7 +85,7 @@ runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
     [params_gpu], solvers_names_errors[:-1]
 )  # Meep does not support GPU, so we only include it in CPU runs
-run_configs = list(chain(runs_gpu))
+run_configs = list(chain(runs_cpu, runs_gpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.array(
