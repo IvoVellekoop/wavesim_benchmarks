@@ -390,7 +390,7 @@ class kWaveSolver(Solver):
         pseudo_propagation_distance: float | None = None,
         periodic: tuple[bool, bool, bool] | None = None,
         use_gpu: bool = True,
-        filename: str | None = "kwave_data_python.h5",
+        filename: str | None = "kwave",
         **kwargs,
     ):
         self.name = "kWave"
@@ -424,7 +424,8 @@ class kWaveSolver(Solver):
         self.periodic = periodic
         self.use_gpu = use_gpu
         self.factory = CupyArray if self.use_gpu else NumpyArray
-        self.filename = f"examples/{filename}"
+        self.input_filename = f"examples/{filename}_input.h5"
+        self.output_filename = f"examples/{filename}_output.h5"
 
         # PML size values in pixels for each dimension; 0 for periodic, k-Wave default for non-periodic (20 for 1D and 2D, 10 for 3D)
         self.PMLSize = np.array(
@@ -443,6 +444,12 @@ class kWaveSolver(Solver):
         self.sources = self.source.generate_source_macromax(
             self.wavelength, self.pixel_size, self.permittivity.shape, self.factory, self.roi
         ).astype(np.float32)
+
+        try:
+            os.remove(self.input_filename)  # clean up input file
+            os.remove(self.output_filename)  # clean up output file
+        except OSError:
+            pass  # if files are already removed or cannot be removed, ignore the error
 
         if self.dimensions != 1:
             if use_engine == "matlab":
@@ -463,7 +470,7 @@ class kWaveSolver(Solver):
                 self.PMLSize,
                 self.dimensions,
                 self.use_gpu,
-                self.filename,
+                self.input_filename,
                 nargout=3,  # can be varied to get the required outputs
                 stdout=StringIO(),
                 stderr=StringIO(),
@@ -501,7 +508,7 @@ class kWaveSolver(Solver):
                     self.PMLSize,
                     self.dimensions,
                     self.use_gpu,
-                    self.filename,
+                    self.input_filename,
                     nargout=4,  # can be varied to get the required outputs
                     stdout=StringIO(),
                     stderr=StringIO(),
@@ -518,15 +525,19 @@ class kWaveSolver(Solver):
                 [
                     f"{self.kwave_path}binaries/{binary_name}",
                     "-i",
-                    f"{self.filename}",
+                    f"{self.input_filename}",
                     "-o",
-                    f"./{self.filename}",
+                    f"./{self.output_filename}",
                 ],
                 stdout=DEVNULL,
                 stderr=DEVNULL,  # TODO: to get the error message when an OOM error occurs, we can capture stderr and print it in an except block below.
             )
             sim_time = default_timer() - start
-            output = h5py.File(f"{self.filename}", "r")
+            output = h5py.File(f"{self.output_filename}", "r")
+            try:
+                os.remove(self.output_filename)  # clean up input file
+            except OSError:
+                pass  # if files are already removed or cannot be removed, ignore the error
             u_time = output["p"][:].astype(np.complex64).squeeze().transpose()
             peak_memory = float(output.attrs["total_memory_in_use"].decode().split("MB", maxsplit=1)[0]) / 1024  # in GB
 
