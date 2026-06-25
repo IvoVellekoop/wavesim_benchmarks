@@ -11,6 +11,7 @@ import meep as mp
 
 import os
 import h5py
+import cupy as cp
 import numpy as np
 from io import StringIO
 from timeit import default_timer
@@ -472,8 +473,8 @@ class kWaveSolver(Solver):
                 self.use_gpu,
                 self.input_filename,
                 nargout=3,  # can be varied to get the required outputs
-                stdout=StringIO(),
-                stderr=StringIO(),
+                # stdout=StringIO(),
+                # stderr=StringIO(),
             )
 
             if use_engine == "matlab":
@@ -529,13 +530,13 @@ class kWaveSolver(Solver):
                     "-o",
                     f"./{self.output_filename}",
                 ],
-                stdout=DEVNULL,
-                stderr=DEVNULL,  # TODO: to get the error message when an OOM error occurs, we can capture stderr and print it in an except block below.
+                # stdout=DEVNULL,
+                # stderr=DEVNULL,  # TODO: to get the error message when an OOM error occurs, we can capture stderr and print it in an except block below.
             )
             sim_time = default_timer() - start
             output = h5py.File(f"{self.output_filename}", "r")
             try:
-                os.remove(self.output_filename)  # clean up input file
+                os.remove(self.output_filename)  # clean up output file
             except OSError:
                 pass  # if files are already removed or cannot be removed, ignore the error
             u_time = output["p"][:].astype(np.complex64).squeeze().transpose()
@@ -551,7 +552,7 @@ class kWaveSolver(Solver):
         ):  # if no extra iterations were run, it means the compare_memory_usage flag was set and we only care about the memory usage
             u = None
             return results_dict(u, self.iterations, sim_time, peak_memory)
-        u_time_steady = u_time[..., -self.iterations_extra :]
+        u_time_steady = cp.asarray(u_time[..., -self.iterations_extra :])
 
         f0 = np.max(self.permittivity) / self.wavelength
         dt = output["dt"][:].squeeze()
@@ -562,8 +563,8 @@ class kWaveSolver(Solver):
         f_err_rel = f_err / f0  # Relative error in the center frequency
         assert f_err_rel < 1.0e-6, f"Center frequency error {f_err_rel * 100} %"
 
-        u_f = np.fft.fftn(u_time_steady, axes=[-1]) / self.iterations_extra
-        u = u_f[..., f_idx].astype(np.complex64)
+        u_f = cp.fft.fftn(u_time_steady, axes=[-1]) / self.iterations_extra
+        u = u_f[..., f_idx].get().astype(np.complex64)
 
         u = np.reshape(
             u, self.permittivity.shape, order="F"
