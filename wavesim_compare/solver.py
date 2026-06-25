@@ -9,6 +9,7 @@ import macromax
 # from kwave import BINARY_PATH
 import meep as mp
 
+import gc
 import os
 import h5py
 import cupy as cp
@@ -553,6 +554,8 @@ class kWaveSolver(Solver):
             u = None
             return results_dict(u, self.iterations, sim_time, peak_memory)
         u_time_steady = cp.asarray(u_time[..., -self.iterations_extra :])
+        del u_time
+        gc.collect()
 
         f0 = np.max(self.permittivity) / self.wavelength
         dt = output["dt"][:].squeeze()
@@ -564,7 +567,11 @@ class kWaveSolver(Solver):
         assert f_err_rel < 1.0e-6, f"Center frequency error {f_err_rel * 100} %"
 
         u_f = cp.fft.fftn(u_time_steady, axes=[-1]) / self.iterations_extra
+        del u_time_steady
+        gc.collect()
         u = u_f[..., f_idx].get().astype(np.complex64)
+        del u_f
+        gc.collect()
 
         u = np.reshape(
             u, self.permittivity.shape, order="F"
