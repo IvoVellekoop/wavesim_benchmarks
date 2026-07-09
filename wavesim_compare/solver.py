@@ -392,6 +392,7 @@ class kWaveSolver(Solver):
         pseudo_propagation_distance: float | None = None,
         periodic: tuple[bool, bool, bool] | None = None,
         use_gpu: bool = True,
+        c_ref: float = 299792458,  # reference speed of light in vacuum in m/s
         filename: str | None = "kwave",
         **kwargs,
     ):
@@ -435,9 +436,9 @@ class kWaveSolver(Solver):
         )
 
         super().set_permittivity()
-        c_ref = 3.0e8  # reference speed of light in vacuum in m/s
-        self.permittivity = c_ref * np.real(
-            self.permittivity
+        self.c_ref = c_ref  # reference speed of light in vacuum in m/s
+        self.permittivity = c_ref / np.real(
+            np.sqrt(self.permittivity)
         )  # k-Wave uses sound speed and density, so convert permittivity to effective sound speed
         super().get_roi()
         self.setup_simulation()
@@ -474,8 +475,8 @@ class kWaveSolver(Solver):
                 self.use_gpu,
                 self.input_filename,
                 nargout=3,  # can be varied to get the required outputs
-                # stdout=StringIO(),
-                # stderr=StringIO(),
+                stdout=StringIO(),
+                stderr=StringIO(),
             )
 
             if use_engine == "matlab":
@@ -531,8 +532,8 @@ class kWaveSolver(Solver):
                     "-o",
                     f"./{self.output_filename}",
                 ],
-                # stdout=DEVNULL,
-                # stderr=DEVNULL,  # TODO: to get the error message when an OOM error occurs, we can capture stderr and print it in an except block below.
+                stdout=DEVNULL,
+                stderr=DEVNULL,  # TODO: to get the error message when an OOM error occurs, we can capture stderr and print it in an except block below.
             )
             sim_time = default_timer() - start
             output = h5py.File(f"{self.output_filename}", "r")
@@ -557,7 +558,7 @@ class kWaveSolver(Solver):
         del u_time
         gc.collect()
 
-        f0 = np.max(self.permittivity) / self.wavelength
+        f0 = self.c_ref / self.wavelength
         dt = output["dt"][:].squeeze()
         freqs = np.fft.fftfreq(self.iterations_extra, dt).astype(np.float32)
         f_idx = np.argmin(np.abs(freqs + f0))

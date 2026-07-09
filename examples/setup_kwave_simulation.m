@@ -62,13 +62,14 @@ PPP = ppw / 0.3;  % points per period (default cfl = 0.3)
 %% Optical parameters
 medium.sound_speed = permittivity;    % [m/s]
 medium.density = ones(size(permittivity));
-f0 = max(permittivity, [], "all") / wavelength;  % center frequency in Hz
+min_speed = min(permittivity, [], "all");  % minimum speed (maximum refractive index) in the medium, which determines the dt and t_end
+f0 = min_speed / wavelength;  % center frequency in Hz
 
 %% Time parameters - need enough time for steady state and good temporal resolution
 % Time to run the simulation for until steady state, based on the solution 
 % travelling through the entire domain (once or twice) divided by the (minimum) speed
 % of light in the medium
-t_end = pseudo_propagation_distance / min(permittivity, [], "all");  % in seconds (s)
+t_end = pseudo_propagation_distance / min_speed;  % in seconds (s)
 dt = 1 / (f0 * PPP);  % time step in seconds (s)
 if pseudo_propagation_distance == 0
     t_end = dt;
@@ -95,7 +96,9 @@ source.p_mask(find(sources)) = 1;  % Set the pressure at the nonzeros of the gri
 
 % Define a point source that is on at all times
 source_mag = sources(find(sources));         % [Pa]
-source.p = source_mag * sin(2 * pi * f0 * kgrid.t_array);
+c_ref = 299792458; % speed of sound (light) in the reference medium
+f_source = c_ref / wavelength;  % frequency of the source and the simulation as a whole. Always the same irrespective of the medium properties
+source.p = source_mag * sin(2 * pi * f_source * kgrid.t_array);
 
 %% create a Cartesian sensor mask
 % sensor.mask = ones(Nx, 1);  % record entire domain

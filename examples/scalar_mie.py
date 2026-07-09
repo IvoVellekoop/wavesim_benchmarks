@@ -12,7 +12,7 @@ from itertools import chain, product
 from torch.cuda import max_memory_allocated
 
 sys.path.append(".")
-from wavesim_compare import Source, WaveSimSolver, MacroMaxSolver, MeepSolver
+from wavesim_compare import Source, WaveSimSolver, MacroMaxSolver, kWaveSolver, MeepSolver
 from wavesim_compare.utilities import (
     create_cylinder,
     create_mie_source,
@@ -42,15 +42,19 @@ else:
     print("Comparing accuracy and time...")
 
 # Parameters
-sim_size = (24, 24)  # size of simulation domain in x direction in micrometer (μm)
-wavelength = 1  # wavelength in micrometer (μm)
+sim_size = (24.0, 24.0)  # size of simulation domain in x direction in micrometer (μm)
+wavelength = 1.0  # wavelength in micrometer (μm)
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * max(sim_size) / wavelength
 )  # pseudo-propagation distance in wavelengths
-n_background = 1  # background refractive index
+n_background = 1.0  # background refractive index
 n_cylinder = 1.2  # refractive index of cylinder
 cylinder_radius = 6.0  # micrometer (μm)
-periodic = [False, False, True]  # for WaveSim
+periodic = [
+    False,
+    False,
+    True,
+]  # whether to use periodic boundary conditions in (x, y, z) directions
 
 params_cpu = dict(
     {
@@ -69,7 +73,8 @@ params_gpu.update(use_gpu=True)
 
 solvers_names_errors = [
     [WaveSimSolver, "WaveSim", MemoryError],
-    # [MacroMaxSolver, "MacroMax", RuntimeError],
+    [MacroMaxSolver, "MacroMax", RuntimeError],
+    [kWaveSolver, "kWave", MemoryError],
     [MeepSolver, "Meep", MemoryError],
 ]
 
@@ -77,13 +82,11 @@ runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
     [params_gpu], solvers_names_errors[:-1]
 )  # Meep does not support GPU, so we only include it in CPU runs
-# run_configs = list(chain(runs_cpu, runs_gpu))
-run_configs = list(chain(runs_gpu))
+run_configs = list(chain(runs_cpu, runs_gpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.array(
-    [5]
-    # np.concatenate((np.arange(5, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
+    np.concatenate((np.arange(5, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
 )
 for pixel_size in pixel_sizes:
     ppw = np.round(wavelength / pixel_size).astype(int)
@@ -92,14 +95,16 @@ for pixel_size in pixel_sizes:
     # Create custom permittivity
     n_size = (np.array(sim_size) / pixel_size).astype(int)
     permittivity, x_r, y_r, z_r = create_cylinder(
-        (*n_size, int(24 / pixel_size)), pixel_size, cylinder_radius, n_cylinder**2, n_background**2
+        (*n_size, n_size[0]), pixel_size, cylinder_radius, n_cylinder**2, n_background**2
     )
     permittivity = permittivity[..., 0]  # for scalar simulation, we take only the circle
     # To run similar simulation, but without the medium (to get the background field)
     permittivity_bg = np.full(n_size, n_background**2, dtype=np.complex64)
 
     # Create linearly-polarized apodized plane wave
-    source_values = create_mie_source(n_background, wavelength, pixel_size, n_size[0], y_r[..., 0])
+    source_values = create_mie_source(n_background, wavelength, pixel_size, n_size[0], y_r[..., 0]).real.astype(
+        np.float32
+    )
     source = Source(
         type="custom",
         position=[0, 0, 0],
@@ -182,10 +187,12 @@ for pixel_size in pixel_sizes:
         else:
             s = solver(pixel_size=pixel_size, permittivity=permittivity, source=source, **params)
 
-            s_bg = solver(pixel_size=pixel_size, permittivity=permittivity_bg, source=source, **params)
+            s_bg = solver(
+                pixel_size=pixel_size, permittivity=permittivity_bg, source=source, **params, filename="background"
+            )
 
             sim_time_list = []
-            for _ in range(1):
+            for _ in range(5):
                 results_dict_cylinder = s.simulate(
                     alpha=1.0 if name == "WaveSim" else None
                 )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
@@ -201,16 +208,15 @@ for pixel_size in pixel_sizes:
                 sim_time_bg = results_dict_bg["sim_time"]
 
                 sim_time_list.append(round(sim_time_cylinder + sim_time_bg, 4))
-            sim_time = np.average(sorted(sim_time_list))  # [:3])
+            sim_time = np.average(sorted(sim_time_list)[:3])
 
             # Subtract background to get the scattered field
             u = u_cylinder - u_bg
 
-            if s.name == "Meep":
-                # Normalize u to minimize ||s.u - u_ref||^2
-                # Optimal scaling factor: s = <u, u_ref> / <u, u>
-                scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
-                u = u * scale_factor
+            # Normalize u to minimize ||s.u - u_ref||^2
+            # Optimal scaling factor: s = <u, u_ref> / <u, u>
+            scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
+            u = u * scale_factor
 
             # Compute maximum absolute error and relative error with respect to the analytical solution
             mae = max_abs_error(u, u_ref)
