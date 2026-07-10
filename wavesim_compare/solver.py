@@ -149,7 +149,7 @@ class WaveSimSolver(Solver):
         **kwargs,
     ):
         self.name = "WaveSim"
-        print(f"Running {self.name}...")
+        print(f"Setting up {self.name}...")
         for key, value in kwargs.items():
             setattr(self, key, value)
         if boundary_width is None:
@@ -223,6 +223,7 @@ class WaveSimSolver(Solver):
         alpha: float = 0.75,
         callback: Optional[Callable] | None = None,
     ) -> tuple[np.ndarray, int, float]:
+        print(f"Running {self.name}...")
         if max_iterations is None:
             max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
 
@@ -268,7 +269,7 @@ class MacroMaxSolver(Solver):
         **kwargs,
     ):
         self.name = "MacroMax"
-        print(f"Running {self.name}...")
+        print(f"Setting up {self.name}...")
         for key, value in kwargs.items():
             setattr(self, key, value)
         if boundary_width is None:
@@ -347,6 +348,7 @@ class MacroMaxSolver(Solver):
     def simulate(
         self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
     ) -> tuple[np.ndarray, int, float]:
+        print(f"Running {self.name}...")
         if max_iterations is None:
             max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
 
@@ -397,7 +399,7 @@ class kWaveSolver(Solver):
         **kwargs,
     ):
         self.name = "kWave"
-        print(f"Running {self.name}...")
+        print(f"Setting up {self.name}...")
         for key, value in kwargs.items():
             setattr(self, key, value)
         # if boundary_width is None:
@@ -485,6 +487,7 @@ class kWaveSolver(Solver):
     def simulate(
         self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
     ) -> tuple[np.ndarray, int, float]:
+        print(f"Running {self.name}...")
 
         if use_engine == "matlab":
             eng = matlab.engine.start_matlab()
@@ -603,7 +606,7 @@ class kWaveSolver(Solver):
 #         **kwargs,
 #     ):
 #         self.name = "kWave"
-#         print(f"Running {self.name}...")
+#         print(f"Setting up {self.name}...")
 #         for key, value in kwargs.items():
 #             setattr(self, key, value)
 #         super().__init__(
@@ -730,6 +733,7 @@ class kWaveSolver(Solver):
 #     def simulate(
 #         self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
 #     ) -> tuple[np.ndarray, int, float]:
+#         print(f"Running {self.name}...")
 
 #         binary_name = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"
 #         binary_path = BINARY_PATH / binary_name
@@ -804,7 +808,7 @@ class MeepSolver(Solver):
         self.geometry: list = [None]
 
         self.name = "Meep"
-        print(f"Running {self.name}...")
+        print(f"Setting up {self.name}...")
         for key, value in kwargs.items():
             setattr(self, key, value)
         if boundary_width is None:
@@ -955,6 +959,7 @@ class MeepSolver(Solver):
         )  # pseudo-propagation distance in wavelengths per iteration
 
     def simulate(self, max_iterations: int | None = None, **kwargs) -> tuple[np.ndarray, int, float]:
+        print(f"Running {self.name}...")
         self.sim.restart_fields()
 
         # Take the Fourier transform of Ex using add_dft_fields

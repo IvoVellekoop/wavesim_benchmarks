@@ -187,11 +187,11 @@ class Source:
         )
 
         if self.source_plane == "x":
-            size = mp.Vector3(x=shape)
+            size = mp.Vector3(x=shape if isinstance(shape, (int, float)) else shape[0])
         elif self.source_plane == "y":
-            size = mp.Vector3(y=shape)
+            size = mp.Vector3(y=shape if isinstance(shape, (int, float)) else shape[0])
         elif self.source_plane == "z":
-            size = mp.Vector3(z=shape)
+            size = mp.Vector3(z=shape if isinstance(shape, (int, float)) else shape[0])
         elif self.source_plane == "xy":
             size = mp.Vector3(x=shape[0], y=shape[1])
         elif self.source_plane == "yz":
