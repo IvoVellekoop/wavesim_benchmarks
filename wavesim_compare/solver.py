@@ -525,6 +525,8 @@ class kWaveSolver(Solver):
             u_time = np.array(u_time)
             peak_memory = None  # Not straightforward to get peak memory for 1D k-Wave, so we set it to None
         else:
+            self.iterations = int(self.iterations)
+            self.iterations_extra = int(self.iterations_extra)
             binary_name = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"
             start = default_timer()
             run(
@@ -534,6 +536,8 @@ class kWaveSolver(Solver):
                     f"{self.input_filename}",
                     "-o",
                     f"./{self.output_filename}",
+                    "-s",
+                    str(self.iterations),
                 ],
                 stdout=DEVNULL,
                 stderr=DEVNULL,  # TODO: to get the error message when an OOM error occurs, we can capture stderr and print it in an except block below.
@@ -542,8 +546,6 @@ class kWaveSolver(Solver):
         if use_engine == "matlab":
             eng.quit()
 
-        self.iterations = int(self.iterations)
-        self.iterations_extra = int(self.iterations_extra)
         if (
             self.iterations_extra == 0
         ):  # if no extra iterations were run, it means the compare_memory_usage flag was set and we only care about the memory usage
