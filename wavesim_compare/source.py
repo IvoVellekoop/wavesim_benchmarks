@@ -25,7 +25,7 @@ class Source:
     position: Sequence[float]
     amplitude: complex = 1.0
     source_values: np.ndarray | None = None
-    shape: int | shape_like | None = None
+    shape: int | float | shape_like | None = None
     origin: str | None = None
     source_plane: str | None = None
     theta: float | None = None
@@ -47,7 +47,7 @@ class Source:
         factory: NumpyArray | CupyArray,
         roi: shape_like,
         position: Sequence[float] | None = None,
-        shape: shape_like | None = None,
+        shape: int | float | shape_like | None = None,
     ):
         position = self.position if position is None else position
         shape = self.shape if shape is None else shape
@@ -139,7 +139,7 @@ class Source:
         pixel_size: float,
         n_size: np.ndarray,
         position: Sequence[float] | None = None,
-        shape: shape_like | None = None,
+        shape: int | float | shape_like | None = None,
     ):
 
         sim_size = n_size * pixel_size
@@ -187,11 +187,11 @@ class Source:
         )
 
         if self.source_plane == "x":
-            size = mp.Vector3(x=shape if isinstance(shape, (int, float)) else shape[0])
+            size = mp.Vector3(x=shape if isinstance(shape, (int, float)) or shape.shape == () else shape[0])
         elif self.source_plane == "y":
-            size = mp.Vector3(y=shape if isinstance(shape, (int, float)) else shape[0])
+            size = mp.Vector3(y=shape if isinstance(shape, (int, float)) or shape.shape == () else shape[0])
         elif self.source_plane == "z":
-            size = mp.Vector3(z=shape if isinstance(shape, (int, float)) else shape[0])
+            size = mp.Vector3(z=shape if isinstance(shape, (int, float)) or shape.shape == () else shape[0])
         elif self.source_plane == "xy":
             size = mp.Vector3(x=shape[0], y=shape[1])
         elif self.source_plane == "yz":

@@ -57,7 +57,7 @@ periodic = [
     False,
     True,
     True,
-]  # whether to use periodic boundary conditions in (x, y, z) directions. TODO: implement for Meep
+]  # whether to use periodic boundary conditions in (x, y, z) directions
 
 params_cpu = dict(
     {
