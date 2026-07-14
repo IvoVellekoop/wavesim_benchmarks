@@ -42,14 +42,14 @@ else:
     print("Comparing accuracy and time...")
 
 # Parameters
-sim_size = (24.0, 24.0)  # size of simulation domain in x direction in micrometer (μm)
+sim_size = (1000.0, 1000.0)  # size of simulation domain in x direction in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * max(sim_size) / wavelength
 )  # pseudo-propagation distance in wavelengths
 n_background = 1.0  # background refractive index
 n_cylinder = 1.2  # refractive index of cylinder
-cylinder_radius = 6.0  # micrometer (μm)
+cylinder_radius = 250.0  # micrometer (μm)
 periodic = [
     False,
     False,
@@ -86,7 +86,7 @@ run_configs = list(chain(runs_cpu, runs_gpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.array(
-    np.concatenate((np.arange(5, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
+    np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
 )
 for pixel_size in pixel_sizes:
     ppw = np.round(wavelength / pixel_size).astype(int)
@@ -112,12 +112,17 @@ for pixel_size in pixel_sizes:
         source_plane="x",
     )
 
-    # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
-    s_ = default_timer()
-    u_ref = get_matscat_solution(cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r, sphere=False)[
-        2, ..., 0
-    ]  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
-    print(f"MatScat solution in {default_timer() - s_:.2f} s")
+    if compare_memory_usage:
+        u_ref = None  # we don't need the reference solution for memory comparison
+    else:
+        # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
+        s_ = default_timer()
+        u_ref = get_matscat_solution(
+            cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r, sphere=False
+        )[
+            2, ..., 0
+        ]  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
+        print(f"MatScat solution in {default_timer() - s_:.2f} s")
 
     for i, params_solver_name_error in enumerate(run_configs):
         params, solver_name_error = params_solver_name_error
@@ -158,16 +163,23 @@ for pixel_size in pixel_sizes:
                             peak_memory = max_memory_allocated() / 1024**3  # in GB
                         elif name == "WaveSim":  # CuPy
                             peak_memory = mempool.total_bytes() / 1024**3  # in GB
-                        else:
-                            peak_memory = 0.0
+                        elif name == "kWave":  # MATLAB
+                            pass  # already obtained from .h5 file
+                    if peak_memory < 0.01:
+                        save_formatting = ".2e"
+                        peak_memory_list.append(peak_memory)
+                    else:
+                        save_formatting = ".2f"
+                        peak_memory_list.append(round(peak_memory, 4))
                     sim_time_list.append(round(sim_time_cylinder + sim_time_bg, 4))
-                    peak_memory_list.append(round(peak_memory, 4))
                     clear_memory(mempool, pinned_mempool)
 
                 peak_memory_avg = np.average(sorted(peak_memory_list)[:3])
                 sim_time = np.average(sorted(sim_time_list)[:3])
 
-                stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; peak memory {peak_memory:.2f} GB"
+                stats = (
+                    f"Time {sim_time:2.2f} s; Iterations {iterations}; peak memory {peak_memory:{save_formatting}} GB"
+                )
                 print(f"{stats} ({device_used})")
 
                 if peak_memory_avg >= max_memory:
@@ -244,4 +256,4 @@ for pixel_size in pixel_sizes:
                 filename=figname,
             )
             np.save(figname, u)
-print("-" * 100)
+    print("-" * 100)

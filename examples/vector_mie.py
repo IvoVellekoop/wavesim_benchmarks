@@ -103,12 +103,15 @@ for pixel_size in pixel_sizes:
         source_plane="xy",
     )
 
-    # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
-    s_ = default_timer()
-    u_ref = get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r)[
-        pol, ...
-    ]  # pol for polarization component
-    print(f"MatScat solution in {default_timer() - s_:.2f} s")
+    if compare_memory_usage:
+        u_ref = None  # we don't need the reference solution for memory comparison
+    else:
+        # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
+        s_ = default_timer()
+        u_ref = get_matscat_solution(sphere_radius, n_sphere, n_background, wavelength, x_r, y_r, z_r)[
+            pol, ...
+        ]  # pol for polarization component
+        print(f"MatScat solution in {default_timer() - s_:.2f} s")
 
     for i, params_solver_name_error in enumerate(run_configs):
         params, solver_name_error = params_solver_name_error

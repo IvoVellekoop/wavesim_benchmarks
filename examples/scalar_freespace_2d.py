@@ -40,7 +40,7 @@ else:
     print("Comparing accuracy and time...")
 
 # Parameters
-sim_size = (200.0, 100.0)  # size of simulation domain in x direction in micrometer (μm)
+sim_size = (2000.0, 1000.0)  # size of simulation domain in x direction in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * max(sim_size) / wavelength
@@ -95,14 +95,16 @@ for pixel_size in pixel_sizes:
     ppw = np.round(wavelength / pixel_size).astype(int)
     print(f"points per wavelength: {ppw}")
 
-    # Compute the analytical solution
-    num_x = int(np.round(sim_size[0] / pixel_size))
-    num_y = int(np.round(sim_size[1] / pixel_size))
-    c_x = np.arange(num_x) * pixel_size
-    c_y = np.arange(num_y) * pixel_size
-    u_ref = analytical_solution_2d(c_x, c_y, wavelength)
+    if compare_memory_usage:
+        u_ref = None  # we don't need the reference solution for memory comparison
+    else:
+        # Compute the analytical solution
+        num_x = int(np.round(sim_size[0] / pixel_size))
+        num_y = int(np.round(sim_size[1] / pixel_size))
+        c_x = np.arange(num_x) * pixel_size
+        c_y = np.arange(num_y) * pixel_size
+        u_ref = analytical_solution_2d(c_x, c_y, wavelength)
 
-    # for params, solver in run_configs:
     for i, params_solver_name_error in enumerate(run_configs):
         params, solver_name_error = params_solver_name_error
         solver, name, error = solver_name_error
