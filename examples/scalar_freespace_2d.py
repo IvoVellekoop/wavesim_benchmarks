@@ -124,7 +124,7 @@ for pixel_size in pixel_sizes:
                 for _ in range(5):
                     # free (GPU) memory before a simulation run, especially needed for PyTorch after an OOM error
                     clear_memory(mempool, pinned_mempool)
-                    if name == "Meep" or not params["use_gpu"]:
+                    if name == "Meep" or not params["use_gpu"] and name != "kWave":
                         iterations, sim_time, peak_memory = get_memory_usage(solver, params)
                     else:
                         iterations, sim_time, peak_memory = run_single_iteration(solver, params)

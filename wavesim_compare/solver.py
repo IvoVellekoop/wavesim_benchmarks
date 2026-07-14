@@ -443,7 +443,23 @@ class kWaveSolver(Solver):
             np.sqrt(self.permittivity)
         )  # k-Wave uses sound speed and density, so convert permittivity to effective sound speed
         super().get_roi()
+        self.eng = None
         self.setup_simulation()
+
+    def _get_eng(self):
+        start = default_timer()
+        if self.eng is None:
+            if use_engine == "matlab":
+                self.eng = matlab.engine.start_matlab()
+            elif use_engine == "octave":
+                self.eng = octave
+            else:
+                raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
+
+            self.eng.addpath(self.eng.genpath("examples/"))
+        end = default_timer() - start
+        print(f"Time to start {use_engine} engine: {end:.2f} seconds")
+        return self.eng
 
     def setup_simulation(self):
         self.sources = self.source.generate_source_macromax(
@@ -457,14 +473,7 @@ class kWaveSolver(Solver):
             pass  # if files are already removed or cannot be removed, ignore the error
 
         if self.dimensions != 1:
-            if use_engine == "matlab":
-                eng = matlab.engine.start_matlab()
-            elif use_engine == "octave":
-                eng = octave
-            else:
-                raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
-
-            eng.addpath(eng.genpath("examples/"))
+            eng = self._get_eng()
             self.iterations, self.iterations_extra, self.kwave_path = eng.setup_kwave_simulation(
                 self.sim_size,
                 self.wavelength,
@@ -481,24 +490,13 @@ class kWaveSolver(Solver):
                 stderr=StringIO(),
             )
 
-            if use_engine == "matlab":
-                eng.quit()
-
     def simulate(
         self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
     ) -> tuple[np.ndarray, int, float]:
         print(f"Running {self.name}...")
-
+        eng = self._get_eng()
         if use_engine == "matlab":
-            eng = matlab.engine.start_matlab()
             error = matlab.engine.MatlabExecutionError
-        elif use_engine == "octave":
-            eng = octave
-            # error = octave._engine.error_handler.
-        else:
-            raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
-
-        eng.addpath(eng.genpath("examples/"))
 
         # For 1D simulations, k-Wave has no C++ implementation, so we run the MATLAB code directly. For 2D and 3D, we run the C++ binaries.
         if self.dimensions == 1:
@@ -550,36 +548,59 @@ class kWaveSolver(Solver):
             self.iterations_extra == 0
         ):  # if no extra iterations were run, it means the compare_memory_usage flag was set and we only care about the memory usage
             u = None
+            with h5py.File(f"{self.output_filename}", "r") as output:
+                peak_memory = (
+                    float(output.attrs["total_memory_in_use"].decode().split("MB", maxsplit=1)[0]) / 1024
+                )  # in GB
+            try:
+                os.remove(self.output_filename)  # clean up output file
+            except OSError:
+                pass  # if files are already removed or cannot be removed, ignore the error
             return results_dict(u, self.iterations, sim_time, peak_memory)
         else:
             with h5py.File(f"{self.output_filename}", "r") as output:
                 u_time = output["p"]
                 u_time_steady = cp.asarray(u_time[0, -self.iterations_extra :, :].squeeze().transpose())
-                peak_memory = (
-                    float(output.attrs["total_memory_in_use"].decode().split("MB", maxsplit=1)[0]) / 1024
-                )  # in GB
                 dt = output["dt"][:].squeeze()
             try:
                 os.remove(self.output_filename)  # clean up output file
             except OSError:
                 pass  # if files are already removed or cannot be removed, ignore the error
 
-        f0 = self.c_ref / self.wavelength
-        freqs = np.fft.fftfreq(self.iterations_extra, dt).astype(np.float32)
-        f_idx = np.argmin(np.abs(freqs + f0))
+            f0 = self.c_ref / self.wavelength
+            freqs = np.fft.fftfreq(self.iterations_extra, dt).astype(np.float32)
+            f_idx = np.argmin(np.abs(freqs + f0))
 
-        f_err = np.min(np.abs(freqs + f0))  # Error in the center frequency
-        f_err_rel = f_err / f0  # Relative error in the center frequency
-        assert f_err_rel < 1.0e-6, f"Center frequency error {f_err_rel * 100} %"
+            f_err = np.min(np.abs(freqs + f0))  # Error in the center frequency
+            f_err_rel = f_err / f0  # Relative error in the center frequency
+            assert f_err_rel < 1.0e-6, f"Center frequency error {f_err_rel * 100} %"
 
-        u_f = cp.fft.fftn(u_time_steady, axes=[-1]) / self.iterations_extra
-        u = u_f[..., f_idx].get().astype(np.complex64)
+            u_f = cp.fft.fftn(u_time_steady, axes=[-1]) / self.iterations_extra
+            u = u_f[..., f_idx].get().astype(np.complex64)
 
-        u = np.reshape(
-            u, self.permittivity.shape, order="F"
-        )  # reshape to original permittivity shape, using Fortran order
+            u = np.reshape(
+                u, self.permittivity.shape, order="F"
+            )  # reshape to original permittivity shape, using Fortran order
 
-        return results_dict(u, self.iterations, sim_time, peak_memory)
+            peak_memory = None  # Not needed when memory_usage = False
+
+            return results_dict(u, self.iterations, sim_time, peak_memory)
+
+    def close(self):
+        if getattr(self, "eng", None) is not None:
+            try:
+                self.eng.quit()
+            except Exception:
+                pass
+            self.eng = None
+
+    def __del__(self):
+        if getattr(self, "eng", None) is not None:
+            try:
+                self.eng.quit()
+                print(f"{self.name} engine quit successfully.")
+            except Exception:
+                pass
 
 
 # class kWavePythonSolver(Solver):
