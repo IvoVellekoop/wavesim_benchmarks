@@ -36,8 +36,8 @@ if compare_memory_usage:
     os.environ["CUDA_VISIBLE_DEVICES"] = "0"
     max_memory, mempool, pinned_mempool, cache = memory_comparison_settings()
     print(f"GPU VRAM (used as memory threshold): {max_memory:.2f} GB")
-    skip_solver = [False] * 5
-    data_mem: list = [None] * 5
+    skip_solver = [False] * 7  # for 7 solvers (WaveSim, MacroMax, k-Wave on CPU and GPU, Meep on CPU)
+    data_mem: list = [None] * 7
 else:
     print("Comparing accuracy and time...")
 

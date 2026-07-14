@@ -447,7 +447,6 @@ class kWaveSolver(Solver):
         self.setup_simulation()
 
     def _get_eng(self):
-        start = default_timer()
         if self.eng is None:
             if use_engine == "matlab":
                 self.eng = matlab.engine.start_matlab()
@@ -457,8 +456,6 @@ class kWaveSolver(Solver):
                 raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
 
             self.eng.addpath(self.eng.genpath("examples/"))
-        end = default_timer() - start
-        print(f"Time to start {use_engine} engine: {end:.2f} seconds")
         return self.eng
 
     def setup_simulation(self):
@@ -586,19 +583,10 @@ class kWaveSolver(Solver):
 
             return results_dict(u, self.iterations, sim_time, peak_memory)
 
-    def close(self):
-        if getattr(self, "eng", None) is not None:
-            try:
-                self.eng.quit()
-            except Exception:
-                pass
-            self.eng = None
-
     def __del__(self):
         if getattr(self, "eng", None) is not None:
             try:
                 self.eng.quit()
-                print(f"{self.name} engine quit successfully.")
             except Exception:
                 pass
 
