@@ -7,3 +7,5 @@ Comparing Wavesim to open-source tools
 
     Introduction <readme>
     development
+    api
+    auto_examples/index

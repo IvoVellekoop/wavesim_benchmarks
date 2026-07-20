@@ -20,10 +20,10 @@ sys.path.append(root_dir)
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 project = "wavesim_comparison"
-copyright = ""
-# author = ""
+copyright = "2026, Ivo Vellekoop, and Swapnil Mache, University of Twente"
+# author = "Swapnil Mache, Ivo M. Vellekoop"
 release = "0.1.0-alpha"
-html_title = "Wavesim comparison"
+html_title = "WaveSim Comparison"
 
 # -- latex configuration -----------------------------------------------------
 latex_elements = {
@@ -31,12 +31,11 @@ latex_elements = {
         \usepackage{authblk}
      """,
     "maketitle": r"""
-        \author[1]{}
-        \author[1,2]{}
-        \author[1*]{} 
-        \affil[1]{}
-        \affil[2]{}
-        \affil[*]{Corresponding author: }
+        \author[1,2]{Swapnil~Mache}
+        \author[1*]{Ivo~M.~Vellekoop} 
+        \affil[1]{University of Twente, Biomedical Photonic Imaging, TechMed Institute, P. O. Box 217, 7500 AE Enschede, The Netherlands}
+        \affil[2]{Previously at: Rayfos Ltd., Winton House, Winton Square, Basingstoke, United Kingdom}
+        \affil[*]{Corresponding author: i.m.vellekoop@utwente.nl}
         \publishers{%
             \normalfont\normalsize%
             \parbox{0.8\linewidth}{%
@@ -56,11 +55,15 @@ latex_docclass = {
     "manual": "scrartcl",
     "howto": "scrartcl",
 }
-latex_documents = [("index_latex",
-                    "wavesim_compare.tex",
-                    "Wavesim comparison",
-                    "",
-                    "howto",)]
+latex_documents = [
+    (
+        "index_latex",
+        "wavesim_compare.tex",
+        "WaveSim comparison",
+        "",
+        "howto",
+    )
+]
 latex_toplevel_sectioning = "section"
 bibtex_default_style = "unsrt"
 bibtex_bibfiles = ["references.bib"]
@@ -77,7 +80,7 @@ extensions = [
     "sphinxcontrib.bibtex",
     "sphinx.ext.autosectionlabel",
     "sphinx_markdown_builder",
-    # "sphinx_gallery.gen_gallery",
+    "sphinx_gallery.gen_gallery",
 ]
 templates_path = ["_templates"]
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store", "acknowledgements.rst", "sg_execution_times.rst"]
@@ -94,13 +97,13 @@ autodoc_preserve_defaults = True
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 html_theme = "sphinx_rtd_theme"
 
-# # -- Options for sphinx-gallery ----------------------------------------------
-# # https://sphinx-gallery.github.io/stable/configuration.html
-# sphinx_gallery_conf = {
-#     "examples_dirs": "../../examples",  # path to your example scripts
-#     "ignore_pattern": "__init__.py",  # ignore files that match this pattern
-#     "gallery_dirs": "auto_examples",  # path to where to save gallery generated output
-# }
+# -- Options for sphinx-gallery ----------------------------------------------
+# https://sphinx-gallery.github.io/stable/configuration.html
+sphinx_gallery_conf = {
+    "examples_dirs": "../../examples",  # path to your example scripts
+    "ignore_pattern": "__init__.py|plot_scalar.py|plot_vector.py",  # ignore files that match this pattern
+    "gallery_dirs": "auto_examples",  # path to where to save gallery generated output
+}
 
 
 # -- Monkey-patch the MarkdownTranslator class to support citations ------------
