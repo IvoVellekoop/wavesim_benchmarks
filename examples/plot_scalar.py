@@ -1,0 +1,272 @@
+import numpy as np
+import matplotlib.pyplot as plt
+from matplotlib import rc, rcParams
+from matplotlib.patches import FancyArrowPatch, Rectangle
+
+font = {"family": "sans-serif", "serif": ["Arial"], "size": 8}
+rc("font", **font)
+rcParams["mathtext.fontset"] = "cm"
+
+# Set to True to plot memory usage, False to skip plotting [to plot memory usage, the accuracy and time data must also be available in the logs]
+plot_memory = True
+
+# List of filenames to plot
+filenames = [
+    "logs/scalar_freespace_1d",
+    "logs/scalar_freespace_2d",
+    "logs/scalar_mie",
+]
+idxs = 1  # Index/indices of the example(s) to plot
+
+# Define parameters for each example
+params_freespace_1d = dict(
+    {
+        "example": "scalar_freespace_1d",
+        "figsize": (5, 4),
+        "nrows": 1,
+        "ncols": 1,
+        "gridspec_kw": {"hspace": 0.0, "wspace": 0.2},
+    }
+)
+params_freespace_2d = params_freespace_1d.copy()
+params_freespace_2d.update(example="scalar_freespace_2d")
+
+params_scalar_mie = params_freespace_1d.copy()
+params_scalar_mie.update(example="scalar_mie")
+
+params_list = [params_freespace_1d, params_freespace_2d, params_scalar_mie]
+
+for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
+    data = np.loadtxt(f"{filename}.txt", dtype=str, delimiter=";")
+    wavelength = 1.0
+
+    pixel_size = [data[i, 1] for i in range(len(data))]
+    pixel_size = np.array([float(pixel_size[i].split("pixel size ", maxsplit=1)[-1]) for i in range(len(pixel_size))])
+    len_ = len(np.unique(pixel_size))
+    pixel_size = pixel_size.reshape(len_, -1)
+    num_solvers = pixel_size.shape[1]
+    ppw = np.round(wavelength / pixel_size).astype(int)
+
+    solver = [data[i, 0] for i in range(len(data))]
+    solver = np.array([solver[i].split("Solver ", maxsplit=1)[-1] for i in range(len(solver))])
+    solver = solver.reshape(len_, -1)
+
+    # Replace solver names with more readable versions (and put CPU/GPU in parentheses)
+    solver = np.where(solver == "WaveSim CPU", "WaveSim (CPU)", solver)
+    solver = np.where(solver == "WaveSim GPU", "WaveSim (GPU)", solver)
+    solver = np.where(solver == "MacroMax CPU", "MacroMax (CPU)", solver)
+    solver = np.where(solver == "MacroMax GPU", "MacroMax (GPU)", solver)
+    solver = np.where(solver == "kWave CPU", "k-Wave (CPU)", solver)
+    solver = np.where(solver == "kWave GPU", "k-Wave (GPU)", solver)
+    solver = np.where(solver == "Meep CPU", "Meep (CPU)", solver)
+
+    sim_time = [data[i, 2] for i in range(len(data))]
+    sim_time = [sim_time[i].split("Time ", maxsplit=1)[-1] for i in range(len(sim_time))]
+    sim_time = np.array([float(sim_time[i].split(" s", maxsplit=1)[0]) for i in range(len(sim_time))])
+    sim_time = sim_time.reshape(len_, -1)
+
+    iterations = [data[i, 3] for i in range(len(data))]
+    iterations = np.array([float(iterations[i].split("Iterations ", maxsplit=1)[-1]) for i in range(len(iterations))])
+    iterations = iterations.reshape(len_, -1)
+
+    # # if params["example"] != "2d":
+    # mae = [data[i, 4] for i in range(len(data))]
+    # mae = np.array([float(mae[i].split("MAE ", maxsplit=1)[-1]) for i in range(len(mae))])
+    # mae = mae.reshape(len_, -1)
+
+    re = [data[i, 5] for i in range(len(data))]
+    re = np.array([float(re[i].split("RE ", maxsplit=1)[-1]) for i in range(len(re))])
+    re = re.reshape(len_, -1)
+
+    if plot_memory:
+        mem_filenames = [
+            f"{filename}_memory_WaveSim_CPU",
+            f"{filename}_memory_MacroMax_CPU",
+            f"{filename}_memory_kWave_CPU",
+            f"{filename}_memory_Meep_CPU",
+            f"{filename}_memory_WaveSim_GPU",
+            f"{filename}_memory_MacroMax_GPU",
+            f"{filename}_memory_kWave_GPU",
+        ]
+
+        assert num_solvers == len(mem_filenames)
+        pixel_size_list: list = [None] * num_solvers
+        solver_list: list = [None] * num_solvers
+        memory_usage: list = [None] * num_solvers
+
+        for idx, mem_filename in enumerate(mem_filenames):
+            data = np.loadtxt(f"{mem_filename}.txt", dtype=str, delimiter=";")
+
+            pixel_size = [data[i, 2] for i in range(len(data))]
+            pixel_size = np.array(
+                [float(pixel_size[i].split("pixel size ", maxsplit=1)[-1]) for i in range(len(pixel_size))]
+            )
+            pixel_size_list[idx] = pixel_size
+
+            memory_usage_list = [data[i, 5] for i in range(len(data))]
+            memory_usage_list = [
+                memory_usage_list[i].split("peak memory ", maxsplit=1)[-1] for i in range(len(memory_usage_list))
+            ]
+            memory_usage_list = np.array(
+                [float(memory_usage_list[i].split(" GB", maxsplit=1)[0]) for i in range(len(memory_usage_list))]
+            )
+            memory_usage[idx] = memory_usage_list[:len_]
+
+            if idx == 0:
+                max_memory = data[0, 6]
+                max_memory = max_memory.split("max memory ", maxsplit=1)[-1]
+                max_memory = float(max_memory.split(" GB", maxsplit=1)[0])
+        memory_usage = np.array(memory_usage).T  # shape (len_, num_solvers)
+
+        if np.nanmin(memory_usage) < 1.0e-3:
+            memory_usage = memory_usage * 1024  # convert to MB if below 1 GB
+            memory_units = "MB"
+        else:
+            memory_units = "GB"
+    else:
+        memory_usage = None
+
+    # list of colours, linetypes, markers, marker facecolors for each solver
+    c_wavesim = "#228833"
+    c_macromax = "#4477AA"
+    c_kwave = "#AA3377"
+    c_meep = "#CCBB44"
+    c_unfilled = "w"  # "none"
+    c = [c_wavesim, c_macromax, c_kwave, c_meep, c_wavesim, c_macromax, c_kwave]
+    linestyle = [":", ":", ":", ":", "-", "-", "-"]
+    marker = ["X", "o", "s", "*", "X", "o", "s"]
+    facecolors = [
+        c_unfilled,
+        c_unfilled,
+        c_unfilled,
+        c_unfilled,
+        c_wavesim,
+        c_macromax,
+        c_kwave,
+    ]  # keep CPU runs unfilled
+
+    red = "#EE6677"
+
+    # Two plots: relative error vs time and relative error vs memory usage
+    plot_y_list = [sim_time, memory_usage] if plot_memory else [sim_time]
+
+    for plot_y in plot_y_list:
+        fig, axs = plt.subplots(
+            figsize=params["figsize"],
+            nrows=params["nrows"],
+            ncols=params["ncols"],
+            sharex=False,
+            gridspec_kw=params["gridspec_kw"],
+        )
+        axs = axs
+
+        for i in range(num_solvers):
+            # plot the line connecting the points for better visibility
+            axs.loglog(re[:, i], plot_y[:, i], c=c[i], lw=0.5, ls=linestyle[i], zorder=0)
+
+            # plot the scatter points with marker size proportional to points per wavelength ^ 1.5
+            scatter = axs.scatter(
+                re[:, i],
+                plot_y[:, i],
+                s=(ppw[:, i]) ** 1.2 if len_ > 8 else (ppw[:, i]) ** 1.5,
+                color=c[i],
+                marker=marker[i],
+                lw=0.75,
+                edgecolors=c[i],
+                facecolors=facecolors[i],
+                label=solver[0, i],
+                zorder=1,
+            )
+
+        # set axis limits with some margins
+        xmin, xmax = 0.8 * np.nanmin(re), 1.2 * np.nanmax(re)
+        ymin, ymax = 0.8 * np.nanmin(plot_y), 1.5 * np.nanmax(plot_y)
+
+        # highlight the region with insufficient accuracy (relative error high) and add text annotation
+        axs.add_patch(
+            Rectangle(
+                (1e-1 if "mie" in filename else 1e-2, ymin),
+                xmax,
+                ymax,
+                hatch="//",
+                alpha=0.5,
+                edgecolor=red,
+                facecolor="none",
+                linestyle=":",
+                zorder=-1,
+            )
+        )
+        axs.text(
+            0.81,
+            0.5,
+            "Insufficient\n accuracy",
+            color=red,
+            horizontalalignment="center",
+            verticalalignment="center",
+            transform=axs.transAxes,
+            bbox=dict(facecolor="white", alpha=0.5, edgecolor="none"),
+        )
+
+        x_low = 0.7
+        x_high = 0.9
+        y_low = 0.2
+        y_high = 0.4
+
+        # add arrows pointing to lower relative error and time to show the desired direction
+        axs.add_patch(
+            FancyArrowPatch((x_high, y_low), (x_low, y_low), mutation_scale=10, transform=axs.transAxes, color="black")
+        )
+        axs.text(
+            (x_low + x_high) / 2,
+            y_low - 0.03,
+            "Lower error",
+            horizontalalignment="center",
+            verticalalignment="center",
+            transform=axs.transAxes,
+        )
+        axs.add_patch(
+            FancyArrowPatch((x_low, y_high), (x_low, y_low), mutation_scale=10, transform=axs.transAxes, color="black")
+        )
+        axs.text(
+            x_low - 0.03,
+            (y_low + y_high) / 2,
+            "Lower time",
+            horizontalalignment="center",
+            verticalalignment="center",
+            rotation=90,
+            transform=axs.transAxes,
+        )
+
+        axs.set_xlim(xmin, xmax)
+        axs.set_ylim(ymin, ymax)
+        axs.set_xlabel("Relative Error")
+        # First plot: relative error vs time
+        if plot_y is sim_time:
+            axs.set_ylabel("Time (s)")
+            figname = f"{filename}_time"
+        # Second plot: relative error vs memory usage
+        elif plot_y is memory_usage:
+            axs.set_ylabel(f"Peak Memory ({memory_units})")
+            plt.minorticks_on()
+            figname = f"{filename}_memory"
+        axs.grid(True, which="major", linestyle="--", linewidth=0.5)
+        axs.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
+
+        legend1 = fig.legend(title="Solver", loc="outside upper center", bbox_to_anchor=(0.5, 1.13), ncols=2)
+        fig.add_artist(legend1)
+
+        # produce a legend with a cross-section of sizes from the scatter
+        handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6)  # , num=len(ppw[:, 0]))
+        labels = ppw[:, 0]
+        legend2 = fig.legend(
+            handles,
+            labels,
+            title="Points per\nwavelength",
+            loc="outside upper center",
+            bbox_to_anchor=(0.995, 0.895),
+        )
+        legend2.get_title().set_multialignment("center")
+
+        plt.savefig(f"{figname}.png", bbox_inches="tight", pad_inches=0.05, dpi=300)
+        plt.savefig(f"{figname}.pdf", bbox_inches="tight", pad_inches=0.05, dpi=300)
+        plt.close("all")
