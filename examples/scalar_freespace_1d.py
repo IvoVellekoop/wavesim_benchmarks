@@ -29,8 +29,8 @@ if compare_memory_usage:
     os.environ["CUDA_VISIBLE_DEVICES"] = "0"
     max_memory, mempool, pinned_mempool, cache = memory_comparison_settings()
     print(f"GPU VRAM (used as memory threshold): {max_memory:.2f} GB")
-    skip_solver = [False] * 5
-    data_mem: list = [None] * 5
+    skip_solver = [False] * 7  # for 7 solvers (WaveSim, MacroMax, k-Wave on CPU and GPU, Meep on CPU)
+    data_mem: list = [None] * 7
 else:
     print("Comparing accuracy and time...")
 
@@ -45,7 +45,7 @@ source = Source(
     type="point_source",
     position=[sim_size / 2, 0, 0],  # source top left position in (x, y, z) in micrometer (μm)
 )
-periodic = [False, True, True]  # for WaveSim
+periodic = [False, True, True]  # whether to use periodic boundary conditions in (x, y, z) directions
 
 params_cpu = dict(
     {
@@ -83,10 +83,13 @@ for pixel_size in pixel_sizes:
     ppw = np.round(wavelength / pixel_size).astype(int)
     print(f"points per wavelength: {ppw}")
 
-    # Compute the analytical solution
-    c = np.arange(0, sim_size, pixel_size)
-    c = c - c[int(sim_size / 2 / pixel_size)]
-    u_ref = analytical_solution(c, wavelength)
+    if compare_memory_usage:
+        u_ref = None  # we don't need the reference solution for memory comparison
+    else:
+        # Compute the analytical solution
+        c = np.arange(0, sim_size, pixel_size)
+        c = c - c[int(sim_size / 2 / pixel_size)]
+        u_ref = analytical_solution(c, wavelength)
 
     for i, params_solver_name_error in enumerate(run_configs):
         params, solver_name_error = params_solver_name_error
@@ -109,7 +112,7 @@ for pixel_size in pixel_sizes:
                 for _ in range(5):
                     # free (GPU) memory before a simulation run, especially needed for PyTorch after an OOM error
                     clear_memory(mempool, pinned_mempool)
-                    if name == "Meep" or not params["use_gpu"]:
+                    if name == "Meep" or not params["use_gpu"] and name != "kWave":
                         iterations, sim_time, peak_memory = get_memory_usage(solver, params)
                     else:
                         iterations, sim_time, peak_memory = run_single_iteration(solver, params)
@@ -117,8 +120,8 @@ for pixel_size in pixel_sizes:
                             peak_memory = max_memory_allocated() / 1024**3  # in GB
                         elif name == "WaveSim":  # CuPy
                             peak_memory = mempool.total_bytes() / 1024**3  # in GB
-                        # else:
-                        #     peak_memory = 0.0
+                        elif name == "kWave":  # MATLAB
+                            pass  # already obtained from .h5 file
                     if peak_memory < 0.01:
                         save_formatting = ".2e"
                         peak_memory_list.append(peak_memory)
@@ -162,7 +165,6 @@ for pixel_size in pixel_sizes:
                 sim_time_list.append(round(sim_time, 4))
             sim_time = np.average(sorted(sim_time_list)[:3])
 
-            # if s.name == "Meep" or s.name == "k-Wave":
             # Normalize u to minimize ||s.u - u_ref||^2
             # Optimal scaling factor: s = <u, u_ref> / <u, u>
             scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)

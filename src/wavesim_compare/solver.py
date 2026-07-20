@@ -511,17 +511,16 @@ class kWaveSolver(Solver):
                     self.use_gpu,
                     self.input_filename,
                     nargout=4,  # can be varied to get the required outputs
-                    stdout=StringIO(),
-                    stderr=StringIO(),
+                    # stdout=StringIO(),
+                    # stderr=StringIO(),
                 )
             except error:
                 raise MemoryError
             sim_time = default_timer() - start
             u_time = np.array(u_time)
             peak_memory = None  # Not straightforward to get peak memory for 1D k-Wave, so we set it to None
+            print(self.iterations, self.iterations_extra)
         else:
-            self.iterations = int(self.iterations)
-            self.iterations_extra = int(self.iterations_extra)
             binary_name = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"
             start = default_timer()
             run(
@@ -538,8 +537,9 @@ class kWaveSolver(Solver):
                 stderr=DEVNULL,  # TODO: to get the error message when an OOM error occurs, we can capture stderr and print it in an except block below.
             )
             sim_time = default_timer() - start
-        if use_engine == "matlab":
-            eng.quit()
+
+        self.iterations = int(self.iterations)
+        self.iterations_extra = int(self.iterations_extra)
 
         if (
             self.iterations_extra == 0
@@ -555,14 +555,20 @@ class kWaveSolver(Solver):
                 pass  # if files are already removed or cannot be removed, ignore the error
             return results_dict(u, self.iterations, sim_time, peak_memory)
         else:
-            with h5py.File(f"{self.output_filename}", "r") as output:
-                u_time = output["p"]
-                u_time_steady = cp.asarray(u_time[0, -self.iterations_extra :, :].squeeze().transpose())
-                dt = output["dt"][:].squeeze()
-            try:
-                os.remove(self.output_filename)  # clean up output file
-            except OSError:
-                pass  # if files are already removed or cannot be removed, ignore the error
+            if self.dimensions == 1:
+                u_time_steady = cp.asarray(u_time[:, -self.iterations_extra :].squeeze())
+                dt = (
+                    0.3 * self.pixel_size / np.min(self.permittivity)
+                )  # time step size in seconds, based on CFL condition for 1D (default cfl=0.3 in k-Wave)
+            else:
+                with h5py.File(f"{self.output_filename}", "r") as output:
+                    u_time = output["p"]
+                    u_time_steady = cp.asarray(u_time[0, -self.iterations_extra :, :].squeeze().transpose())
+                    dt = output["dt"][:].squeeze()
+                try:
+                    os.remove(self.output_filename)  # clean up output file
+                except OSError:
+                    pass  # if files are already removed or cannot be removed, ignore the error
 
             f0 = self.c_ref / self.wavelength
             freqs = np.fft.fftfreq(self.iterations_extra, dt).astype(np.float32)
