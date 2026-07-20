@@ -1,6 +1,6 @@
 """
 Mie scattering by a cylinder (scalar)
-===================================
+=====================================
 Compare the performance (accuracy and time, or memory) of WaveSim, MacroMax, k-Wave, and Meep for simulating Mie scattering by a cylinder for different pixel sizes. The results are saved in log files for further plotting and analysis, and the analytical solution and computed fields are plotted.
 """
 
@@ -42,14 +42,14 @@ else:
     print("Comparing accuracy and time...")
 
 # Parameters
-sim_size = (1000.0, 1000.0)  # size of simulation domain in x direction in micrometer (μm)
+sim_size = (24.0, 24.0)  # size of simulation domain in x direction in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * max(sim_size) / wavelength
 )  # pseudo-propagation distance in wavelengths
 n_background = 1.0  # background refractive index
 n_cylinder = 1.2  # refractive index of cylinder
-cylinder_radius = 250.0  # micrometer (μm)
+cylinder_radius = 6.0  # micrometer (μm)
 periodic = [
     False,
     False,

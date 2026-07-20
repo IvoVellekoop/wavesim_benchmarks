@@ -104,12 +104,6 @@ source.p = source_mag * sin(2 * pi * f_source * kgrid.t_array);
 % sensor.mask = ones(Nx, 1);  % record entire domain
 sensor.mask = ones(size(sources));  % record entire domain
 sensor.record = {'p'};  % record the pressure
-% % only record the extra time steps after steady state
-% if pseudo_propagation_distance == 0
-%     sensor.record_start_index = kgrid.Nt;
-% else
-%     sensor.record_start_index = kgrid.Nt - num_periods_record * ceil(PPP) + 1;
-% end
 
 %% Set DataCast to toggle using GPU
 if use_gpu
@@ -124,8 +118,6 @@ if dimensions == 1
     u_time = gather(u_time.p);
 elseif dimensions == 2
     u_time = kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
-    % u_time = kspaceFirstOrder2D(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false);
-    % u_time = gather(u_time.p);
 elseif dimensions == 3
     kspaceFirstOrder3D(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
 else

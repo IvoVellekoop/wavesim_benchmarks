@@ -2,7 +2,7 @@
 Plane wave in homogeneous medium
 ================================
 A common script to simulate propagation of a plane wave in a
-homogeneous medium using WaveSim, MacroMax and Meep.
+homogeneous medium using WaveSim, MacroMax, k-Wave, and Meep.
 """
 
 import os
@@ -40,7 +40,7 @@ else:
     print("Comparing accuracy and time...")
 
 # Parameters
-sim_size = (2000.0, 1000.0)  # size of simulation domain in x direction in micrometer (μm)
+sim_size = (200.0, 100.0)  # size of simulation domain in x direction in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * max(sim_size) / wavelength
