@@ -9,7 +9,6 @@ import macromax
 # from kwave import BINARY_PATH
 import meep as mp
 
-import gc
 import os
 import h5py
 import cupy as cp
@@ -577,8 +576,14 @@ class kWaveSolver(Solver):
             f_err_rel = f_err / f0  # Relative error in the center frequency
             assert f_err_rel < 1.0e-6, f"Center frequency error {f_err_rel * 100} %"
 
-            u_f = cp.fft.fftn(u_time_steady, axes=[-1]) / self.iterations_extra
-            u = u_f[..., f_idx].get().astype(np.complex64)
+            try:
+                u_f = cp.fft.fftn(u_time_steady, axes=[-1]) / self.iterations_extra
+                u = u_f[..., f_idx].get().astype(np.complex64)
+            except cp.cuda.memory.OutOfMemoryError:
+                print("Out of GPU memory during FFT. Switching to CPU for FFT...")
+                u_time_steady_cpu = cp.asnumpy(u_time_steady)
+                u_f_cpu = np.fft.fftn(u_time_steady_cpu, axes=[-1]) / self.iterations_extra
+                u = u_f_cpu[..., f_idx].astype(np.complex64)
 
             u = np.reshape(
                 u, self.permittivity.shape, order="F"
