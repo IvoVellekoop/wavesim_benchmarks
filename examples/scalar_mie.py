@@ -5,13 +5,11 @@ Compare the performance (accuracy and time, or memory) of WaveSim, MacroMax, k-W
 """
 
 import os
-import sys
 import numpy as np
 from timeit import default_timer
 from itertools import chain, product
 from torch.cuda import max_memory_allocated
 
-sys.path.append(".")
 from wavesim_compare import Source, WaveSimSolver, MacroMaxSolver, kWaveSolver, MeepSolver
 from wavesim_compare.utilities import (
     create_cylinder,
@@ -26,7 +24,6 @@ from wavesim_compare.utilities import (
     run_single_iteration,
     memory_comparison_settings,
 )
-from examples import *
 
 filename = "logs/scalar_mie"  # for saving logs and results
 compare_memory_usage = False  # set to True to compare memory usage, False to compare accuracy and time

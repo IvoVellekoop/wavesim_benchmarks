@@ -1,4 +1,4 @@
-name: compare_wavesim
+name: wavesim_compare
 channels:
   - conda-forge
 dependencies:
@@ -7,6 +7,7 @@ dependencies:
   - pip
   - pip:
       - numpy
+      - psutil
       - scipy
       - gdstk
       - shapely
@@ -14,6 +15,7 @@ dependencies:
       - triangle
       - pytest
       - matplotlib
+      - k-Wave-python==0.6.2  # k-Wave
       - diskcache  # for MATLAB
       - vispy  # MEEP
       - scikit-image  # MEEP

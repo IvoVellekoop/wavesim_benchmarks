@@ -15,8 +15,9 @@ except ModuleNotFoundError:
 
     use_engine = "octave"
 
-# cache = Cache("cachedir")
-cache = Cache("/home/maches/compare_wavesim/cachedir")
+cache = Cache("cachedir")
+# cache = Cache("/home/maches/compare_wavesim/cachedir")
+
 
 # Translated from MATLAB Waveguide Mode Solver by Thomas Murphy
 # https://mathworks.com/matlabcentral/fileexchange/12734-waveguide-mode-solver

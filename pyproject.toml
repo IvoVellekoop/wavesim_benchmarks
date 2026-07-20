@@ -5,7 +5,6 @@ description = "Benchmarking WaveSim against open-source Maxwell solvers based on
 authors = [ {name = "Ivo Vellekoop", email = "i.m.vellekoop@utwente.nl"}, 
             {name = "Swapnil Mache", email = "s.mache@utwente.nl"} ]
 readme = "README.md"
-repository = "https://github.com/swapnilsmache/wavesim_compare"
 classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
