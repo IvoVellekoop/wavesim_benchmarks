@@ -519,7 +519,6 @@ class kWaveSolver(Solver):
             sim_time = default_timer() - start
             u_time = np.array(u_time)
             peak_memory = None  # Not straightforward to get peak memory for 1D k-Wave, so we set it to None
-            print(self.iterations, self.iterations_extra)
         else:
             binary_name = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"
             start = default_timer()
