@@ -16,7 +16,7 @@ filenames = [
     "logs/scalar_freespace_2d",
     "logs/scalar_mie",
 ]
-idxs = 1  # Index/indices of the example(s) to plot
+idxs = 2  # Index/indices of the example(s) to plot
 
 # Define parameters for each example
 params_freespace_1d = dict(
@@ -148,9 +148,13 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
     red = "#EE6677"
 
     # Two plots: relative error vs time and relative error vs memory usage
-    plot_y_list = [sim_time, memory_usage] if plot_memory else [sim_time]
+    plot_y_list = (
+        [[sim_time, "simulation time"], [memory_usage, "peak memory usage"]]
+        if plot_memory
+        else [[sim_time, "simulation time"]]
+    )
 
-    for plot_y in plot_y_list:
+    for idx, (plot_y, title) in enumerate(plot_y_list):
         fig, axs = plt.subplots(
             figsize=params["figsize"],
             nrows=params["nrows"],
@@ -158,6 +162,14 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
             sharex=False,
             gridspec_kw=params["gridspec_kw"],
         )
+        if params["example"] == "scalar_freespace_1d":
+            fig.suptitle(f"(Scalar) Free-space propagation in 1D \n({title})", y=1.2)
+        elif params["example"] == "scalar_freespace_2d":
+            fig.suptitle(f"(Scalar) Free-space propagation in 2D \n({title})", y=1.2)
+        elif params["example"] == "scalar_mie":
+            fig.suptitle(f"(Scalar) Scattering of a plane wave by a homogeneous cylinder\n({title})", y=1.2)
+        else:
+            fig.suptitle(f"({params["example"]}) \n({title})", y=1.2)
         axs = axs
 
         for i in range(num_solvers):
@@ -178,6 +190,65 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
                 zorder=1,
             )
 
+        # # plot expected (theoretical) curves
+        # if idx == 0:  # error (x axis) vs time (y axis)
+        #     # accuracy_fdtd =
+
+        #     n = 24 * ppw[:, 2]  # number of voxels in each dimension
+        #     d = 1 if params["example"] == "scalar_freespace_1d" else 2  # dimensions
+        #     complexity_fdtd = n ** (d + 1)  # complexity is O(N^(D+1)) for FDTD (Meep)
+        #     complexity_nlogn = n**d * np.log(n)  # complexity is O(N^DlogN) PSTD (k-Wave) and MBS (MacroMax and WaveSim)
+
+        #     # MBS, WaveSim, CPU
+        #     axs.loglog(
+        #         re[-1, 0] * np.ones_like(complexity_nlogn),
+        #         complexity_nlogn / complexity_nlogn[-1] * sim_time[-1, 0],  # scale to match the last data point
+        #         c="#BBBBBB",
+        #         ls=linestyle[0],
+        #         marker=marker[0],
+        #         lw=1.0,
+        #         label=r"$\mathcal{O}(NlogN)$",
+        #         zorder=0,
+        #     )
+
+        #     # PSTD, k-Wave, CPU
+        #     axs.loglog(
+        #         # re[-1, 2] * np.ones_like(complexity_nlogn),
+        #         pixel_size**2 / pixel_size[-1] ** 2 * re[-1, 2],
+        #         complexity_nlogn / complexity_nlogn[-1] * sim_time[-1, 2],  # scale to match the last data point
+        #         c="#BBBBBB",
+        #         ls=linestyle[2],
+        #         marker=marker[2],
+        #         lw=1.0,
+        #         label=r"$\mathcal{O}(NlogN)$",
+        #         zorder=0,
+        #     )
+
+        #     # FDTD, Meep
+        #     axs.loglog(
+        #         # re[-1, 3] * np.ones_like(complexity_fdtd),
+        #         pixel_size**2 / pixel_size[-1] ** 2 * re[-1, 3],
+        #         complexity_fdtd / complexity_fdtd[-1] * sim_time[-1, 3],  # scale to match the last data point
+        #         c="#BBBBBB",
+        #         ls=linestyle[3],
+        #         marker=marker[3],
+        #         lw=1.0,
+        #         label=r"$\mathcal{O}(\Delta t^2 \Delta x^2)$ vs. $\mathcal{O}(N^4)$",
+        #         zorder=0,
+        #     )
+
+        #     # MBS, WaveSim, GPU
+        #     axs.loglog(
+        #         re[-1, 4] * np.ones_like(complexity_nlogn),
+        #         complexity_nlogn / complexity_nlogn[-1] * sim_time[-1, 4],  # scale to match the last data point
+        #         c="#BBBBBB",
+        #         ls=linestyle[4],
+        #         marker=marker[4],
+        #         lw=1.0,
+        #         # label=r"$\mathcal{O}(NlogN)$",
+        #         zorder=0,
+        #     )
+
         # set axis limits with some margins
         xmin, xmax = 0.8 * np.nanmin(re), 1.2 * np.nanmax(re)
         ymin, ymax = 0.8 * np.nanmin(plot_y), 1.5 * np.nanmax(plot_y)
@@ -185,7 +256,7 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
         # highlight the region with insufficient accuracy (relative error high) and add text annotation
         axs.add_patch(
             Rectangle(
-                (1e-1 if "mie" in filename else 1e-2, ymin),
+                (1e-1, ymin),  # (1e-1 if "mie" in filename else 1e-2, ymin),
                 xmax,
                 ymax,
                 hatch="//",
@@ -197,13 +268,14 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
             )
         )
         axs.text(
-            0.81,
+            0.81 if "mie" in filename else 0.93,
             0.5,
             "Insufficient\n accuracy",
             color=red,
             horizontalalignment="center",
             verticalalignment="center",
             transform=axs.transAxes,
+            rotation="horizontal" if "mie" in filename else "vertical",
             bbox=dict(facecolor="white", alpha=0.5, edgecolor="none"),
         )
 
@@ -252,11 +324,12 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
         axs.grid(True, which="major", linestyle="--", linewidth=0.5)
         axs.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
 
-        legend1 = fig.legend(title="Solver", loc="outside upper center", bbox_to_anchor=(0.5, 1.13), ncols=2)
+        # legend1 = fig.legend(title="Solver", loc="outside upper center", bbox_to_anchor=(0.5, 1.13), ncols=2)
+        legend1 = fig.legend(loc="outside upper center", bbox_to_anchor=(0.5, 1.09), ncols=2)
         fig.add_artist(legend1)
 
         # produce a legend with a cross-section of sizes from the scatter
-        handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6)  # , num=len(ppw[:, 0]))
+        handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6, num=len(ppw[:, 0]))
         labels = ppw[:, 0]
         legend2 = fig.legend(
             handles,

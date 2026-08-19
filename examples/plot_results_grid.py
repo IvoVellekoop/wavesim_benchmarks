@@ -1,0 +1,122 @@
+"""
+Plot fields in a grid layout
+=============================
+Plot the analytical solution and the relative error of the numerical solution from all the solvers in a grid layout.
+The first row shows the analytical solution and the relative error of the numerical solutions from each solver with the analytical solution for a coarse pixel size (~ wavelength / 3 or 5).
+The second row shows the same, but for a fine pixel size (~ wavelength / 20).
+"""
+
+import numpy as np
+from timeit import default_timer
+
+import matplotlib.pyplot as plt
+from matplotlib import rc, rcParams, colors, colorizer
+
+from wavesim_compare.utilities import create_cylinder, get_matscat_solution, relative_error, parula_map
+
+font = {"family": "serif", "serif": ["Times New Roman"], "size": 13}
+rc("font", **font)
+rcParams["mathtext.fontset"] = "cm"
+
+# Compute the analytical solution and load the saved numerical solutions
+filename = "scalar_mie"  # for saving logs and results
+
+# Parameters
+sim_size = (24.0, 24.0)  # size of simulation domain in x direction in micrometer (μm)
+wavelength = 1.0  # wavelength in micrometer (μm)
+n_background = 1.0  # background refractive index
+n_cylinder = 1.2  # refractive index of cylinder
+cylinder_radius = 6.0  # micrometer (μm)
+
+pixel_sizes = wavelength / np.array([3, 20])  # pixel sizes for coarse and fine simulations
+
+u_ref_list = []
+wavesim_list = []
+macromax_list = []
+kwave_list = []
+meep_list = []
+for pixel_size in pixel_sizes:
+    print(f"pixel size: {pixel_size:.2f}")
+
+    # Create custom permittivity
+    n_size = (np.array(sim_size) / pixel_size).astype(int)
+    _, x_r, y_r, z_r = create_cylinder(
+        (*n_size, n_size[0]), pixel_size, cylinder_radius, n_cylinder**2, n_background**2
+    )
+
+    # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
+    s_ = default_timer()
+    u_ref_list.append(
+        get_matscat_solution(cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r, sphere=False)[
+            2, ..., 0
+        ]
+    )  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
+    print(f"MatScat solution in {default_timer() - s_:.2f} s")
+
+    wavesim_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_WaveSim.npy", mmap_mode="r"))
+    macromax_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_MacroMax.npy", mmap_mode="r"))
+    kwave_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_kWave.npy", mmap_mode="r"))
+    meep_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_Meep.npy", mmap_mode="r"))
+
+# print(u_ref_list[0].shape, wavesim_list[0].shape, macromax_list[0].shape, kwave_list[0].shape, meep_list[0].shape)
+
+
+# Plot
+
+fig = plt.figure(figsize=(12, 7), constrained_layout=True)
+subfigs = fig.subfigures(nrows=2, ncols=1, height_ratios=[0.87, 1], hspace=-5)
+
+extent = [-sim_size[0] / 2, sim_size[0] / 2, -sim_size[1] / 2, sim_size[1] / 2]
+
+data_list = [None] * 4
+diff_list = [None] * 4
+for row, subfig in enumerate(subfigs):
+    subfig.suptitle(rf"Pixel size: {pixel_sizes[row]:.2f} $\mu$m", style="italic", y=0.96 if row == 1 else None)
+
+    axs = subfig.subplots(
+        nrows=1,
+        ncols=5,
+        sharex=True,
+        sharey=True,
+    )
+    data_list = [meep_list[row], kwave_list[row], macromax_list[row], wavesim_list[row]]
+    diff_list = [
+        np.abs(meep_list[row] - u_ref_list[row]),
+        np.abs(kwave_list[row] - u_ref_list[row]),
+        np.abs(macromax_list[row] - u_ref_list[row]),
+        np.abs(wavesim_list[row] - u_ref_list[row]),
+    ]
+    norm = colors.Normalize(vmin=np.min(diff_list), vmax=np.max(diff_list))
+    colorizer_ = colorizer.Colorizer(norm=norm, cmap="hot")
+
+    im0 = axs[0].imshow(
+        np.abs(u_ref_list[row]),
+        cmap=parula_map,
+        extent=extent,
+    )
+    axs[0].set_title("Analytical\nsolution")
+    axs[0].set_ylabel(r"y ($\mu$m)")
+    plt.colorbar(im0, ax=axs[0], fraction=0.05, pad=0.04, label=r"|$\boldsymbol{x}_{\mathrm{ref}}$|")
+
+    names = ["Meep", "k-Wave", "MacroMax", "WaveSim"]
+    images = []
+    for ax, diff, data, name in zip(axs[1:], diff_list, data_list, names):
+        images.append(ax.imshow(diff, colorizer=colorizer_, extent=extent))
+        ax.set_title(name, pad=20)
+        ax.text(0, 13, f"RE={relative_error(data, u_ref_list[row]):.2e}", ha="center", fontsize=11)
+        if row == 1:
+            ax.set_xlabel(r"x ($\mu$m)")
+
+    for ax in axs:
+        ax.set_xticklabels([]) if row == 0 else None
+        ax.set_xlabel(r"x ($\mu$m)") if row == 1 else None
+
+    plt.colorbar(
+        images[0], ax=axs[1:], fraction=0.012, pad=0.01, label=r"|$\boldsymbol{x} - \boldsymbol{x}_{\mathrm{ref}}$|"
+    )
+
+figname = f"logs/{filename}_grid"
+plt.savefig(f"{figname}.png", bbox_inches="tight", pad_inches=0.03, dpi=300)
+plt.savefig(f"{figname}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300)
+# plt.show()
+plt.close("all")

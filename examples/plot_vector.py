@@ -152,9 +152,13 @@ for params, filename in zip([params_vector_mie], filenames):
     red = "#EE6677"
 
     # Two plots: relative error vs time and relative error vs memory usage
-    plot_y_list = [sim_time, memory_usage] if plot_memory else [sim_time]
+    plot_y_list = (
+        [[sim_time, "simulation time"], [memory_usage, "peak memory usage"]]
+        if plot_memory
+        else [[sim_time, "simulation time"]]
+    )
 
-    for plot_y in plot_y_list:
+    for idx, (plot_y, title) in enumerate(plot_y_list):
         fig, axs = plt.subplots(
             figsize=params["figsize"],
             nrows=params["nrows"],
@@ -162,6 +166,7 @@ for params, filename in zip([params_vector_mie], filenames):
             sharex=False,
             gridspec_kw=params["gridspec_kw"],
         )
+        fig.suptitle(f"(Vector) Scattering of a plane wave by a homogeneous sphere\n({title})", y=1.2)
         axs = axs
 
         for i in range(num_solvers):
@@ -182,9 +187,57 @@ for params, filename in zip([params_vector_mie], filenames):
                 zorder=1,
             )
 
+        # # plot expected (theoretical) curves
+        # if idx == 0:  # error (x axis) vs time (y axis)
+        #     # accuracy_fdtd =
+
+        #     n = 24 * ppw[:, 2]  # number of voxels in each dimension
+        #     complexity_fdtd = n**4  # complexity is O(N^4) for 3D FFT-based solver like Meep
+        #     complexity_mbs = n**3 * np.log(n)  # complexity is O(N^DlogN) WaveSim and MacroMax
+        #     complexity_mbs_gpu = n**3 * np.log(n)  # complexity is O(N^DlogN) WaveSim and MacroMax
+
+        #     complexity_fdtd = (
+        #         complexity_fdtd / complexity_fdtd[-1] * sim_time[-1, 2]
+        #     )  # scale to match the last data point
+        #     complexity_mbs = complexity_mbs / complexity_mbs[-1] * sim_time[-1, 0]  # scale to match the last data point
+        #     complexity_mbs_gpu = (
+        #         complexity_mbs_gpu / complexity_mbs_gpu[-1] * sim_time[-1, 3]
+        #     )  # scale to match the last data point
+        #     axs.loglog(
+        #         # re[-1, 2] * np.ones_like(complexity_fdtd),
+        #         pixel_size[:-1] ** 2 / pixel_size[-2] ** 2 * re[-1, 2],
+        #         complexity_fdtd,
+        #         c="#BBBBBB",
+        #         ls="--",
+        #         marker=marker[2],
+        #         lw=1.0,
+        #         label=r"$\mathcal{O}(\Delta t^2 \Delta x^2)$ vs. $\mathcal{O}(N^4)$",
+        #         zorder=0,
+        #     )
+        #     axs.loglog(
+        #         re[-1, 0] * np.ones_like(complexity_mbs),
+        #         complexity_mbs,
+        #         c="#BBBBBB",
+        #         ls=":",
+        #         marker=marker[0],
+        #         lw=1.0,
+        #         label=r"$\mathcal{O}(N^3logN)$",
+        #         zorder=0,
+        #     )
+        #     axs.loglog(
+        #         re[-1, 3] * np.ones_like(complexity_mbs_gpu),
+        #         complexity_mbs_gpu,
+        #         c="#BBBBBB",
+        #         ls=":",
+        #         marker=marker[3],
+        #         lw=1.0,
+        #         # label=r"$\mathcal{O}(N^3logN)$",
+        #         zorder=0,
+        #     )
+
         # set axis limits with some margins
         xmin, xmax = 0.8 * np.nanmin(re), 1.2 * np.nanmax(re)
-        ymin, ymax = 0.8 * np.nanmin(plot_y), 1.5 * np.nanmax(plot_y)
+        ymin, ymax = 0.8 * np.nanmin(plot_y), (1.5 if idx == 0 else 0.8) * np.nanmax(plot_y)
 
         # highlight the region with insufficient accuracy (relative error high) and add text annotation
         axs.add_patch(
@@ -256,7 +309,8 @@ for params, filename in zip([params_vector_mie], filenames):
         axs.grid(True, which="major", linestyle="--", linewidth=0.5)
         axs.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
 
-        legend1 = fig.legend(title="Solver", loc="outside upper center", bbox_to_anchor=(0.5, 1.13), ncols=2)
+        # legend1 = fig.legend(title="Solver", loc="outside upper center", bbox_to_anchor=(0.5, 1.13), ncols=2)
+        legend1 = fig.legend(loc="outside upper center", bbox_to_anchor=(0.5, 1.09), ncols=2)
         fig.add_artist(legend1)
 
         # produce a legend with a cross-section of sizes from the scatter
