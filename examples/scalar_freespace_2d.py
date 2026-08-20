@@ -10,7 +10,7 @@ import numpy as np
 from itertools import chain, product
 from torch.cuda import max_memory_allocated
 
-from wavesim_compare import Source, WaveSimSolver, MacroMaxSolver, kWaveSolver, MeepSolver
+from wavesim_compare import Source, MeepSolver, kWaveSolver, MacroMaxSolver, WaveSimSolver
 from wavesim_compare.utilities import (
     analytical_solution_2d,
     relative_error,
@@ -37,7 +37,7 @@ else:
     print("Comparing accuracy and time...")
 
 # Parameters
-sim_size = (200.0, 100.0)  # size of simulation domain in x direction in micrometer (μm)
+sim_size = (50.0, 10.0)  # size of simulation domain in x direction in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * max(sim_size) / wavelength
@@ -72,15 +72,15 @@ params_gpu = params_cpu.copy()
 params_gpu.update(use_gpu=True)
 
 solvers_names_errors = [
-    [WaveSimSolver, "WaveSim", MemoryError],
-    [MacroMaxSolver, "MacroMax", RuntimeError],
-    [kWaveSolver, "kWave", MemoryError],
     [MeepSolver, "Meep", MemoryError],
+    [kWaveSolver, "kWave", MemoryError],
+    [MacroMaxSolver, "MacroMax", RuntimeError],
+    [WaveSimSolver, "WaveSim", MemoryError],
 ]
 
 runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
-    [params_gpu], solvers_names_errors[:-1]
+    [params_gpu], solvers_names_errors[1:]
 )  # Meep does not support GPU, so we only include it in CPU runs
 run_configs = list(chain(runs_cpu, runs_gpu))
 
@@ -176,7 +176,10 @@ for pixel_size in pixel_sizes:
                 sim_time_list.append(round(sim_time, 4))
             sim_time = np.average(sorted(sim_time_list)[:3])
 
-            figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
+            figname = filename
+            for i in range(len(sim_size)):
+                figname = figname + f"_{int(sim_size[i])}"
+            figname = figname + f"_pxl{pixel_size:.2f}_{s.name}"
 
             # Normalize u to minimize ||s.u - u_ref||^2
             # Optimal scaling factor: s = <u, u_ref> / <u, u>
@@ -197,6 +200,17 @@ for pixel_size in pixel_sizes:
             save_log(filename, data_time)
 
             # Plot and save the results
+            plot_computed_and_reference(
+                u=u[:, u.shape[1] // 2],
+                u_ref=u_ref[:, u_ref.shape[1] // 2],
+                pixel_size=pixel_size,
+                re=re,
+                normalize_u=False,
+                show=False,
+                save=True,
+                filename=figname + "_1D_trace",
+            )
+
             plot_computed_and_reference(
                 u=u.real,
                 u_ref=u_ref.real,

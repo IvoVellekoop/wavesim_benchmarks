@@ -45,13 +45,15 @@ for params, filename in zip([params_vector_mie], filenames):
     solver = solver.reshape(len_, -1)
 
     # Replace solver names with more readable versions (and put CPU/GPU in parentheses)
-    solver = np.where(solver == "WaveSim CPU", "WaveSim (CPU)", solver)
-    solver = np.where(solver == "WaveSim GPU", "WaveSim (GPU)", solver)
-    solver = np.where(solver == "MacroMax CPU", "MacroMax (CPU)", solver)
-    solver = np.where(solver == "MacroMax GPU", "MacroMax (GPU)", solver)
-    # solver = np.where(solver == "kWave CPU", "k-Wave (CPU)", solver)
-    # solver = np.where(solver == "kWave GPU", "k-Wave (GPU)", solver)
+    # (this is also the order in which the solver results are plotted, if needed later
+    # for reference with odering in linetypes, markers, marker facecolors, etc.)
     solver = np.where(solver == "Meep CPU", "Meep (CPU)", solver)
+    # solver = np.where(solver == "TDMS CPU", "TDMS (CPU)", solver)
+    solver = np.where(solver == "MacroMax CPU", "MacroMax (CPU)", solver)
+    solver = np.where(solver == "WaveSim CPU", "WaveSim (CPU)", solver)
+    # solver = np.where(solver == "TDMS GPU", "TDMS (GPU)", solver)
+    solver = np.where(solver == "MacroMax GPU", "MacroMax (GPU)", solver)
+    solver = np.where(solver == "WaveSim GPU", "WaveSim (GPU)", solver)
 
     sim_time = [data[i, 2] for i in range(len(data))]
     sim_time = [sim_time[i].split("Time ", maxsplit=1)[-1] for i in range(len(sim_time))]
@@ -73,13 +75,13 @@ for params, filename in zip([params_vector_mie], filenames):
 
     if plot_memory:
         mem_filenames = [
-            f"{filename}_memory_WaveSim_CPU",
-            f"{filename}_memory_MacroMax_CPU",
-            # f"{filename}_memory_kWave_CPU",
             f"{filename}_memory_Meep_CPU",
-            f"{filename}_memory_WaveSim_GPU",
+            # f"{filename}_memory_TDMS_CPU",
+            f"{filename}_memory_MacroMax_CPU",
+            f"{filename}_memory_WaveSim_CPU",
+            # f"{filename}_memory_TDMS_GPU",
             f"{filename}_memory_MacroMax_GPU",
-            # f"{filename}_memory_kWave_GPU",
+            f"{filename}_memory_WaveSim_GPU",
         ]
 
         assert num_solvers == len(mem_filenames)
@@ -120,33 +122,22 @@ for params, filename in zip([params_vector_mie], filenames):
         memory_usage = None
 
     # list of colours, linetypes, markers, marker facecolors for each solver
-    c_wavesim = "#228833"
-    c_macromax = "#4477AA"
-    c_kwave = "#AA3377"
     c_meep = "#CCBB44"
+    c_tdms = "#AA3377"
+    c_macromax = "#4477AA"
+    c_wavesim = "#228833"
     c_unfilled = "w"  # "none"
-    # c = [c_wavesim, c_macromax, c_kwave, c_meep, c_wavesim, c_macromax, c_kwave]
-    # linestyle = [":", ":", ":", ":", "-", "-", "-"]
-    # marker = ["X", "o", "s", "*", "X", "o", "s"]
-    # facecolors = [
-    #     c_unfilled,
-    #     c_unfilled,
-    #     c_unfilled,
-    #     c_unfilled,
-    #     c_wavesim,
-    #     c_macromax,
-    #     c_kwave,
-    # ]  # keep CPU runs unfilled
-
-    c = [c_wavesim, c_macromax, c_meep, c_wavesim, c_macromax]
-    linestyle = [":", ":", ":", "-", "-"]
-    marker = ["X", "o", "*", "X", "o"]
+    c = [c_meep, c_tdms, c_macromax, c_wavesim, c_tdms, c_macromax, c_wavesim]
+    linestyle = [":", ":", ":", ":", "-", "-", "-"]
+    marker = ["*", "s", "o", "X", "s", "o", "X"]
     facecolors = [
         c_unfilled,
         c_unfilled,
         c_unfilled,
-        c_wavesim,
+        c_unfilled,
+        c_tdms,
         c_macromax,
+        c_wavesim,
     ]  # keep CPU runs unfilled
 
     red = "#EE6677"
@@ -186,6 +177,8 @@ for params, filename in zip([params_vector_mie], filenames):
                 label=solver[0, i],
                 zorder=1,
             )
+
+        handles1, labels1 = axs.get_legend_handles_labels()
 
         # # plot expected (theoretical) curves
         # if idx == 0:  # error (x axis) vs time (y axis)
@@ -239,30 +232,31 @@ for params, filename in zip([params_vector_mie], filenames):
         xmin, xmax = 0.8 * np.nanmin(re), 1.2 * np.nanmax(re)
         ymin, ymax = 0.8 * np.nanmin(plot_y), (1.5 if idx == 0 else 0.8) * np.nanmax(plot_y)
 
-        # highlight the region with insufficient accuracy (relative error high) and add text annotation
-        axs.add_patch(
-            Rectangle(
-                (1e-1 if "mie" in filename else 1e-2, ymin),
-                xmax,
-                ymax,
-                hatch="//",
-                alpha=0.5,
-                edgecolor=red,
-                facecolor="none",
-                linestyle=":",
-                zorder=-1,
+        if np.nanmax(re) > 1e-1:
+            # highlight the region with insufficient accuracy (relative error high) and add text annotation
+            axs.add_patch(
+                Rectangle(
+                    (1e-1 if "mie" in filename else 1e-2, ymin),
+                    xmax,
+                    ymax,
+                    hatch="//",
+                    alpha=0.5,
+                    edgecolor=red,
+                    facecolor="none",
+                    linestyle=":",
+                    zorder=-1,
+                )
             )
-        )
-        axs.text(
-            0.81,
-            0.5,
-            "Insufficient\n accuracy",
-            color=red,
-            horizontalalignment="center",
-            verticalalignment="center",
-            transform=axs.transAxes,
-            bbox=dict(facecolor="white", alpha=0.5, edgecolor="none"),
-        )
+            axs.text(
+                0.81,
+                0.5,
+                "Insufficient\n accuracy",
+                color=red,
+                horizontalalignment="center",
+                verticalalignment="center",
+                transform=axs.transAxes,
+                bbox=dict(facecolor="white", alpha=0.5, edgecolor="none"),
+            )
 
         x_low = 0.7
         x_high = 0.9
@@ -309,15 +303,19 @@ for params, filename in zip([params_vector_mie], filenames):
         axs.grid(True, which="major", linestyle="--", linewidth=0.5)
         axs.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
 
-        # legend1 = fig.legend(title="Solver", loc="outside upper center", bbox_to_anchor=(0.5, 1.13), ncols=2)
-        legend1 = fig.legend(loc="outside upper center", bbox_to_anchor=(0.5, 1.09), ncols=2)
+        # Adding an empty legend entry so that the CPU and GPU labels of solvers are on the same row in the two legend columns
+        handles1.insert(4, plt.plot([], [], color=(0, 0, 0, 0), label=" ")[0])
+        labels1.insert(4, "")
+
+        # legend1 = fig.legend(handles1, labels1, title="Solver", loc="outside upper center", bbox_to_anchor=(0.5, 1.13), ncols=2)
+        legend1 = fig.legend(handles1, labels1, loc="outside upper center", bbox_to_anchor=(0.5, 1.09), ncols=2)
         fig.add_artist(legend1)
 
         # produce a legend with a cross-section of sizes from the scatter
-        handles, _ = scatter.legend_elements(prop="sizes", alpha=0.6, num=len(ppw[:, 0]) + 1)
+        handles2, _ = scatter.legend_elements(prop="sizes", alpha=0.6, num=len(ppw[:, 0]) + 1)
         labels = ppw[:, 0]
         legend2 = fig.legend(
-            handles,
+            handles2,
             labels,
             title="Points per\nwavelength",
             loc="outside upper center",

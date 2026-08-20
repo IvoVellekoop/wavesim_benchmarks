@@ -3,7 +3,7 @@ function [Nt, Nt_extra, path, u_time] = setup_kwave_simulation( ...
     wavelength, ...
     pixel_size, ...
     sources, ...
-    permittivity, ...
+    light_speed, ...
     pseudo_propagation_distance, ...
     PMLSize, ...
     dimensions, ...
@@ -24,7 +24,7 @@ sim_size = double(sim_size);
 wavelength = double(wavelength);
 pixel_size = double(pixel_size);
 sources = double(sources);
-permittivity = double(permittivity);
+light_speed = double(light_speed);
 pseudo_propagation_distance = double(pseudo_propagation_distance);
 
 %% to get the full pathname to the root directory in the k-Wave Toolbox
@@ -60,9 +60,9 @@ num_periods_record = 12;  % number of extra periods to record beyond steady stat
 PPP = ppw / 0.3;  % points per period (default cfl = 0.3)
 
 %% Optical parameters
-medium.sound_speed = permittivity;    % [m/s]
-medium.density = ones(size(permittivity));
-min_speed = min(permittivity, [], "all");  % minimum speed (maximum refractive index) in the medium, which determines the dt and t_end
+medium.sound_speed = light_speed;    % [m/s] defined as c_ref / refractive_index, where c_ref is the speed of light in vacuum
+medium.density = ones(size(light_speed));
+min_speed = min(light_speed, [], "all");  % minimum speed (maximum refractive index) in the medium, which determines the dt and t_end
 f0 = min_speed / wavelength;  % center frequency in Hz
 
 %% Time parameters - need enough time for steady state and good temporal resolution

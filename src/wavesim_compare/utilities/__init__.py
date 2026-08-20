@@ -12,6 +12,7 @@ from .utilities import (
     create_mie_source,
     analytical_solution,
     analytical_solution_2d,
+    analytical_solution_vector,
     max_abs_error,
     relative_error,
     normalize,

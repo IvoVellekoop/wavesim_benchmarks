@@ -284,7 +284,7 @@ def analytical_solution(x: Sequence[float], wavelength: float):
             )
         )  # diffracted wave due to the finite pixel size, which can be expressed in terms of exponential integral functions
     small = np.abs(k * x) < 1.0e-10  # special case for values close to 0
-    u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0.
+    u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0
     return u_theory
 
 
@@ -311,7 +311,66 @@ def analytical_solution_2d(x: Sequence[float], y: Sequence[float], wavelength: f
         1.0j * hx / (2 * k) * np.exp(1.0j * k * x[:, None]) * np.ones_like(y)[None, :]
     )  # plane wave solution (with prefactor to account for pixel size)
     small = np.abs(k * x[:, None] * np.ones_like(y)[None, :]) < 1.0e-10  # special case for values close to 0
-    u_theory[small] = 1.0j * hx / (2 * k) * (1 + 2j * np.arctanh(hx * k / np.pi) / np.pi)  # exact value at 0.
+    u_theory[small] = 1.0j * hx / (2 * k) * (1 + 2j * np.arctanh(hx * k / np.pi) / np.pi)  # exact value at 0
+    return u_theory.astype(np.complex64)
+
+
+def analytical_solution_vector(
+    x: Sequence[float],
+    y: Sequence[float],
+    wavelength: float,
+    polarization: float = 1,
+    z: Sequence[float] | None = None,
+):
+    """Analytic vector (Maxwell) plane-wave solution in freespace.
+
+    Works for 2D (x,y) or 3D (x,y,z) grids. The plane wave propagates in +x with a chosen transverse polarization (x=0, y=1, z=2). Returns an array with last dimension size 3 for (Ex,Ey,Ez).
+
+    Args:
+        x: 1D array of x-positions (equally spaced and increasing)
+        y: 1D array of y-positions (equally spaced and increasing)
+        wavelength: Wavelength in micrometers
+        polarization: 1 for 'y' or 2 for 'z' (transverse). 0 for 'x' allowed for completeness.
+        z: Optional 1D array of z-positions. If provided returns a 4D array (nx,ny,nz,3),
+           otherwise a 3D array (nx,ny,3).
+    Returns:
+        E_theory: complex64 array of shape (nx,ny,3) or (nx,ny,nz,3)
+    """
+    x = np.asarray(x)
+    y = np.asarray(y)
+    hx = np.abs(x[1] - x[0]) if len(x) > 1 else 1.0
+    k = 2.0 * np.pi / wavelength
+
+    if polarization == 1:  # y
+        vec = np.array([0.0 + 0.0j, 1.0 + 0.0j, 0.0 + 0.0j], dtype=np.complex64)
+    elif polarization == 2:  # z
+        vec = np.array([0.0 + 0.0j, 0.0 + 0.0j, 1.0 + 0.0j], dtype=np.complex64)
+    elif polarization == 0:  # x
+        vec = np.array([1.0 + 0.0j, 0.0 + 0.0j, 0.0 + 0.0j], dtype=np.complex64)
+    else:
+        raise ValueError("polarization must be 'y', 'z', or 'x'")
+
+    prefactor = 1.0j * hx / (2 * k)  # prefactor to account for pixel size
+
+    if z is None:  # 2D: (nx, ny, 3)
+        phase = np.exp(1.0j * k * x[:, None]) * np.ones_like(y)[None, :]
+        u_theory = (prefactor * phase)[:, :, None] * vec[None, None, :]
+        small = np.abs(k * x[:, None] * np.ones_like(y)[None, :]) < 1.0e-10  # special case for values close to 0
+        if np.any(small):
+            exact_val = prefactor * (1 + 2j * np.arctanh(hx * k / np.pi) / np.pi)
+            u_theory[small, :] = exact_val * vec  # exact value at 0
+    else:
+        # 3D: (nx, ny, nz, 3). plane wave depends only on x for propagation in +x
+        z = np.asarray(z)
+        phase = np.exp(1.0j * k * x[:, None, None]) * np.ones_like(y)[None, :, None] * np.ones_like(z)[None, None, :]
+        u_theory = (prefactor * phase)[:, :, :, None] * vec[None, None, None, :]
+        small = (
+            np.abs(k * x[:, None, None] * np.ones_like(y)[None, :, None] * np.ones_like(z)[None, None, :]) < 1.0e-10
+        )  # special case for values close to 0
+        if np.any(small):
+            exact_val = prefactor * (1 + 2j * np.arctanh(hx * k / np.pi) / np.pi)
+            u_theory[small, :] = exact_val * vec  # exact value at 0
+
     return u_theory.astype(np.complex64)
 
 

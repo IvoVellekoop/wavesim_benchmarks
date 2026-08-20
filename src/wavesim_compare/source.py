@@ -2,7 +2,6 @@ import meep as mp
 import numpy as np
 from typing import Sequence
 from dataclasses import dataclass
-from wavesim.engine import CupyArray, NumpyArray, SparseArray
 from wavesim.engine.index_utils import shape_like
 from wavesim.utilities.create_source import (
     point_source,
@@ -11,6 +10,8 @@ from wavesim.utilities.create_source import (
     check_source_parameters,
     polarization_,
 )
+from wavesim.engine import SparseArray
+from wavesim.engine.array import Backend
 from .utilities import um
 
 mp.verbosity(0)
@@ -44,7 +45,7 @@ class Source:
         wavelength: float,
         pixel_size: float,
         n_size: shape_like,
-        factory: NumpyArray | CupyArray,
+        backend: Backend,
         roi: shape_like,
         position: Sequence[float] | None = None,
         shape: int | float | shape_like | None = None,
@@ -116,7 +117,9 @@ class Source:
             # Add polarization dimension to the following variables
             top_left = [0] + top_left
             shape = (3,) + shape
-        data = [factory(source_values, dtype=np.complex64)]
+
+        data = [backend.allocate(source_values)]
+        # data = [factory(source_values, dtype=np.complex64)]  # with wavesim_old (then also import SparseArray from wavesim_old?)
         positions = [np.asarray(source_position) + np.asarray(top_left)]
         return SparseArray(data, at=positions, shape=shape)
 
@@ -125,13 +128,13 @@ class Source:
         wavelength: float,
         pixel_size: float,
         n_size: shape_like,
-        factory: NumpyArray | CupyArray,
+        backend: Backend,
         roi: shape_like,
     ):
         position = np.asarray(self.position)
         position[self.vectorial :] = position[self.vectorial :] * um
         shape = np.array(self.shape) * um if self.shape is not None else self.shape
-        return self.generate_source(wavelength, pixel_size, n_size, factory, roi, position, shape).gather().squeeze()
+        return self.generate_source(wavelength, pixel_size, n_size, backend, roi, position, shape).gather().squeeze()
 
     def generate_source_meep(
         self,

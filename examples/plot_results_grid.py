@@ -46,12 +46,12 @@ for pixel_size in pixel_sizes:
 
     # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
     s_ = default_timer()
-    u_ref_list.append(
-        get_matscat_solution(cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r, sphere=False)[
-            2, ..., 0
-        ]
-    )  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
+    u_ref = get_matscat_solution(cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r, sphere=False)[
+        2, ..., 0
+    ]  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
     print(f"MatScat solution in {default_timer() - s_:.2f} s")
+    np.save(f"{filename}_pxl{pixel_size:.2f}_analytical", u_ref)
+    u_ref_list.append(u_ref)
 
     wavesim_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_WaveSim.npy", mmap_mode="r"))
     macromax_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_MacroMax.npy", mmap_mode="r"))

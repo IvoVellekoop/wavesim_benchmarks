@@ -10,7 +10,7 @@ from timeit import default_timer
 from itertools import chain, product
 from torch.cuda import max_memory_allocated
 
-from wavesim_compare import Source, WaveSimSolver, MacroMaxSolver, kWaveSolver, MeepSolver
+from wavesim_compare import Source, MeepSolver, kWaveSolver, MacroMaxSolver, WaveSimSolver
 from wavesim_compare.utilities import (
     create_cylinder,
     create_mie_source,
@@ -69,15 +69,15 @@ params_gpu = params_cpu.copy()
 params_gpu.update(use_gpu=True)
 
 solvers_names_errors = [
-    [WaveSimSolver, "WaveSim", MemoryError],
-    [MacroMaxSolver, "MacroMax", RuntimeError],
-    [kWaveSolver, "kWave", MemoryError],
     [MeepSolver, "Meep", MemoryError],
+    [kWaveSolver, "kWave", MemoryError],
+    [MacroMaxSolver, "MacroMax", RuntimeError],
+    [WaveSimSolver, "WaveSim", MemoryError],
 ]
 
 runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
-    [params_gpu], solvers_names_errors[:-1]
+    [params_gpu], solvers_names_errors[1:]
 )  # Meep does not support GPU, so we only include it in CPU runs
 run_configs = list(chain(runs_cpu, runs_gpu))
 

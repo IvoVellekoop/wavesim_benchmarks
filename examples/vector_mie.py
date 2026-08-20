@@ -11,7 +11,7 @@ from itertools import chain, product
 from torch.cuda import max_memory_allocated
 from wavesim.utilities import sphere_permittivity
 
-from wavesim_compare import Source, WaveSimSolver, MacroMaxSolver, MeepSolver
+from wavesim_compare import Source, MeepSolver, TDMSSolver, MacroMaxSolver, WaveSimSolver
 from wavesim_compare.utilities import (
     create_mie_source,
     get_matscat_solution,
@@ -66,14 +66,15 @@ params_gpu = params_cpu.copy()
 params_gpu.update(use_gpu=True)
 
 solvers_names_errors = [
+    [MeepSolver, "Meep", MemoryError],
+    # [TDMSSolver, "TDMS", MemoryError],
     [MacroMaxSolver, "MacroMax", RuntimeError],
     [WaveSimSolver, "WaveSim", MemoryError],
-    [MeepSolver, "Meep", MemoryError],
 ]
 
 runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
-    [params_gpu], solvers_names_errors[:-1]
+    [params_gpu], solvers_names_errors[1:]
 )  # Meep does not support GPU, so we only include it in CPU runs
 run_configs = list(chain(runs_cpu, runs_gpu))
 
@@ -183,7 +184,7 @@ for pixel_size in pixel_sizes:
             s_bg = solver(pixel_size=pixel_size, permittivity=permittivity_bg, source=source, **params)
 
             sim_time_list = []
-            for _ in range(5):
+            for _ in range(1):
                 results_dict_sphere = s.simulate(
                     alpha=1.0 if name == "WaveSim" else None
                 )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
@@ -199,7 +200,7 @@ for pixel_size in pixel_sizes:
                 sim_time_bg = results_dict_bg["sim_time"]
 
                 sim_time_list.append(round(sim_time_sphere + sim_time_bg, 4))
-            sim_time = np.average(sorted(sim_time_list)[:3])
+            sim_time = np.average(sorted(sim_time_list))  # [:3])
 
             # Subtract background to get the scattered field
             u = u_sphere - u_bg
