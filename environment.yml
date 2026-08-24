@@ -22,6 +22,7 @@ dependencies:
       - macromax  # macromax
       - --extra-index-url https://download.pytorch.org/whl/cu126  # macromax
       - torch  # macromax
-      - --editable ../wavesim_py  # wavesim_old (will be removed eventually)
-      - --editable ../wavesim_py_dev_no_dispatch  # wavesim (will be pypi version later)
+      # - --editable ../wavesim_py  # wavesim_old (will be removed eventually)
+      # - --editable ../wavesim_py_dev_no_dispatch  # wavesim (will be pypi version later)
+      - git+https://github.com/IvoVellekoop/wavesim_py_dev@simplifying-dispatch
       - --editable .  # current package (wavesim_compare)
