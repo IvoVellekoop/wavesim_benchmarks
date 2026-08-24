@@ -336,7 +336,7 @@ class MeepSolver(Solver):
                 roi[i] = slice(None)
 
         u = u[*roi]
-        assert u.shape == self.n_size, f"shape of u {u.shape} != expected output shape {self.n_size}%"
+        assert u.shape == self.n_size, f"shape of u {u.shape} != expected output shape {self.n_size}"
 
         # The factor below gives the best match with the (analytical 1d) solution
         # u *= (-1j * 1e-2 * 0.78)
@@ -827,11 +827,14 @@ class TDMSSolver(Solver):
         self.use_gpu = use_gpu
         self.backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
         self.tdms_path = "../TDMS/tdms/tests/system/data/input_generation/matlab/"
-        self.input_filename = f"examples/{filename}_input"
+        self.input_filename = f"{filename}_input"
         self.output_filename = f"examples/{filename}_output.mat"
 
         # PML size values in pixels for each dimension; 0 for periodic, TDMS default of 10 for non-periodic
-        self.PMLSize = np.array([0.0 if p else 10.0 for p in self.periodic[: self.dimensions]])
+        # self.PMLSize = np.array([0.0 if p else 10.0 for p in self.periodic[: self.dimensions]])
+        self.PMLSize = np.array(
+            [10.0 for _ in self.periodic]
+        )  # PML = 0 give error in TDMS. And any PML size > 0 still gives periodic boundaries?
 
         super().set_permittivity()
         self.refractive_index = np.sqrt(self.permittivity)  # TDMS uses refractive index
@@ -856,50 +859,75 @@ class TDMSSolver(Solver):
             self.wavelength, self.pixel_size, self.refractive_index.shape, self.backend, self.roi
         )
 
+        # Switch the x and z dimensions of the TDMS inputs to get appropriate source propagating in x-direction.
+        # Couldn't properly modify the source instead of this workaround.
+        self.sim_size = np.ascontiguousarray(np.flip(self.sim_size))
+        self.PMLSize = np.ascontiguousarray(np.flip(self.PMLSize))
+
         eng = self._get_eng()
-        self.iterations = eng.setup_tdms_simulation(
+        self.iterations, self.source_file = eng.setup_tdms_simulation(
             self.sim_size,
             self.wavelength,
             self.pixel_size,
-            self.sources,
             self.refractive_index,
-            self.pseudo_propagation_distance,
+            self.pseudo_propagation_distance * um,
             self.PMLSize,
             self.dimensions,
-            self.use_gpu,
             self.input_filename,
             self.tdms_path,
-            self.source,
-            # nargout=1,  # can be varied to get the required outputs
+            nargout=2,
             # stdout=StringIO(),
             # stderr=StringIO(),
         )
 
-        # The pseudo-propagation distance per iteration is an estimate of how far the wave propagates in space per iteration of the solver.
-        # It is used to determine the number of iterations needed to reach the desired pseudo-propagation distance.
-        # The pseudo-propagation distance per iteration is not a fixed value, but rather depends on the specific simulation parameters and the solver being used.
-        # In this implementation, we estimate it based on the decay of the Green's function kernel, which is related to the imaginary part of the complex permittivity (self.solution._Solution__alpha).
-        # The decay length is defined as the distance at which the field amplitude drops to 1/e of its initial value, and we use 2 decay lengths as a conservative estimate for the pseudo-propagation distance per iteration.
-        # This is a heuristic approach and may not be accurate for all cases, but it provides a reasonable starting point for determining the number of iterations needed for convergence.
-        self.ppd_per_iter = (
-            2 * np.pi / (4 * np.max(np.sqrt(self.permittivity)) * np.sqrt(self.dimensions))
-        )  # pseudo-propagation distance in wavelengths per iteration
+        self.iterations = int(self.iterations)
 
-    def simulate(
-        self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
-    ) -> tuple[np.ndarray, int, float]:
+    def simulate(self, **kwargs) -> tuple[np.ndarray, int, float]:
         print(f"Running {self.name}...")
         start = default_timer()
-        run(
-            [
-                "tdms",
-                f"{self.input_filename}",
-                f"{self.output_filename}",
-            ]
-        )
+        run(["tdms", f"{self.input_filename}.mat", f"{self.output_filename}"])  # , stdout=DEVNULL, stderr=DEVNULL)
         sim_time = default_timer() - start
 
-        return results_dict(u, self.iterations, sim_time, peak_memory)
+        with h5py.File(f"{self.output_filename}", "r") as output:
+            if self.source.vectorial:
+                if self.source.polarization == 0:
+                    key = "Ex_out"
+                elif self.source.polarization == 1:
+                    key = "Ey_out"
+                elif self.source.polarization == 2:
+                    key = "Ez_out"
+                else:
+                    raise ValueError("Source vectorial but polarization component incorrect or not defined")
+            else:
+                key = "Ez_out"
+            # print(f"Output component: {key}")
+            u = (output[key]["real"] + 1j * output[key]["imag"]).astype(np.complex64)
+            # u = np.swapaxes(u, 0, -1).squeeze()
+            # for key in list(output.keys()):
+            #     print(output[key])  # , output[key].shape)
+
+        # try:
+        #     # clean up input file(s)
+        #     os.remove(f"{self.input_filename}.mat")
+        #     os.remove(f"{self.input_filename}_parameters.m")
+        #     os.remove(f"{self.input_filename}_material.mat")
+        #     os.remove(f"{self.source_file}.m")
+
+        #     # clean up output file(s)
+        #     os.remove(self.output_filename)
+
+        #     # clean up files created always along with output file
+        #     os.remove("Cvars.mat")
+        #     os.remove("dispersive_aux.mat")
+        #     os.remove("kappa.mat")
+        # except OSError:
+        #     pass  # if files are already removed or cannot be removed, ignore the error
+
+        print(f"TDMS output size: {u.shape}")
+        print(f"Expected size: \t{np.array(self.n_size).astype(int)}")
+        # assert u.shape == self.n_size, f"shape of u {u.shape} != expected output shape {self.n_size}%"
+
+        return results_dict(u, self.iterations, sim_time)
 
     def __del__(self):
         if getattr(self, "eng", None) is not None:

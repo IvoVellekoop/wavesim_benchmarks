@@ -114,6 +114,7 @@ class Source:
             shape += (1,)
 
         if self.vectorial:
+            self.polarization = position[0]
             # Add polarization dimension to the following variables
             top_left = [0] + top_left
             shape = (3,) + shape
