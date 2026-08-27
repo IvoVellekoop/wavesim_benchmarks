@@ -1,0 +1,130 @@
+import wavesim_old
+
+import numpy as np
+from timeit import default_timer
+from typing import Callable, Optional
+from wavesim.engine.index_utils import shape_like
+from wavesim.engine import CupyBackend, NumpyBackend
+from .solver import Solver
+from .source import Source
+from .utilities import results_dict
+
+
+class WaveSimOldSolver(Solver):
+    """WaveSim (old) solver class for v0.2.0a1 with dispatch"""
+
+    def __init__(
+        self,
+        *,
+        sim_size: shape_like,
+        wavelength: float,
+        pixel_size: float,
+        source: Source,
+        boundary_width: float | None = None,
+        medium: str = "custom",
+        refractive_index_medium1: complex = 1.0 + 0j,
+        refractive_index_medium2: complex | None = None,
+        permittivity: np.ndarray | None = None,
+        pseudo_propagation_distance: float | None = None,
+        periodic: tuple[bool, bool, bool] | None = None,
+        use_gpu: bool = True,
+        wrapping_correction: bool = False,
+        **kwargs,
+    ):
+        self.name = "WaveSimOld"
+        print(f"Setting up {self.name}...")
+        for key, value in kwargs.items():
+            setattr(self, key, value)
+        if boundary_width is None:
+            boundary_width = 10 * wavelength  # boundary width in micrometer (μm)
+        super().__init__(
+            medium=medium,
+            sim_size=sim_size,
+            wavelength=wavelength,
+            pixel_size=pixel_size,
+            boundary_width=boundary_width,
+            refractive_index_medium1=refractive_index_medium1,
+            refractive_index_medium2=refractive_index_medium2,
+            permittivity=permittivity,
+            pseudo_propagation_distance=pseudo_propagation_distance,
+            source=source,
+        )
+
+        self.periodic = periodic
+        self.backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
+        self.wrapping_correction = wrapping_correction
+
+        if isinstance(self.n_size, int) or isinstance(self.n_size, float):
+            self.n_size = (self.n_size, 1, 1)
+        elif isinstance(self.n_size, tuple):
+            for _ in range(3 - len(self.n_size)):
+                self.n_size = tuple(self.n_size) + (1,)
+
+        super().set_permittivity()
+        super().pad_permittivity()
+        self.setup_simulation()
+
+    def setup_simulation(self):
+        self.sources = self.source.generate_source(
+            self.wavelength, self.pixel_size, self.permittivity.shape, self.backend, self.roi
+        )
+
+        if self.source.vectorial:
+            domain_ = wavesim_old.maxwelldomain.Maxwell
+            # Add polarization dimension to roi
+            self.roi = (slice(None),) + self.roi
+        else:
+            domain_ = wavesim_old.helmholtzdomain.Helmholtz
+
+        self.periodic = [True, True, True] if not self.wrapping_correction else self.periodic
+
+        self.domain = domain_(
+            permittivity=self.permittivity,
+            pixel_size=self.pixel_size,
+            wavelength=self.wavelength,
+            periodic=self.periodic,
+        )
+
+        # temporary workaround. shift should be a scalar irrespective of ndim.
+        # Update: not linked to ndim, but to vectorial (MaxwellDomain) vs scalar (HelmholtzDomain).
+        # Shift is a scalar for vectorial (Maxwell) and tensor for Helmholtz.
+        # TODO To correct in wavesim_py
+        if self.source.vectorial:
+            k0 = np.sqrt((self.domain.shift - 1) / self.domain.scale).real
+        else:
+            k0 = np.sqrt((self.domain.shift.gather()[0, 0, 0] - 1) / self.domain.scale).real
+        c = self.domain.scale
+        self.ppd_per_iter = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
+
+    def simulate(
+        self,
+        max_iterations: int | None = None,
+        threshold: float = 1.0e-16,
+        crop_boundaries: bool = True,
+        alpha: float = 0.75,
+        callback: Optional[Callable] | None = None,
+    ) -> tuple[np.ndarray, int, float]:
+        print(f"Running {self.name}...")
+        if max_iterations is None:
+            max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
+
+        start = default_timer()
+        u, iterations, _ = wavesim_old.iteration.preconditioned_richardson(
+            self.domain,
+            self.sources,
+            alpha=alpha,
+            max_iterations=max_iterations,
+            threshold=threshold,
+            callback=callback,
+        )
+        sim_time = default_timer() - start
+
+        # crop the field
+        if crop_boundaries:
+            u = u[*self.roi].squeeze()
+
+        # If vectorial (Maxwell), only output the same polarization component as the source
+        if self.source.vectorial:
+            u = u[self.source.position[0], ...]
+
+        return results_dict(u, iterations, sim_time)
