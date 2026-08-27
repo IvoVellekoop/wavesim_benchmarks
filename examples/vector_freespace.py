@@ -75,20 +75,20 @@ params_gpu.update(use_gpu=True)
 
 solvers_names_errors = [
     # [MeepSolver, "Meep", MemoryError],
-    [WaveSimSolver, "WaveSim", MemoryError],
     [TDMSSolver, "TDMS", MemoryError],
+    # [WaveSimSolver, "WaveSim", MemoryError],
     # [MacroMaxSolver, "MacroMax", RuntimeError],
 ]
 
 runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
-    [params_gpu], solvers_names_errors[:-1]
+    [params_gpu], solvers_names_errors[1:]
 )  # Meep does not support GPU, so we only include it in CPU runs
-run_configs = list(chain(runs_cpu, runs_gpu))
+run_configs = list(chain(runs_cpu))  # , runs_gpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.array(
-    [3]
+    [3]  # , 5, 8, 10, 15, 20]
     # np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
 )
 for pixel_size in pixel_sizes:
@@ -188,77 +188,88 @@ for pixel_size in pixel_sizes:
                 sim_time_list.append(round(sim_time, 4))
             sim_time = np.average(sorted(sim_time_list))  # [:3])
 
-            figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
-            # Plot and save the results
-            plt.figure(figsize=(12, 7))
-            plt.subplot(221)
-            plt.imshow(u[:, :, 0].real.T, extent=np.array([0, u.shape[0], u.shape[1], 0]) * pixel_size)
-            plt.colorbar(fraction=0.0315, pad=0.04)
-            plt.xlabel("x")
-            plt.ylabel("y")
-            plt.title("XY")
-
-            plt.subplot(222)
-            plt.imshow(u[0, :, :].real.T, extent=np.array([0, u.shape[1], u.shape[2], 0]) * pixel_size)
-            plt.colorbar(fraction=0.0315, pad=0.04)
-            plt.xlabel("y")
-            plt.ylabel("z")
-            plt.title("YZ")
-
-            plt.subplot(223)
-            plt.imshow(u[:, 0, :].real.T, extent=np.array([0, u.shape[0], u.shape[2], 0]) * pixel_size)
-            plt.colorbar(fraction=0.0315, pad=0.04)
-            plt.xlabel("x")
-            plt.ylabel("z")
-            plt.title("XZ")
-
-            plt.tight_layout()
-            figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
-            plt.savefig(f"{figname}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300)
-            plt.close("all")
-
-            assert u.shape == u_ref.shape, f"shape of u {u.shape} != expected output shape {u_ref.shape}"
-
-            # # Normalize u to minimize ||s.u - u_ref||^2
-            # # Optimal scaling factor: s = <u, u_ref> / <u, u>
-            # scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
-            # u = u * scale_factor
-
-            # # Compute maximum absolute error and relative error with respect to the analytical solution
-            # mae = max_abs_error(u, u_ref)
-            # re = relative_error(u, u_ref)
-
-            # stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; MAE {mae:.2e}; RE {re:.2e}"
-            # print(f"{stats} ({device_used})")
-
-            # # Save log
-            # data_time = (
-            #     f"Solver {s.name} {device_used}; pixel size {pixel_size:.3f}; " + stats + f"; Times {sim_time_list}\n"
-            # )
-            # save_log(filename, data_time)
-
             # figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
             # # Plot and save the results
-            # plot_computed_and_reference(
-            #     u=u[..., 0].real,
-            #     u_ref=u_ref[..., 0].real,
-            #     pixel_size=pixel_size,
-            #     re=re,
-            #     normalize_u=False,
-            #     show=False,
-            #     save=True,
-            #     filename=figname,
-            # )
+            # plt.figure(figsize=(12, 7))
+            # plt.subplot(221)
+            # plt.imshow(u[:, :, 0].real.T, extent=np.array([0, u.shape[0], u.shape[1], 0]) * pixel_size)
+            # plt.colorbar(fraction=0.0315, pad=0.04)
+            # plt.xlabel("x")
+            # plt.ylabel("y")
+            # plt.title("XY")
 
-            # plot_computed_and_reference(
-            #     u=u[..., 0].imag,
-            #     u_ref=u_ref[..., 0].imag,
-            #     pixel_size=pixel_size,
-            #     re=re,
-            #     normalize_u=False,
-            #     show=False,
-            #     save=True,
-            #     filename=figname,
-            # )
-            # # np.save(figname, u)
+            # plt.subplot(222)
+            # plt.imshow(u[0, :, :].real.T, extent=np.array([0, u.shape[1], u.shape[2], 0]) * pixel_size)
+            # plt.colorbar(fraction=0.0315, pad=0.04)
+            # plt.xlabel("y")
+            # plt.ylabel("z")
+            # plt.title("YZ")
+
+            # plt.subplot(223)
+            # plt.imshow(u[:, 0, :].real.T, extent=np.array([0, u.shape[0], u.shape[2], 0]) * pixel_size)
+            # plt.colorbar(fraction=0.0315, pad=0.04)
+            # plt.xlabel("x")
+            # plt.ylabel("z")
+            # plt.title("XZ")
+
+            # plt.tight_layout()
+            # figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
+            # plt.savefig(f"{figname}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300)
+            # plt.close("all")
+
+            # assert u.shape == u_ref.shape, f"shape of u {u.shape} != expected output shape {u_ref.shape}"
+
+            # Normalize u to minimize ||s.u - u_ref||^2
+            # Optimal scaling factor: s = <u, u_ref> / <u, u>
+            scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
+            u = u * scale_factor
+
+            # Compute maximum absolute error and relative error with respect to the analytical solution
+            mae = max_abs_error(u, u_ref)
+            re = relative_error(u, u_ref)
+
+            stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; MAE {mae:.2e}; RE {re:.2e}"
+            print(f"{stats} ({device_used})")
+
+            # Save log
+            data_time = (
+                f"Solver {s.name} {device_used}; pixel size {pixel_size:.3f}; " + stats + f"; Times {sim_time_list}\n"
+            )
+            save_log(filename, data_time)
+
+            figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
+            # Plot and save the results
+            plot_computed_and_reference(
+                u=u[:, u.shape[1] // 2, u.shape[2] // 2],
+                u_ref=u_ref[:, u_ref.shape[1] // 2, u_ref.shape[2] // 2],
+                pixel_size=pixel_size,
+                re=re,
+                normalize_u=False,
+                show=False,
+                save=True,
+                filename=figname + "_1D_trace",
+            )
+
+            plot_computed_and_reference(
+                u=u[..., u.shape[2] // 2].real,
+                u_ref=u_ref[..., u_ref.shape[2] // 2].real,
+                pixel_size=pixel_size,
+                re=re,
+                normalize_u=False,
+                show=False,
+                save=True,
+                filename=figname,
+            )
+
+            plot_computed_and_reference(
+                u=u[..., u.shape[2] // 2].imag,
+                u_ref=u_ref[..., u_ref.shape[2] // 2].imag,
+                pixel_size=pixel_size,
+                re=re,
+                normalize_u=False,
+                show=False,
+                save=True,
+                filename=f"{figname}_im",
+            )
+            # np.save(figname, u)
 print("-" * 100)
