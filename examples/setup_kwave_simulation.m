@@ -16,9 +16,9 @@ if filename == "nargout"
     filename = false;
 end
 
-%% Convert all to double to properly preprocess python inputs. 
-% Otherwise these inputs are formatted as single, 
-% causing small but accumulating errors in the time array and 
+%% Convert all to double to properly preprocess python inputs.
+% Otherwise these inputs are formatted as single,
+% causing small but accumulating errors in the time array and
 % thus the source term (time-varying source that we use in our tests)
 sim_size = double(sim_size);
 wavelength = double(wavelength);
@@ -55,21 +55,23 @@ else
     error('Incorrect number of dimensions. Should be 1, 2, or 3.');
 end
 
-num_periods_record = 12;  % number of extra periods to record beyond steady state 
+num_periods_record = 12;  % number of extra periods to record beyond steady state
 % (to get the Fourier transformed, frequency domain solution)
 PPP = ppw / 0.3;  % points per period (default cfl = 0.3)
 
 %% Optical parameters
 medium.sound_speed = light_speed;    % [m/s] defined as c_ref / refractive_index, where c_ref is the speed of light in vacuum
 medium.density = ones(size(light_speed));
-min_speed = min(light_speed, [], "all");  % minimum speed (maximum refractive index) in the medium, which determines the dt and t_end
-f0 = min_speed / wavelength;  % center frequency in Hz
 
 %% Time parameters - need enough time for steady state and good temporal resolution
-% Time to run the simulation for until steady state, based on the solution 
+% Time to run the simulation for until steady state, based on the solution
 % travelling through the entire domain (once or twice) divided by the (minimum) speed
 % of light in the medium
+min_speed = min(light_speed, [], "all");  % minimum speed (maximum refractive index) in the medium, which determines t_end
 t_end = pseudo_propagation_distance / min_speed;  % in seconds (s)
+
+max_speed = max(light_speed, [], "all");  % maximum speed (minimum refractive index) in the medium, which determines dt
+f0 = max_speed / wavelength;  % center frequency in Hz
 dt = 1 / (f0 * PPP);  % time step in seconds (s)
 if pseudo_propagation_distance == 0
     t_end = dt;
@@ -84,7 +86,7 @@ if pseudo_propagation_distance ~= 0
     t_extra = num_periods_record * PPP * dt;  % in seconds (s)
     Nt_extra = t_extra / dt;
     t_end = t_end + t_extra;  % in seconds (s)
-    
+
     kgrid.makeTime(medium.sound_speed, [], t_end);
 end
 
