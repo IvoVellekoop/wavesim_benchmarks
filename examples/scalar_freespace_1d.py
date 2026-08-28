@@ -74,7 +74,7 @@ solvers_names_errors = [
 
 runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
-    [params_gpu], solvers_names_errors[1:]
+    [params_gpu], [f for f in solvers_names_errors if f[1] != "Meep"]
 )  # Meep does not support GPU, so we only include it in CPU runs
 run_configs = list(chain(runs_cpu, runs_gpu))
 
