@@ -104,9 +104,24 @@ class kWaveSolver(Solver):
         return self.eng
 
     def setup_simulation(self):
-        self.sources = self.source.generate_source_macromax(
-            self.wavelength, self.pixel_size, self.light_speed.shape, self.backend, self.roi
-        ).astype(np.float32)
+        position = np.asarray(self.source.position)
+        position[self.source.vectorial :] = position[self.source.vectorial :] * um
+        shape = np.array(self.source.shape) * um if self.source.shape is not None else self.source.shape
+
+        self.sources = (
+            self.source.generate_source(
+                wavelength=self.wavelength,
+                pixel_size=self.pixel_size,
+                n_size=self.light_speed.shape,
+                roi=self.roi,
+                backend=self.backend,
+                position=position,
+                shape=shape,
+            )
+            .gather()
+            .squeeze()
+            .astype(np.float32)
+        )
 
         try:
             os.remove(self.input_filename)  # clean up input file

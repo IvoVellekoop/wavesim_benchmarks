@@ -1,8 +1,10 @@
 import meep as mp
 import numpy as np
+from typing import Sequence
 from timeit import default_timer
-from wavesim.engine.index_utils import shape_like
 from wavesim.engine import NumpyBackend
+from wavesim.engine.index_utils import shape_like
+from wavesim.utilities.create_source import check_source_parameters
 from .solver import Solver
 from .source import Source
 from .utilities import results_dict
@@ -118,6 +120,7 @@ class MeepSolver(Solver):
         self.set_permittivity()
         super().pad_permittivity()
         self.permittivity = self.permittivity.gather().squeeze()
+        self.roi = (slice(0, None),) * 3
         self.setup_simulation()
 
     def set_permittivity(self):
@@ -164,7 +167,9 @@ class MeepSolver(Solver):
                 ]
 
     def setup_simulation(self):
-        sources = self.source.generate_source_meep(self.wavelength, self.pixel_size, np.asarray(self.n_size))
+        sources, self.component = generate_source_meep(
+            self.source, self.wavelength, self.pixel_size, np.asarray(self.n_size), self.roi
+        )
         self.sim = mp.Simulation(
             cell_size=self.cell_size,
             resolution=self.resolution,
@@ -187,7 +192,7 @@ class MeepSolver(Solver):
         self.sim.restart_fields()
 
         # Take the Fourier transform of Ex using add_dft_fields
-        dft_obj = self.sim.add_dft_fields([self.source.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
+        dft_obj = self.sim.add_dft_fields([self.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
 
         if max_iterations is None:
             max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
@@ -198,7 +203,7 @@ class MeepSolver(Solver):
 
         # Get the electric field data
         # time-domain solver and then dft to get frequency-domain field
-        u = self.sim.get_dft_array(dft_obj, self.source.component, 0)
+        u = self.sim.get_dft_array(dft_obj, self.component, 0)
 
         # The numerical solution has extra length of 1 or 2 voxels in each dimension, which needs to be cropped
         roi = [None] * self.dimensions
@@ -221,3 +226,107 @@ class MeepSolver(Solver):
         iterations = self.sim.timestep()
 
         return results_dict(u, iterations, sim_time)
+
+
+def generate_source_meep(
+    source: Source,
+    wavelength: float,
+    pixel_size: float,
+    n_size: np.ndarray,
+    roi: shape_like,
+    position: Sequence[float] | None = None,
+    shape: int | float | shape_like | None = None,
+    component=mp.Ex,
+):
+
+    sim_size = n_size * pixel_size
+
+    p = source.position[0] if source.vectorial else None
+    position = np.asarray(source.position) if position is None else np.asarray(position)
+    if shape is None:
+        if source.shape is None:
+            if source.source_values is not None:
+                shape = np.asarray(source.source_values.shape) * pixel_size
+        else:
+            shape = np.asarray(source.shape)
+    else:
+        shape = np.asarray(shape)
+
+    check_source_parameters(position=position, shape=source.shape, source_plane=source.source_plane)
+
+    if source.type == "point_source":
+        return [
+            mp.Source(
+                mp.GaussianSource(frequency=1 / wavelength, width=1),  # frequency in micrometer^{-1} (μm^{-1})
+                component=mp.Ex,  # electric field component
+                center=mp.Vector3(sim_size / 2 - position),
+                amplitude=source.amplitude,
+            )
+        ]
+
+    dimensions = len(sim_size)
+    x, y, z = 0, 0, 0
+    if dimensions == 3:
+        x, y, z = -sim_size / 2
+    elif dimensions == 2:
+        x, y = -sim_size / 2
+    elif dimensions == 1:
+        x = -sim_size / 2
+    else:
+        raise ValueError("Invalid dimensionality. Problem should be 1, 2, or 3 dimensional")
+
+    assert source.source_plane is not None, "source_plane must be specified for sources other than 'point_source'"
+    center = mp.Vector3(
+        x=0 if "x" in source.source_plane else x,
+        y=0 if "y" in source.source_plane else y,
+        z=0 if "z" in source.source_plane else z,
+    )
+
+    if source.source_plane == "x":
+        size = mp.Vector3(x=shape if isinstance(shape, (int, float)) or shape.shape == () else shape[0])
+    elif source.source_plane == "y":
+        size = mp.Vector3(y=shape if isinstance(shape, (int, float)) or shape.shape == () else shape[0])
+    elif source.source_plane == "z":
+        size = mp.Vector3(z=shape if isinstance(shape, (int, float)) or shape.shape == () else shape[0])
+    elif source.source_plane == "xy":
+        size = mp.Vector3(x=shape[0], y=shape[1])
+    elif source.source_plane == "yz":
+        size = mp.Vector3(y=shape[0], z=shape[1])
+    elif source.source_plane == "xz":
+        size = mp.Vector3(x=shape[0], z=shape[1])
+
+    if p == 0:
+        component = mp.Ex
+    elif p == 1:
+        component = mp.Ey
+    elif p == 2:
+        component = mp.Ez
+    else:
+        source.vectorial = False
+        if dimensions == 1:
+            component = mp.Ex
+        elif dimensions == 2:
+            component = mp.Ez
+        else:
+            raise ValueError("Invalid polarization axis")
+
+    source_values = source.generate_source(
+        wavelength=wavelength, pixel_size=pixel_size, position=position, n_size=n_size, roi=roi
+    ).gather()
+    if source.vectorial:
+        source_values = source_values[0, ...]
+
+    if not source.vectorial and dimensions == 2:
+        component = mp.Ez
+    else:
+        component = component
+
+    return [
+        mp.Source(
+            mp.ContinuousSource(frequency=1 / wavelength),
+            component=component,
+            center=center,
+            size=size,
+            amp_data=source_values.astype(np.complex128),
+        )
+    ], component

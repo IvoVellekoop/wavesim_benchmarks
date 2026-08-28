@@ -2,6 +2,7 @@ import macromax
 
 import numpy as np
 from timeit import default_timer
+from wavesim.engine.array import Backend
 from wavesim.engine.index_utils import shape_like
 from wavesim.engine import CupyBackend, NumpyBackend
 from .solver import Solver
@@ -76,8 +77,22 @@ class MacroMaxSolver(Solver):
         self.setup_simulation()
 
     def setup_simulation(self):
-        sources = self.source.generate_source_macromax(
-            self.wavelength, self.pixel_size, self.permittivity.shape, self.backend, self.roi
+        position = np.asarray(self.source.position)
+        position[self.source.vectorial :] = position[self.source.vectorial :] * um
+        shape = np.array(self.source.shape) * um if self.source.shape is not None else self.source.shape
+
+        sources = (
+            self.source.generate_source(
+                wavelength=self.wavelength,
+                pixel_size=self.pixel_size,
+                n_size=self.permittivity.shape,
+                roi=self.roi,
+                backend=self.backend,
+                position=position,
+                shape=shape,
+            )
+            .gather()
+            .squeeze()
         )
 
         self.solution = macromax.Solution(

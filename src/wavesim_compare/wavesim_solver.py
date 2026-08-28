@@ -78,7 +78,11 @@ class WaveSimSolver(Solver):
         self.roi = self.medium.roi_slices
 
         self.sources = self.source.generate_source(
-            self.wavelength, self.pixel_size, self.medium.permittivity.shape, self.backend, self.roi
+            wavelength=self.wavelength,
+            pixel_size=self.pixel_size,
+            n_size=self.medium.permittivity.shape,
+            roi=self.roi,
+            backend=self.backend,
         )
 
         if self.source.vectorial:
