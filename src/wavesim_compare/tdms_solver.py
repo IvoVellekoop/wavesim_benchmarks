@@ -150,17 +150,19 @@ class TDMSSolver(Solver):
         min_speed = np.min(self.c_ref / np.abs(self.refractive_index))
         t_end = self.pseudo_propagation_distance / min_speed  # time to run the iterations for, in seconds (s)
         # number of iterations to propagate the distance "self.pseudo_propagation_distance"
-        self.iterations = int(np.ceil(t_end / dt))
+        self.iterations = int(np.ceil(t_end / dt)) * 4  # workaround instead of the option below
+        total_iterations = self.iterations
 
-        # extra periods to run after steady state, to Fourier transform and get the frequency domain solution
-        PPP = self.wavelength / self.pixel_size / cfl  # points per period (default cfl = 0.3)
-        num_periods_record = 12  # number of extra periods to record beyond steady state
-        t_extra = num_periods_record * PPP * dt  # in seconds (s)
-        self.iterations_extra = t_extra / dt
-        t_end = t_end + t_extra  # in seconds (s)
+        # # This option does not work for now, since the 'analyse' runmode in TDMS does not work. So using the above option of 4x the iterations, as the error stays the same beyond that (checked for the vector_freespace.py example. check with other examples too).
+        # # extra periods to run after steady state, to Fourier transform and get the frequency domain solution
+        # PPP = self.wavelength / self.pixel_size / cfl  # points per period (default cfl = 0.3)
+        # num_periods_record = 12  # number of extra periods to record beyond steady state
+        # t_extra = num_periods_record * PPP * dt  # in seconds (s)
+        # self.iterations_extra = t_extra / dt
+        # t_end = t_end + t_extra  # in seconds (s)
 
-        # total iterations to run the simulation for
-        total_iterations = int(np.ceil(t_end / dt))
+        # # total iterations to run the simulation for
+        # total_iterations = int(np.ceil(t_end / dt))
 
         self.parameters_file = self.input_filename + "_parameters.m"
         source_name = self.source.type
