@@ -74,6 +74,9 @@ solvers_names_errors = [
     [MacroMaxSolver, "MacroMax", RuntimeError],
     [WaveSimSolver, "WaveSim", MemoryError],
 ]
+solvers_names_errors = [
+    f for f in solvers_names_errors if f[0] is not None
+]  # filter out solvers that are not installed
 
 runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
@@ -121,10 +124,7 @@ for pixel_size in pixel_sizes:
         ]  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
         print(f"MatScat solution in {default_timer() - s_:.2f} s")
 
-    for i, params_solver_name_error in enumerate(run_configs):
-        params, solver_name_error = params_solver_name_error
-        solver, name, error = solver_name_error
-
+    for i, (params, (solver, name, error)) in enumerate(run_configs):
         if not params["use_gpu"] or name == "Meep":
             device_used = "CPU"
         else:

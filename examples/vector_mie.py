@@ -67,10 +67,13 @@ params_gpu.update(use_gpu=True)
 
 solvers_names_errors = [
     [MeepSolver, "Meep", MemoryError],
-    # [TDMSSolver, "TDMS", MemoryError],
+    [TDMSSolver, "TDMS", MemoryError],
     [MacroMaxSolver, "MacroMax", RuntimeError],
     [WaveSimSolver, "WaveSim", MemoryError],
 ]
+solvers_names_errors = [
+    f for f in solvers_names_errors if f[0] is not None
+]  # filter out solvers that are not installed
 
 runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
@@ -111,10 +114,7 @@ for pixel_size in pixel_sizes:
         ]  # pol for polarization component
         print(f"MatScat solution in {default_timer() - s_:.2f} s")
 
-    for i, params_solver_name_error in enumerate(run_configs):
-        params, solver_name_error = params_solver_name_error
-        solver, name, error = solver_name_error
-
+    for i, (params, (solver, name, error)) in enumerate(run_configs):
         if not params["use_gpu"] or name == "Meep":
             device_used = "CPU"
         else:

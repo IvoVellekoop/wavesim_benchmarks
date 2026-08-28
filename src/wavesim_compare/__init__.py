@@ -1,58 +1,37 @@
 import importlib
+
 from . import utilities
 from .solver import Solver
 from .source import Source
 
-# # , MeepSolver, kWaveSolver, TDMSSolver, MacroMaxSolver, WaveSimSolver
-# def try_import(solver_script: str, solver_name: str):
-#     """Try importing the Solver class for a solver.
 
-#     If the import fails (usually because the solver is not installed),
-#     this function prints a warning and ignores the import
-#     """
-#     try:
-#         importlib.import_module(solver_name, solver_script)
-#     except ImportError:
-#         print(f"{solver_name} not imported")
+def import_optional_solver(module_name: str, class_name: str) -> None:
+    """Import a solver class, or set it as None when unavailable."""
+    try:
+        module = importlib.import_module(f".{module_name}", package=__name__)
+        globals()[class_name] = getattr(module, class_name)
+    except ImportError:
+        print(f"{class_name} not imported")
+        globals()[class_name] = None
 
 
-# solver_pairs = [[".meep_solver", "MeepSolver"], [".kwave_solver", "kWaveSolver"]]
+for module_name, class_name in (
+    ("meep_solver", "MeepSolver"),
+    ("kwave_solver", "kWaveSolver"),
+    ("kwave_python_solver", "kWavePythonSolver"),
+    ("tdms_solver", "TDMSSolver"),
+    ("macromax_solver", "MacroMaxSolver"),
+    ("wavesim_solver", "WaveSimSolver"),
+    ("wavesim_old_solver", "WaveSimOldSolver"),
+):
+    import_optional_solver(module_name, class_name)
 
-# for solver_script, solver_name in solver_pairs:
-#     try_import(solver_script, solver_name)
 
+# Create an empty logs directory if it doesn't exist
+import os
 
-try:
-    from .meep_solver import MeepSolver
-except ImportError:
-    print(f"MeepSolver not imported")
-
-try:
-    from .kwave_solver import kWaveSolver
-except ImportError:
-    print(f"kWaveSolver not imported")
-
-try:
-    from .kwave_python_solver import kWavePythonSolver
-except ImportError:
-    print(f"kWavePythonSolver python not imported")
-
-try:
-    from .tdms_solver import TDMSSolver
-except ImportError:
-    print(f"TDMSSolver not imported")
-
-try:
-    from .macromax_solver import MacroMaxSolver
-except ImportError:
-    print(f"MacroMaxSolver not imported")
-
-try:
-    from .wavesim_solver import WaveSimSolver
-except ImportError:
-    print(f"WaveSimSolver not imported")
-
-try:
-    from .wavesim_old_solver import WaveSimOldSolver
-except ImportError:
-    print(f"WaveSimOldSolver not imported")
+if os.path.basename(os.getcwd()) == "examples":
+    os.chdir("..")
+    os.makedirs("logs", exist_ok=True)
+else:
+    os.makedirs("logs", exist_ok=True)

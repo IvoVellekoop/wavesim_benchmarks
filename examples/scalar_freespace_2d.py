@@ -77,10 +77,14 @@ solvers_names_errors = [
     [MacroMaxSolver, "MacroMax", RuntimeError],
     [WaveSimSolver, "WaveSim", MemoryError],
 ]
+solvers_names_errors = [
+    f for f in solvers_names_errors if f[0] is not None
+]  # filter out solvers that are not installed
+
 
 runs_cpu = product([params_cpu], solvers_names_errors)
 runs_gpu = product(
-    [params_gpu], solvers_names_errors[1:]
+    [params_gpu], solvers_names_errors  # [1:]
 )  # Meep does not support GPU, so we only include it in CPU runs
 run_configs = list(chain(runs_cpu, runs_gpu))
 
@@ -102,10 +106,7 @@ for pixel_size in pixel_sizes:
         c_y = np.arange(num_y) * pixel_size
         u_ref = analytical_solution_2d(c_x, c_y, wavelength)
 
-    for i, params_solver_name_error in enumerate(run_configs):
-        params, solver_name_error = params_solver_name_error
-        solver, name, error = solver_name_error
-
+    for i, (params, (solver, name, error)) in enumerate(run_configs):
         if not params["use_gpu"] or name == "Meep":
             device_used = "CPU"
         else:

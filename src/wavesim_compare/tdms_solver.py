@@ -153,7 +153,10 @@ class TDMSSolver(Solver):
         self.iterations = int(np.ceil(t_end / dt)) * 4  # workaround instead of the option below
         total_iterations = self.iterations
 
-        # # This option does not work for now, since the 'analyse' runmode in TDMS does not work. So using the above option of 4x the iterations, as the error stays the same beyond that (checked for the vector_freespace.py example. check with other examples too).
+        # The below option does not work (for now), since runmode = 'analyse' in TDMS does not work.
+        # So instead using the above option of 4x the iterations, as the error stays the same beyond that
+        # (checked for the vector_freespace.py example. check with other examples too).
+
         # # extra periods to run after steady state, to Fourier transform and get the frequency domain solution
         # PPP = self.wavelength / self.pixel_size / cfl  # points per period (default cfl = 0.3)
         # num_periods_record = 12  # number of extra periods to record beyond steady state
