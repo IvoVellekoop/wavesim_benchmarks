@@ -70,8 +70,8 @@ medium.density = ones(size(light_speed));
 min_speed = min(light_speed, [], "all");  % minimum speed (maximum refractive index) in the medium, which determines t_end
 t_end = pseudo_propagation_distance / min_speed;  % in seconds (s)
 
-max_speed = max(light_speed, [], "all");  % maximum speed (minimum refractive index) in the medium, which determines dt
-f0 = max_speed / wavelength;  % center frequency in Hz
+% max_speed = max(light_speed, [], "all");  % maximum speed (minimum refractive index) in the medium, which determines dt
+f0 = min_speed / wavelength;  % center frequency in Hz
 dt = 1 / (f0 * PPP);  % time step in seconds (s)
 if pseudo_propagation_distance == 0
     t_end = dt;
