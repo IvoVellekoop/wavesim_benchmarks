@@ -44,13 +44,19 @@ for pixel_size in pixel_sizes:
         (*n_size, n_size[0]), pixel_size, cylinder_radius, n_cylinder**2, n_background**2
     )
 
-    # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
-    s_ = default_timer()
-    u_ref = get_matscat_solution(cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r, sphere=False)[
-        2, ..., 0
-    ]  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
-    print(f"MatScat solution in {default_timer() - s_:.2f} s")
-    np.save(f"{filename}_pxl{pixel_size:.2f}_analytical", u_ref)
+    # Analytical solution: Load or run and get
+    try:
+        u_ref = np.load(f"logs/{filename}_pxl{pixel_size:.2f}_analytical.npy", mmap_mode="r")
+    except:
+        # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
+        s_ = default_timer()
+        u_ref = get_matscat_solution(
+            cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r, sphere=False
+        )[
+            2, ..., 0
+        ]  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
+        print(f"MatScat solution in {default_timer() - s_:.2f} s")
+        np.save(f"logs/{filename}_pxl{pixel_size:.2f}_analytical", u_ref)
     u_ref_list.append(u_ref)
 
     wavesim_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_WaveSim.npy", mmap_mode="r"))
@@ -67,6 +73,23 @@ fig = plt.figure(figsize=(12, 7), constrained_layout=True)
 subfigs = fig.subfigures(nrows=2, ncols=1, height_ratios=[0.87, 1], hspace=-5)
 
 extent = [-sim_size[0] / 2, sim_size[0] / 2, -sim_size[1] / 2, sim_size[1] / 2]
+
+diff_list = []
+for row, _ in enumerate(subfigs):
+    diff_list.append(
+        [
+            np.abs(meep_list[row] - u_ref_list[row]).min(),
+            np.abs(meep_list[row] - u_ref_list[row]).max(),
+            np.abs(kwave_list[row] - u_ref_list[row]).min(),
+            np.abs(kwave_list[row] - u_ref_list[row]).max(),
+            np.abs(macromax_list[row] - u_ref_list[row]).min(),
+            np.abs(macromax_list[row] - u_ref_list[row]).max(),
+            np.abs(wavesim_list[row] - u_ref_list[row]).min(),
+            np.abs(wavesim_list[row] - u_ref_list[row]).max(),
+        ]
+    )
+norm = colors.Normalize(vmin=np.min(diff_list), vmax=np.max(diff_list))
+colorizer_ = colorizer.Colorizer(norm=norm, cmap="hot")
 
 data_list = [None] * 4
 diff_list = [None] * 4
@@ -86,8 +109,6 @@ for row, subfig in enumerate(subfigs):
         np.abs(macromax_list[row] - u_ref_list[row]),
         np.abs(wavesim_list[row] - u_ref_list[row]),
     ]
-    norm = colors.Normalize(vmin=np.min(diff_list), vmax=np.max(diff_list))
-    colorizer_ = colorizer.Colorizer(norm=norm, cmap="hot")
 
     im0 = axs[0].imshow(
         np.abs(u_ref_list[row]),
