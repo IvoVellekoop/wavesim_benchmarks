@@ -91,8 +91,7 @@ run_configs = list(chain(runs_cpu, runs_gpu))
 
 # Loop over params dict-solver combinations over pixel_sizes
 pixel_sizes = wavelength / np.array(
-    [3]  # , 5, 8, 10, 15, 20]
-    # np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
+    np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
 )
 for pixel_size in pixel_sizes:
     ppw = np.round(wavelength / pixel_size).astype(int)
@@ -178,7 +177,7 @@ for pixel_size in pixel_sizes:
             s = solver(pixel_size=pixel_size, **params)
 
             sim_time_list = []
-            for _ in range(1):
+            for _ in range(5):
                 results_dict = s.simulate(
                     alpha=1.0 if name == "WaveSim" else None
                 )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
@@ -186,38 +185,7 @@ for pixel_size in pixel_sizes:
                 iterations = results_dict["iterations"]
                 sim_time = results_dict["sim_time"]
                 sim_time_list.append(round(sim_time, 4))
-            sim_time = np.average(sorted(sim_time_list))  # [:3])
-
-            # figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
-            # # Plot and save the results
-            # plt.figure(figsize=(12, 7))
-            # plt.subplot(221)
-            # plt.imshow(u[:, :, 0].real.T, extent=np.array([0, u.shape[0], u.shape[1], 0]) * pixel_size)
-            # plt.colorbar(fraction=0.0315, pad=0.04)
-            # plt.xlabel("x")
-            # plt.ylabel("y")
-            # plt.title("XY")
-
-            # plt.subplot(222)
-            # plt.imshow(u[0, :, :].real.T, extent=np.array([0, u.shape[1], u.shape[2], 0]) * pixel_size)
-            # plt.colorbar(fraction=0.0315, pad=0.04)
-            # plt.xlabel("y")
-            # plt.ylabel("z")
-            # plt.title("YZ")
-
-            # plt.subplot(223)
-            # plt.imshow(u[:, 0, :].real.T, extent=np.array([0, u.shape[0], u.shape[2], 0]) * pixel_size)
-            # plt.colorbar(fraction=0.0315, pad=0.04)
-            # plt.xlabel("x")
-            # plt.ylabel("z")
-            # plt.title("XZ")
-
-            # plt.tight_layout()
-            # figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
-            # plt.savefig(f"{figname}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300)
-            # plt.close("all")
-
-            # assert u.shape == u_ref.shape, f"shape of u {u.shape} != expected output shape {u_ref.shape}"
+            sim_time = np.average(sorted(sim_time_list)[:3])
 
             # Normalize u to minimize ||s.u - u_ref||^2
             # Optimal scaling factor: s = <u, u_ref> / <u, u>
