@@ -2,6 +2,7 @@ import os
 import h5py
 import numpy as np
 from io import StringIO
+from typing import Sequence
 from scipy.io import savemat
 from timeit import default_timer
 from subprocess import run, DEVNULL
@@ -64,6 +65,7 @@ class TDMSSolver(Solver):
 
         if len(self.sim_size) == 2:
             self.dimensions = 2
+            raise NotImplementedError("TDMS 2D solver not implemented yet. Only 3D solver is implemented.")
         elif len(self.sim_size) == 3:
             self.dimensions = 3
         else:
@@ -102,10 +104,6 @@ class TDMSSolver(Solver):
         return self.eng
 
     def setup_simulation(self):
-        self.sources = self.source.generate_source_macromax(
-            self.wavelength, self.pixel_size, self.refractive_index.shape, self.backend, self.roi
-        )
-
         # Switch the x and z dimensions of the TDMS inputs to get appropriate source propagating in x-direction.
         # Couldn't properly modify the source instead of this workaround.
         sim_size = np.ascontiguousarray(np.flip(self.sim_size))
@@ -170,7 +168,19 @@ class TDMSSolver(Solver):
         self.parameters_file = self.input_filename + "_parameters.m"
         source_name = self.source.type
         self.source_file = source_name + ".m"
+        self.source_data_file = source_name + "_data.mat"
         self.material_file = self.input_filename + "_material_file.mat"
+
+        sources = generate_source_tdms(
+            self.source, self.wavelength, self.pixel_size, self.refractive_index.shape, self.roi
+        ).T  # transpose to match TDMS input shape (z, y, x) instead of (x, y, z)
+
+        # Pad with PML size (+1 voxel on each side, as above) in every axis to match proper source input size for TDMS
+        sources = np.pad(sources, pad_width=int(self.PMLSize[0] + 1), mode="edge")
+
+        # Add 1 voxel to each axis (TDMS adds this 1 voxel somewhere)
+        sources = np.pad(sources, pad_width=(1, 0), mode="edge")
+        savemat(self.source_data_file, {"source": sources})
 
         unique_indices, inverse = np.unique(self.refractive_index, return_inverse=True)
         material_matrix = np.zeros((unique_indices.size, 11), dtype=np.complex64)
@@ -277,16 +287,20 @@ Dzu = %d;
                 )
             )
         with open(self.source_file, "w") as file:
-            if source_name == "plane_wave":
-                file.write("""function [E] = plane_wave(X,Y,Z)
+            file.write("""function [E] = %s(X,Y,Z)
                 %% Auto-generated TDMS plane wave source file
+                data = load('%s');
                 [y1, z1] = size(X);
+                assert(isequal(size(X), size(data.source)), 'Source data size does not match the expected size');
                 E = cell(1, 3);
                 E{1} = zeros(y1, z1);
                 E{2} = ones(y1, z1);
                 E{3} = zeros(y1, z1);
+
+                E{2} = data.source;
+
                 end
-                """)
+                """ % (source_name, self.source_data_file))
 
         # Use iteratefdtd_matrix to setup the input file(s).
         eng = self._get_eng()
@@ -329,6 +343,7 @@ Dzu = %d;
             os.remove(f"{self.input_filename}.mat")
             os.remove(self.material_file)
             os.remove(self.source_file)
+            os.remove(self.source_data_file)
 
             # clean up output file(s)
             os.remove(f"{self.output_filename}.mat")
@@ -350,3 +365,46 @@ Dzu = %d;
                 self.eng.quit()
             except Exception:
                 pass
+
+
+def generate_source_tdms(
+    source: Source,
+    wavelength: float,
+    pixel_size: float,
+    n_size: shape_like,
+    roi: shape_like,
+    position: Sequence[float] | None = None,
+    shape: int | float | shape_like | None = None,
+) -> np.ndarray:
+    """Generate the source for TDMS solver."""
+    position = np.asarray(source.position)
+    position[source.vectorial :] = position[source.vectorial :] * um
+    shape = np.array(source.shape) * um if source.shape is not None else source.shape
+
+    sources = source.generate_source(
+        wavelength=wavelength,
+        pixel_size=pixel_size,
+        n_size=n_size,
+        roi=roi,
+        position=position,
+        shape=shape,
+    )
+
+    if source.vectorial:
+        sources = sources[source.polarization, :, :, :]
+        position_ = position[source.vectorial :]
+
+    if source.source_plane == "x":
+        sources = sources[:, position_[1]]
+    elif source.source_plane == "y":
+        sources = sources[position_[0], :]
+    elif source.source_plane == "z":
+        sources = sources[:, :, position_[2]]
+    elif source.source_plane == "xy":
+        sources = sources[:, :, position_[2]]
+    elif source.source_plane == "xz":
+        sources = sources[:, position_[1], :]
+    elif source.source_plane == "yz":
+        sources = sources[position_[0], :, :]
+
+    return sources.gather().squeeze()
