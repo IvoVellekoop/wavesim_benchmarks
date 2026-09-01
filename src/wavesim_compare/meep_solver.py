@@ -314,7 +314,7 @@ def generate_source_meep(
         wavelength=wavelength, pixel_size=pixel_size, position=position, n_size=n_size, roi=roi
     ).gather()
     if source.vectorial:
-        source_values = source_values[0, ...]
+        source_values = source_values[p, ...]
 
     if not source.vectorial and dimensions == 2:
         component = mp.Ez
