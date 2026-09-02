@@ -239,5 +239,5 @@ for pixel_size in pixel_sizes:
                 save=True,
                 filename=f"{figname}_im",
             )
-            # np.save(figname, u)
+            np.save(figname, u)
 print("-" * 100)

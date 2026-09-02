@@ -104,10 +104,19 @@ class TDMSSolver(Solver):
         return self.eng
 
     def setup_simulation(self):
-        # Switch the x and z dimensions of the TDMS inputs to get appropriate source propagating in x-direction.
-        # Couldn't properly modify the source instead of this workaround.
-        sim_size = np.ascontiguousarray(np.flip(self.sim_size))
-        pml_size = np.ascontiguousarray(np.flip(self.PMLSize))
+        if self.source.source_plane == "yz":
+            # Switch the x and z dimensions of the TDMS inputs to get appropriate source propagating in x-direction.
+            # Couldn't properly modify the source instead of this workaround.
+            # And the source still needs to be transposed in this case
+            sim_size = np.ascontiguousarray(np.flip(self.sim_size))
+            pml_size = np.ascontiguousarray(np.flip(self.PMLSize))
+        elif self.source.source_plane == "xy":
+            sim_size = self.sim_size
+            pml_size = self.PMLSize
+        else:
+            raise NotImplementedError(
+                f"Source plane {self.source.source_plane} not implemented yet. Only 'yz' and 'xy' planes are implemented."
+            )
 
         if self.dimensions not in (2, 3):
             raise ValueError(f"Incorrect number of dimensions ({self.dimensions}). Should be 2 (TE or TM mode), or 3.")
@@ -122,12 +131,10 @@ class TDMSSolver(Solver):
             J = 0
             dimension = "TE"
             pml_size = (pml_size[0], 0.0, pml_size[1])
-            material_shape = (I, 1, K)
         elif self.dimensions == 3:
             I, J, K = n_size + (2, 2, 2)  # Add two voxels in every axis so that TDMS output size matches expected size
             dimension = "3"
             pml_size = tuple(pml_size)
-            material_shape = (I, J, K)
         else:
             raise ValueError(f"Incorrect number of dimensions ({self.dimensions}). Should be 2 (TE or TM mode), or 3.")
 
@@ -167,30 +174,61 @@ class TDMSSolver(Solver):
 
         self.parameters_file = self.input_filename + "_parameters.m"
         source_name = self.source.type
-        self.source_file = source_name + ".m"
-        self.source_data_file = source_name + "_data.mat"
+        self.source_file = "examples/" + source_name + ".m"
+        self.source_data_file = "examples/" + source_name + "_data.mat"
         self.material_file = self.input_filename + "_material_file.mat"
 
         sources = generate_source_tdms(
             self.source, self.wavelength, self.pixel_size, self.refractive_index.shape, self.roi
-        ).T  # transpose to match TDMS input shape (z, y, x) instead of (x, y, z)
+        )
 
-        # Pad with PML size (+1 voxel on each side, as above) in every axis to match proper source input size for TDMS
-        sources = np.pad(sources, pad_width=int(self.PMLSize[0] + 1), mode="edge")
+        if self.source.source_plane == "yz":
+            sources = sources.T  # transpose to match TDMS input shape (z, y, x) instead of (x, y, z)
+        elif self.source.source_plane == "xy":
+            # Do nothing
+            pass
+        else:
+            raise NotImplementedError(
+                f"Source plane {self.source.source_plane} not implemented yet. Only 'yz' and 'xy' planes are implemented."
+            )
+
+        # Pad with PML size in every axis to match proper source input size for TDMS
+        sources = np.pad(sources, pad_width=int(self.PMLSize[0]), mode="edge")
+
+        # Pad with two voxels in the beginning of each axis to match proper source input size for TDMS
+        sources = np.pad(sources, pad_width=(2, 0), mode="edge")
 
         # Add 1 voxel to each axis (TDMS adds this 1 voxel somewhere)
-        sources = np.pad(sources, pad_width=(1, 0), mode="edge")
+        sources = np.pad(sources, pad_width=(0, 1), mode="edge")
         savemat(self.source_data_file, {"source": sources})
 
-        unique_indices, inverse = np.unique(self.refractive_index, return_inverse=True)
-        material_matrix = np.zeros((unique_indices.size, 11), dtype=np.complex64)
-        material_matrix[:, 0] = np.arange(1, unique_indices.size + 1)
-        material_matrix[:, 1] = unique_indices**2
-        material_matrix[:, 2] = 1
-        # composition_matrix = np.zeros(material_shape + (unique_indices.size,))
-        # composition_matrix.reshape(-1, unique_indices.size)[np.arange(inverse.size), inverse] = 1
+        # Get the sorted unique values (unique_array) and the indices of the unique values to reconstruct the original array from the unique array (unique_inverse)
+        refractive_index_padded = np.pad(
+            self.refractive_index, pad_width=(2, 0), mode="edge"
+        )  # Pad with 1 voxel on each side to match TDMS input size
+        unique_array, unique_inverse = np.unique(refractive_index_padded, return_inverse=True)
+
+        # Material matrix has 11 columns
+        # [0: material_id,
+        # 1: refractive_index^2, or real part of the relative permittivity,
+        # 2: mu_r, magnetic permeability (always 1 in our case),
+        # 3-10: unused]
+        # each row of material matrix corresponds to a unique material in the simulation domain
+        material_matrix = np.zeros((unique_array.size, 11), dtype=float)
+        material_matrix[:, 0] = np.arange(1, unique_array.size + 1)  # material_id
+        material_matrix[:, 1] = unique_array**2  # refractive_index^2, or real part of the relative permittivity
+        material_matrix[:, 2] = 1  # mu_r, magnetic permeability
+
+        # Composition matrix is an array of shape (number of voxels) x 4
+        # Each row of the matrix has the form [x_index, y_index, z_index, material_id] for each voxel in the simulation domain. Remember that this should follow MATLAB indexing
         if self.medium == "homogeneous":
             composition_matrix = []
+        else:
+            composition_matrix = np.zeros((unique_inverse.size, 4), dtype=float)
+            composition_matrix[:, 0] = np.repeat(np.arange(1, I + 1), J * K)  # x_index (1-indexed)
+            composition_matrix[:, 1] = np.tile(np.repeat(np.arange(1, J + 1), K), I)  # y_index (1-indexed)
+            composition_matrix[:, 2] = np.tile(np.arange(1, K + 1), I * J)  # z_index (1-indexed)
+            composition_matrix[:, 3] = unique_inverse.ravel() + 1  # material_id
         savemat(self.material_file, {"material_matrix": material_matrix, "composition_matrix": composition_matrix})
 
         # define elements of cell array outputs_array
@@ -259,7 +297,7 @@ Dzu = %d;
                     I,
                     J,
                     K,
-                    np.min(unique_indices**2),
+                    np.min(unique_array**2),
                     self.pixel_size,
                     self.pixel_size,
                     self.pixel_size,
@@ -288,19 +326,19 @@ Dzu = %d;
             )
         with open(self.source_file, "w") as file:
             file.write("""function [E] = %s(X,Y,Z)
-                %% Auto-generated TDMS plane wave source file
-                data = load('%s');
-                [y1, z1] = size(X);
-                assert(isequal(size(X), size(data.source)), 'Source data size does not match the expected size');
-                E = cell(1, 3);
-                E{1} = zeros(y1, z1);
-                E{2} = ones(y1, z1);
-                E{3} = zeros(y1, z1);
+%% Auto-generated TDMS plane wave source file
+data = load('%s');
+[y1, z1] = size(X);
+assert(isequal(size(X), size(data.source)), 'Source data size does not match the expected size');
+E = cell(1, 3);
+E{1} = zeros(y1, z1);
+E{2} = zeros(y1, z1);
+E{3} = zeros(y1, z1);
 
-                E{2} = data.source;
+E{2} = data.source;
 
-                end
-                """ % (source_name, self.source_data_file))
+end
+""" % (source_name, self.source_data_file))
 
         # Use iteratefdtd_matrix to setup the input file(s).
         eng = self._get_eng()
@@ -355,6 +393,9 @@ Dzu = %d;
         except OSError:
             pass  # if files are already removed or cannot be removed, ignore the error
 
+        if self.source.source_plane == "xy":
+            # Transpose the output to match the expected output shape
+            u = u.transpose(2, 1, 0)
         assert u.shape == self.n_size, f"shape of u {u.shape} != expected output shape {self.n_size}%"
 
         return results_dict(u, self.iterations, sim_time)

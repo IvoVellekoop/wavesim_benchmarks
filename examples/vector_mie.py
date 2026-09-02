@@ -181,7 +181,9 @@ for pixel_size in pixel_sizes:
         else:
             s = solver(pixel_size=pixel_size, permittivity=permittivity, source=source, **params)
 
-            s_bg = solver(pixel_size=pixel_size, permittivity=permittivity_bg, source=source, **params)
+            s_bg = solver(
+                pixel_size=pixel_size, permittivity=permittivity_bg, source=source, **params, filename="background"
+            )
 
             sim_time_list = []
             for _ in range(1):
@@ -205,11 +207,10 @@ for pixel_size in pixel_sizes:
             # Subtract background to get the scattered field
             u = u_sphere - u_bg
 
-            if s.name == "Meep":
-                # Normalize u to minimize ||s.u - u_ref||^2
-                # Optimal scaling factor: s = <u, u_ref> / <u, u>
-                scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
-                u = u * scale_factor
+            # Normalize u to minimize ||s.u - u_ref||^2
+            # Optimal scaling factor: s = <u, u_ref> / <u, u>
+            scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
+            u = u * scale_factor
 
             # Compute maximum absolute error and relative error with respect to the analytical solution
             mae = max_abs_error(u, u_ref)
