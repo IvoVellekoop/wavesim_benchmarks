@@ -11,9 +11,14 @@ try:
 
     use_engine = "matlab"
 except ModuleNotFoundError:
-    from oct2py import octave
+    try:
+        from oct2py import octave
 
-    use_engine = "octave"
+        use_engine = "octave"
+    # If both are not available, set use_engine to None, print a warning to the user, and skip the get_matscat_solution functions
+    except ModuleNotFoundError:
+        use_engine = None
+        print("Warning: Neither MATLAB nor Octave is available. The get_matscat_solution function will not work.")
 
 cache = Cache("cachedir")
 # cache = Cache("/home/maches/compare_wavesim/cachedir")
