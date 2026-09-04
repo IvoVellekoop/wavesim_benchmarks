@@ -186,7 +186,7 @@ for pixel_size in pixel_sizes:
             )
 
             sim_time_list = []
-            for _ in range(1):
+            for _ in range(5):
                 results_dict_sphere = s.simulate(
                     alpha=1.0 if name == "WaveSim" else None
                 )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
@@ -202,7 +202,7 @@ for pixel_size in pixel_sizes:
                 sim_time_bg = results_dict_bg["sim_time"]
 
                 sim_time_list.append(round(sim_time_sphere + sim_time_bg, 4))
-            sim_time = np.average(sorted(sim_time_list))  # [:3])
+            sim_time = np.average(sorted(sim_time_list)[:3])
 
             # Subtract background to get the scattered field
             u = u_sphere - u_bg
