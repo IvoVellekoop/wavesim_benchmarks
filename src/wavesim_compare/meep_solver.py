@@ -258,11 +258,11 @@ def generate_source_meep(
         return [
             mp.Source(
                 mp.GaussianSource(frequency=1 / wavelength, width=1),  # frequency in micrometer^{-1} (μm^{-1})
-                component=mp.Ex,  # electric field component
+                component=component,  # electric field component
                 center=mp.Vector3(sim_size / 2 - position),
                 amplitude=source.amplitude,
             )
-        ]
+        ], component
 
     dimensions = len(sim_size)
     x, y, z = 0, 0, 0
