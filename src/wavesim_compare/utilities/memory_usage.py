@@ -2,9 +2,10 @@ import os
 import gc
 import psutil
 import cupy as cp
+import nvidia_smi
 from cupy.fft.config import get_plan_cache
 from multiprocessing import Process, Queue
-from torch.cuda import empty_cache, mem_get_info
+from torch.cuda import empty_cache, max_memory_allocated, mem_get_info, reset_peak_memory_stats
 
 
 def memory_comparison_settings():
@@ -22,12 +23,16 @@ def memory_comparison_settings():
     return max_memory, mempool, pinned_mempool, cache
 
 
+max_memory, mempool, pinned_mempool, cache = memory_comparison_settings()
+
+
 def clear_memory(mempool, pinned_mempool):
     """
     Clear CPU and GPU memory. With a debugger, for cupy code, sometimes GPU memory appears to be not fully released,
     but it does actually get freed. This can be confirmed by running the .py script, and maybe adding a time.sleep()
     at the end of this function, and checking the GPU memory usage.
     """
+    reset_peak_memory_stats()
     mempool.free_all_blocks()
     pinned_mempool.free_all_blocks()
     gc.collect()
@@ -39,12 +44,38 @@ def get_memory_usage(solver, params):
     Function to run a single simulation and get the peak CPU memory usage. Creating an independent process for
     run_single_iteration on the CPU gives a better measure of the CPU memory used.
     """
-    queue = Queue()
-    process = Process(target=target, args=(solver, params, queue))
-    process.start()
-    process.join()
-    iterations, sim_time, peak_memory = queue.get()  # Get memory from child process
-    process.close()
+    if params["use_gpu"] or solver.__name__ == "kWaveSolver":
+        # free (GPU) memory before a simulation run, especially needed for PyTorch after an OOM error
+        clear_memory(mempool, pinned_mempool)
+
+        if params["use_gpu"] and solver.__name__ == "kWaveSolver":
+            nvidia_smi.nvmlInit()
+            handle = nvidia_smi.nvmlDeviceGetHandleByIndex(0)
+            gpu_info = nvidia_smi.nvmlDeviceGetMemoryInfo(handle)
+            used_vram_before = int(gpu_info.used) / (1024**3)  # in GB
+
+        iterations, sim_time, peak_memory = run_single_iteration(solver, params)
+
+        if params["use_gpu"]:
+            if solver.__name__ == "kWaveSolver":
+                handle = nvidia_smi.nvmlDeviceGetHandleByIndex(0)
+                gpu_info = nvidia_smi.nvmlDeviceGetMemoryInfo(handle)
+                used_vram = int(gpu_info.used) / (1024**3)  # in GB
+                nvidia_smi.nvmlShutdown()
+                peak_memory = used_vram - used_vram_before  # in GB
+            elif solver.__name__ == "MacroMaxSolver":  # PyTorch
+                peak_memory = max_memory_allocated() / 1024**3  # in GB
+            elif solver.__name__ == "WaveSimSolver":  # CuPy
+                peak_memory = mempool.total_bytes() / (1024**3)  # in GB
+
+        clear_memory(mempool, pinned_mempool)
+    else:
+        queue = Queue()
+        process = Process(target=target, args=(solver, params, queue))
+        process.start()
+        process.join()
+        iterations, sim_time, peak_memory = queue.get()  # Get memory from child process
+        process.close()
     return iterations, sim_time, peak_memory
 
 
@@ -65,8 +96,5 @@ def run_single_iteration(solver, params):
     results_dict = s.simulate(max_iterations=1)
     iterations = results_dict["iterations"]
     sim_time = results_dict["sim_time"]
-    if s.name == "kWave":
-        peak_memory = results_dict["peak_memory"]  # in GB
-    else:
-        peak_memory = process.memory_info().rss / (1024**3)  # in GB
+    peak_memory = process.memory_info().rss / (1024**3)  # in GB
     return iterations, sim_time, peak_memory

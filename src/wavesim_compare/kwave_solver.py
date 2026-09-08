@@ -171,14 +171,13 @@ class kWaveSolver(Solver):
                     self.use_gpu,
                     self.input_filename,
                     nargout=4,  # can be varied to get the required outputs
-                    # stdout=StringIO(),
-                    # stderr=StringIO(),
+                    stdout=StringIO(),
+                    stderr=StringIO(),
                 )
             except error:
                 raise MemoryError
             sim_time = default_timer() - start
             u_time = np.array(u_time)
-            peak_memory = None  # Not straightforward to get peak memory for 1D k-Wave, so we set it to None
         else:
             binary_name = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"
             start = default_timer()
@@ -204,15 +203,12 @@ class kWaveSolver(Solver):
             self.iterations_extra == 0
         ):  # if no extra iterations were run, it means the compare_memory_usage flag was set and we only care about the memory usage
             u = None
-            with h5py.File(f"{self.output_filename}", "r") as output:
-                peak_memory = (
-                    float(output.attrs["total_memory_in_use"].decode().split("MB", maxsplit=1)[0]) / 1024
-                )  # in GB
-            try:
-                os.remove(self.output_filename)  # clean up output file
-            except OSError:
-                pass  # if files are already removed or cannot be removed, ignore the error
-            return results_dict(u, self.iterations, sim_time, peak_memory)
+            if self.dimensions != 1:
+                try:
+                    os.remove(self.output_filename)  # clean up output file
+                except OSError:
+                    pass  # if files are already removed or cannot be removed, ignore the error
+            return results_dict(u, self.iterations, sim_time)
         else:
             if self.dimensions == 1:
                 u_time_steady = cp.asarray(u_time[:, -self.iterations_extra :].squeeze())
@@ -250,9 +246,7 @@ class kWaveSolver(Solver):
                 u, self.light_speed.shape, order="F"
             )  # reshape to original permittivity shape, using Fortran order
 
-            peak_memory = None  # Not needed when memory_usage = False
-
-            return results_dict(u, self.iterations, sim_time, peak_memory)
+            return results_dict(u, self.iterations, sim_time)
 
     def __del__(self):
         if getattr(self, "eng", None) is not None:

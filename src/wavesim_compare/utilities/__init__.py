@@ -1,7 +1,14 @@
 from . import memory_usage
 from . import plotting
 from . import utilities
-from .memory_usage import clear_memory, get_memory_usage, memory_comparison_settings, run_single_iteration, target
+from .memory_usage import (
+    clear_memory,
+    get_memory_usage,
+    max_memory,
+    memory_comparison_settings,
+    run_single_iteration,
+    target,
+)
 from .plotting import plot_computed, plot_computed_and_reference, parula_map
 from .utilities import (
     create_sphere,

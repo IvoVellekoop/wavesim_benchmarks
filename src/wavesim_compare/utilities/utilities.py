@@ -337,8 +337,8 @@ def save_log(filename, log_data):
         file.write(log_data)
 
 
-def results_dict(u: np.ndarray | None, iterations: int, sim_time: float, peak_memory: float | None = None):
+def results_dict(u: np.ndarray | None, iterations: int, sim_time: float):
     """
-    Return a dictionary of results with keys 'u' (field), 'iterations', and 'sim_time', and if given, 'peak_memory'
+    Return a dictionary of results with keys 'u' (field), 'iterations', and 'sim_time'
     """
-    return {"u": u, "iterations": iterations, "sim_time": sim_time, "peak_memory": peak_memory}
+    return {"u": u, "iterations": iterations, "sim_time": sim_time}
