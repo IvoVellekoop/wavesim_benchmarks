@@ -10,6 +10,10 @@ from .source import Source
 from .utilities import results_dict
 
 mp.verbosity(0)
+if not mp.is_single_precision():
+    print(
+        "Warning: Meep is not compiled in single precision. For single precision, Meep needs to be compiled from source https://meep.readthedocs.io/en/stable/Build_From_Source/ with the correction configuration settings https://meep.readthedocs.io/en/stable/Build_From_Source/#floating-point-precision-of-the-fields-and-materials-arrays."
+    )
 
 
 class MeepSolver(Solver):
@@ -179,6 +183,7 @@ class MeepSolver(Solver):
             boundary_layers=self.boundary_layers,
             force_complex_fields=True,
             k_point=self.k_point,
+            output_single_precision=True,
         )
 
         # Set the number of time steps to run for based on pseudopropagation distance and estimated pseudo-propagation distance in wavelengths per iteration
@@ -204,6 +209,11 @@ class MeepSolver(Solver):
         # Get the electric field data
         # time-domain solver and then dft to get frequency-domain field
         u = self.sim.get_dft_array(dft_obj, self.component, 0)
+
+        # If PyMeep is installed using conda, it is double precision, so the dtype needs to be converted from double to single precision (np.complex128 -> complex64)
+        # (for single precision, meep needs to be compiled from source https://meep.readthedocs.io/en/stable/Build_From_Source/ with the correction configuration settings https://meep.readthedocs.io/en/stable/Build_From_Source/#floating-point-precision-of-the-fields-and-materials-arrays)
+        if u.dtype != np.complex64:
+            u = u.astype(np.complex64)
 
         # The numerical solution has extra length of 1 or 2 voxels in each dimension, which needs to be cropped
         roi = [None] * self.dimensions
