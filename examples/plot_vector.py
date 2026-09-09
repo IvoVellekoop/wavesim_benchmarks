@@ -48,12 +48,14 @@ for params, filename in zip([params_vector_mie], filenames):
     # (this is also the order in which the solver results are plotted, if needed later
     # for reference with odering in linetypes, markers, marker facecolors, etc.)
     solver = np.where(solver == "Meep CPU", "Meep (CPU)", solver)
-    # solver = np.where(solver == "TDMS CPU", "TDMS (CPU)", solver)
+    solver = np.where(solver == "TDMS CPU", "TDMS (CPU)", solver)
     solver = np.where(solver == "MacroMax CPU", "MacroMax (CPU)", solver)
     solver = np.where(solver == "WaveSim CPU", "WaveSim (CPU)", solver)
-    # solver = np.where(solver == "TDMS GPU", "TDMS (GPU)", solver)
     solver = np.where(solver == "MacroMax GPU", "MacroMax (GPU)", solver)
     solver = np.where(solver == "WaveSim GPU", "WaveSim (GPU)", solver)
+
+    # indices of solvers to plot (0: Meep CPU, 1: TDMS CPU, 2: MacroMax CPU, 3: WaveSim CPU, 4: MacroMax GPU, 5: WaveSim GPU)
+    plot_solvers = [0, 2, 3, 4, 5]
 
     sim_time = [data[i, 2] for i in range(len(data))]
     sim_time = [sim_time[i].split("Time ", maxsplit=1)[-1] for i in range(len(sim_time))]
@@ -73,13 +75,37 @@ for params, filename in zip([params_vector_mie], filenames):
     re = np.array([float(re[i].split("RE ", maxsplit=1)[-1]) for i in range(len(re))])
     re = re.reshape(len_, -1)
 
+    # if a solver is not present in the data, create a placeholder for it with NaN values (to keep the order of solvers consistent)
+    expected_solvers = [
+        "Meep (CPU)",
+        "TDMS (CPU)",
+        "MacroMax (CPU)",
+        "WaveSim (CPU)",
+        "MacroMax (GPU)",
+        "WaveSim (GPU)",
+    ]
+    for expected_solver in expected_solvers:
+        if expected_solver not in solver:
+            solver = np.insert(
+                solver, np.where(np.array(expected_solvers) == expected_solver)[0][0], expected_solver, axis=1
+            )
+            sim_time = np.insert(
+                sim_time, np.where(np.array(expected_solvers) == expected_solver)[0][0], np.nan, axis=1
+            )
+            iterations = np.insert(
+                iterations, np.where(np.array(expected_solvers) == expected_solver)[0][0], np.nan, axis=1
+            )
+            re = np.insert(re, np.where(np.array(expected_solvers) == expected_solver)[0][0], np.nan, axis=1)
+            ppw = np.insert(ppw, np.where(np.array(expected_solvers) == expected_solver)[0][0], 0, axis=1)
+        # update num_solvers after adding missing solvers
+    num_solvers = solver.shape[1]
+
     if plot_memory:
         mem_filenames = [
             f"{filename}_memory_Meep_CPU",
-            # f"{filename}_memory_TDMS_CPU",
+            f"{filename}_memory_TDMS_CPU",
             f"{filename}_memory_MacroMax_CPU",
             f"{filename}_memory_WaveSim_CPU",
-            # f"{filename}_memory_TDMS_GPU",
             f"{filename}_memory_MacroMax_GPU",
             f"{filename}_memory_WaveSim_GPU",
         ]
@@ -90,13 +116,18 @@ for params, filename in zip([params_vector_mie], filenames):
         memory_usage: list = [None] * num_solvers
 
         for idx, mem_filename in enumerate(mem_filenames):
+            # if the solver is not included in plot_solvers, fill it with NaN values to keep the order of solvers consistent
+            if idx not in plot_solvers:
+                memory_usage[idx] = np.full(len_, np.nan)
+                continue
+
             data = np.loadtxt(f"{mem_filename}.txt", dtype=str, delimiter=";")
 
-            pixel_size = [data[i, 2] for i in range(len(data))]
-            pixel_size = np.array(
-                [float(pixel_size[i].split("pixel size ", maxsplit=1)[-1]) for i in range(len(pixel_size))]
+            pixel_size_mem = [data[i, 2] for i in range(len(data))]
+            pixel_size_mem = np.array(
+                [float(pixel_size_mem[i].split("pixel size ", maxsplit=1)[-1]) for i in range(len(pixel_size_mem))]
             )
-            pixel_size_list[idx] = pixel_size
+            pixel_size_list[idx] = pixel_size_mem
 
             memory_usage_list = [data[i, 5] for i in range(len(data))]
             memory_usage_list = [
@@ -127,15 +158,14 @@ for params, filename in zip([params_vector_mie], filenames):
     c_macromax = "#4477AA"
     c_wavesim = "#228833"
     c_unfilled = "w"  # "none"
-    c = [c_meep, c_tdms, c_macromax, c_wavesim, c_tdms, c_macromax, c_wavesim]
-    linestyle = [":", ":", ":", ":", "-", "-", "-"]
-    marker = ["*", "s", "o", "X", "s", "o", "X"]
+    c = [c_meep, c_tdms, c_macromax, c_wavesim, c_macromax, c_wavesim]
+    linestyle = [":", ":", ":", ":", "-", "-"]
+    marker = ["*", "s", "o", "X", "o", "X"]
     facecolors = [
         c_unfilled,
         c_unfilled,
         c_unfilled,
         c_unfilled,
-        c_tdms,
         c_macromax,
         c_wavesim,
     ]  # keep CPU runs unfilled
@@ -150,6 +180,13 @@ for params, filename in zip([params_vector_mie], filenames):
     )
 
     for idx, (plot_y, title) in enumerate(plot_y_list):
+        # First plot: relative error vs time
+        if plot_y is sim_time:
+            figname = f"{filename}_time"
+        # Second plot: relative error vs memory usage
+        elif plot_y is memory_usage:
+            figname = f"{filename}_memory"
+
         fig, axs = plt.subplots(
             figsize=params["figsize"],
             nrows=params["nrows"],
@@ -160,7 +197,8 @@ for params, filename in zip([params_vector_mie], filenames):
         fig.suptitle(f"(Vector) Scattering of a plane wave by a homogeneous sphere\n({title})", y=1.2)
         axs = axs
 
-        for i in range(num_solvers):
+        # for i in range(num_solvers):
+        for i in plot_solvers:
             # plot the line connecting the points for better visibility
             axs.loglog(re[:, i], plot_y[:, i], c=c[i], lw=0.5, ls=linestyle[i], zorder=0)
 
@@ -181,56 +219,96 @@ for params, filename in zip([params_vector_mie], filenames):
         handles1, labels1 = axs.get_legend_handles_labels()
 
         # # plot expected (theoretical) curves
+        # figname += "_theoretical"
+        # dx = pixel_size  # spatial step size
+        # dt = dx / 2  # time step size (CFL condition)
+
+        # # accuracy is O(Δt^2 Δx^2) for FDTD (Meep)
+        # accuracy_fdtd = dx**2  # * dt**2
+        # # accuracy is O(Δx^2) for PSTD (k-Wave)
+        # accuracy_pstd = dx**2
+
+        # n = 24 * ppw[:, 2]  # number of voxels in each dimension
+        # d = 3  # dimensions
+
         # if idx == 0:  # error (x axis) vs time (y axis)
-        #     # accuracy_fdtd =
+        #     complexity_fdtd = n ** (d + 1)  # complexity is O(N^(D+1)) for FDTD (Meep)
+        #     complexity_nlogn = n**d * np.log(n)  # complexity is O(N^DlogN) PSTD (k-Wave) and MBS (MacroMax and WaveSim)
 
-        #     n = 24 * ppw[:, 2]  # number of voxels in each dimension
-        #     complexity_fdtd = n**4  # complexity is O(N^4) for 3D FFT-based solver like Meep
-        #     complexity_mbs = n**3 * np.log(n)  # complexity is O(N^DlogN) WaveSim and MacroMax
-        #     complexity_mbs_gpu = n**3 * np.log(n)  # complexity is O(N^DlogN) WaveSim and MacroMax
-
-        #     complexity_fdtd = (
-        #         complexity_fdtd / complexity_fdtd[-1] * sim_time[-1, 2]
-        #     )  # scale to match the last data point
-        #     complexity_mbs = complexity_mbs / complexity_mbs[-1] * sim_time[-1, 0]  # scale to match the last data point
-        #     complexity_mbs_gpu = (
-        #         complexity_mbs_gpu / complexity_mbs_gpu[-1] * sim_time[-1, 3]
-        #     )  # scale to match the last data point
+        #     # FDTD, Meep
         #     axs.loglog(
-        #         # re[-1, 2] * np.ones_like(complexity_fdtd),
-        #         pixel_size[:-1] ** 2 / pixel_size[-2] ** 2 * re[-1, 2],
-        #         complexity_fdtd,
+        #         # re[-1, 0] * np.ones_like(complexity_fdtd),
+        #         # pixel_size**2 / pixel_size[-1] ** 2 * re[-1, 0],
+        #         accuracy_fdtd / accuracy_fdtd[-1] * re[-1, 0],  # scale to match the last data point
+        #         complexity_fdtd / complexity_fdtd[-1] * sim_time[-1, 0],  # scale to match the last data point
         #         c="#BBBBBB",
-        #         ls="--",
-        #         marker=marker[2],
-        #         lw=1.0,
+        #         ls=linestyle[0],
+        #         marker=marker[0],
+        #         ms=3,
+        #         lw=0.5,
         #         label=r"$\mathcal{O}(\Delta t^2 \Delta x^2)$ vs. $\mathcal{O}(N^4)$",
         #         zorder=0,
         #     )
+
+        #     # # PSTD, TDMS, CPU
+        #     # axs.loglog(
+        #     #     # re[-1, 1] * np.ones_like(complexity_nlogn),
+        #     #     pixel_size**2 / pixel_size[-1] ** 2 * re[-1, 1],
+        #     #     complexity_nlogn / complexity_nlogn[-1] * sim_time[-1, 1],  # scale to match the last data point
+        #     #     c="#BBBBBB",
+        #     #     ls=linestyle[1],
+        #     #     marker=marker[1],
+        #     #     ms=3,
+        #     #     lw=1.0,
+        #     #     label=r"$\mathcal{O}(NlogN)$",
+        #     #     zorder=0,
+        #     # )
+
+        #     for i in [3, 5]:  # WaveSim (CPU and GPU)
+        #         axs.loglog(
+        #             re[:, i] * np.ones_like(complexity_nlogn),
+        #             complexity_nlogn / complexity_nlogn[-1] * sim_time[-1, i],  # scale to match the last data point
+        #             c="#BBBBBB",
+        #             ls=linestyle[i],
+        #             marker=marker[i],
+        #             lw=1.0,
+        #             # label=r"$\mathcal{O}(NlogN)$",
+        #             zorder=0,
+        #         )
+        # elif idx == 1:  # error (x axis) vs memory usage (y axis)
+        #     # WaveSim memory usage is approximately 110 bytes per voxel
+        #     memory_wavesim = 110 * n**d / 1024**3  # in GB
+        #     # # FDTD, Meep
+        #     # axs.loglog(
+        #     #     # re[-1, 0] * np.ones_like(complexity_fdtd),
+        #     #     # pixel_size**2 / pixel_size[-1] ** 2 * re[-1, 0],
+        #     #     accuracy_fdtd / accuracy_fdtd[-1] * re[-1, 0],  # scale to match the last data point
+        #     #     complexity_fdtd / complexity_fdtd[-1] * memory_usage[-1, 0],  # scale to match the last data point
+        #     #     c="#BBBBBB",
+        #     #     ls=linestyle[0],
+        #     #     marker=marker[0],
+        #     #     ms=3,
+        #     #     lw=0.5,
+        #     #     label=r"$\mathcal{O}(\Delta t^2 \Delta x^2)$ vs. $\mathcal{O}(N^3)$",
+        #     #     zorder=0,
+        #     # )
+
+        #     # WaveSim (GPU
         #     axs.loglog(
-        #         re[-1, 0] * np.ones_like(complexity_mbs),
-        #         complexity_mbs,
+        #         re[:, 5] * np.ones_like(memory_wavesim),
+        #         memory_wavesim / memory_wavesim[-1] * memory_usage[-1, 5],  # scale to match the last data point
         #         c="#BBBBBB",
-        #         ls=":",
-        #         marker=marker[0],
+        #         ls=linestyle[5],
+        #         marker=marker[5],
         #         lw=1.0,
-        #         label=r"$\mathcal{O}(N^3logN)$",
-        #         zorder=0,
-        #     )
-        #     axs.loglog(
-        #         re[-1, 3] * np.ones_like(complexity_mbs_gpu),
-        #         complexity_mbs_gpu,
-        #         c="#BBBBBB",
-        #         ls=":",
-        #         marker=marker[3],
-        #         lw=1.0,
-        #         # label=r"$\mathcal{O}(N^3logN)$",
+        #         # label=r"$\mathcal{O}(NlogN)$",
         #         zorder=0,
         #     )
 
         # set axis limits with some margins
         xmin, xmax = 0.8 * np.nanmin(re), 1.2 * np.nanmax(re)
-        ymin, ymax = 0.8 * np.nanmin(plot_y), (1.5 if idx == 0 else 0.8) * np.nanmax(plot_y)
+        # ymin, ymax = 0.8 * np.nanmin(plot_y), (1.5 if idx == 0 else 0.8) * np.nanmax(plot_y)
+        ymin, ymax = 0.8 * np.nanmin(plot_y), 1.5 * np.nanmax(plot_y)
 
         if np.nanmax(re) > 1e-1:
             # highlight the region with insufficient accuracy (relative error high) and add text annotation
@@ -294,18 +372,16 @@ for params, filename in zip([params_vector_mie], filenames):
         # First plot: relative error vs time
         if plot_y is sim_time:
             axs.set_ylabel("Time (s)")
-            figname = f"{filename}_time"
         # Second plot: relative error vs memory usage
         elif plot_y is memory_usage:
             axs.set_ylabel(f"Peak Memory ({memory_units})")
             plt.minorticks_on()
-            figname = f"{filename}_memory"
         axs.grid(True, which="major", linestyle="--", linewidth=0.5)
         axs.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
 
         # Adding an empty legend entry so that the CPU and GPU labels of solvers are on the same row in the two legend columns
-        handles1.insert(4, plt.plot([], [], color=(0, 0, 0, 0), label=" ")[0])
-        labels1.insert(4, "")
+        # handles1.insert(4, plt.plot([], [], color=(0, 0, 0, 0), label=" ")[0])
+        # labels1.insert(4, "")
 
         # legend1 = fig.legend(handles1, labels1, title="Solver", loc="outside upper center", bbox_to_anchor=(0.5, 1.13), ncols=2)
         legend1 = fig.legend(handles1, labels1, loc="outside upper center", bbox_to_anchor=(0.5, 1.09), ncols=2)

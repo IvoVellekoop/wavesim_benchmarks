@@ -16,7 +16,7 @@ filenames = [
     "logs/scalar_freespace_2d",
     "logs/scalar_mie",
 ]
-idxs = 2  # Index/indices of the example(s) to plot
+idxs = 1  # Index/indices of the example(s) to plot
 
 # Define parameters for each example
 params_freespace_1d = dict(
@@ -61,6 +61,9 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
     solver = np.where(solver == "kWave GPU", "k-Wave (GPU)", solver)
     solver = np.where(solver == "MacroMax GPU", "MacroMax (GPU)", solver)
     solver = np.where(solver == "WaveSim GPU", "WaveSim (GPU)", solver)
+
+    # indices of solvers to plot (0: Meep CPU, 1: k-Wave CPU, 2: MacroMax CPU, 3: WaveSim CPU, 4: k-Wave GPU, 5: MacroMax GPU, 6: WaveSim GPU)
+    plot_solvers = [0, 1, 3, 4, 6]
 
     sim_time = [data[i, 2] for i in range(len(data))]
     sim_time = [sim_time[i].split("Time ", maxsplit=1)[-1] for i in range(len(sim_time))]
@@ -157,6 +160,13 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
     )
 
     for idx, (plot_y, title) in enumerate(plot_y_list):
+        # First plot: relative error vs time
+        if plot_y is sim_time:
+            figname = f"{filename}_time"
+        # Second plot: relative error vs memory usage
+        elif plot_y is memory_usage:
+            figname = f"{filename}_memory"
+
         fig, axs = plt.subplots(
             figsize=params["figsize"],
             nrows=params["nrows"],
@@ -174,7 +184,8 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
             fig.suptitle(f"({params["example"]}) \n({title})", y=1.2)
         axs = axs
 
-        for i in range(num_solvers):
+        # for i in range(num_solvers):
+        for i in plot_solvers:
             # plot the line connecting the points for better visibility
             axs.loglog(re[:, i], plot_y[:, i], c=c[i], lw=0.5, ls=linestyle[i], zorder=0)
 
@@ -195,63 +206,70 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
         handles1, labels1 = axs.get_legend_handles_labels()
 
         # # plot expected (theoretical) curves
+        # figname += "_theoretical"
+        # dx = pixel_size[:, 0]  # spatial step size
+        # dt = dx / 2  # time step size (CFL condition)
+
+        # # accuracy is O(Δt^2 Δx^2) for FDTD (Meep)
+        # accuracy_fdtd = dx**2 * dt**2
+        # # accuracy is O(Δx^2) for PSTD (k-Wave)
+        # accuracy_pstd = dx**2
+
+        # n = 24 * ppw[:, 2]  # number of voxels in each dimension
+        # d = 1 if params["example"] == "scalar_freespace_1d" else 2  # dimensions
+
+        # ms = 3  # marker size for theoretical curves
+        # lw = 0.5  # linewidth for theoretical curves
+
         # if idx == 0:  # error (x axis) vs time (y axis)
-        #     # accuracy_fdtd =
+        #     # complexity is O(N^(D+1)) for FDTD (Meep)
+        #     complexity_fdtd = n ** (d + 1)
 
-        #     n = 24 * ppw[:, 2]  # number of voxels in each dimension
-        #     d = 1 if params["example"] == "scalar_freespace_1d" else 2  # dimensions
-        #     complexity_fdtd = n ** (d + 1)  # complexity is O(N^(D+1)) for FDTD (Meep)
-        #     complexity_nlogn = n**d * np.log(n)  # complexity is O(N^DlogN) PSTD (k-Wave) and MBS (MacroMax and WaveSim)
+        #     # complexity is O(N^DlogN) PSTD (k-Wave) and MBS (MacroMax and WaveSim)
+        #     complexity_nlogn = n**d * np.log(n**d)
 
-        #     # MBS, WaveSim, CPU
+        #     time_scaling_pstd = n ** (d + 1) * np.log(n**d)
+
+        #     # FDTD, Meep
         #     axs.loglog(
-        #         re[-1, 0] * np.ones_like(complexity_nlogn),
-        #         complexity_nlogn / complexity_nlogn[-1] * sim_time[-1, 0],  # scale to match the last data point
+        #         accuracy_fdtd / accuracy_fdtd[-1] * re[-1, 0],  # scale to match the last data point
+        #         complexity_fdtd / complexity_fdtd[-1] * sim_time[-1, 0],  # scale to match the last data point
         #         c="#BBBBBB",
         #         ls=linestyle[0],
         #         marker=marker[0],
-        #         lw=1.0,
-        #         label=r"$\mathcal{O}(NlogN)$",
+        #         ms=ms,
+        #         lw=lw,
+        #         label=r"$\mathcal{O}(\Delta t^2 \Delta x^2)$ vs. $\mathcal{O}(N^4)$",
         #         zorder=0,
         #     )
 
         #     # PSTD, k-Wave, CPU
         #     axs.loglog(
-        #         # re[-1, 2] * np.ones_like(complexity_nlogn),
-        #         pixel_size**2 / pixel_size[-1] ** 2 * re[-1, 2],
-        #         complexity_nlogn / complexity_nlogn[-1] * sim_time[-1, 2],  # scale to match the last data point
+        #         accuracy_pstd / accuracy_pstd[-1] * re[-1, 1],  # scale to match the last data
+        #         complexity_nlogn / complexity_nlogn[-1] * sim_time[-1, 1],  # scale to match the last data point
+        #         # time_scaling_pstd / time_scaling_pstd[-1] * sim_time[-1, 1],  # scale to match the last data point
         #         c="#BBBBBB",
-        #         ls=linestyle[2],
-        #         marker=marker[2],
-        #         lw=1.0,
+        #         ls=linestyle[1],
+        #         marker=marker[1],
+        #         ms=ms,
+        #         lw=lw,
         #         label=r"$\mathcal{O}(NlogN)$",
         #         zorder=0,
         #     )
 
-        #     # FDTD, Meep
-        #     axs.loglog(
-        #         # re[-1, 3] * np.ones_like(complexity_fdtd),
-        #         pixel_size**2 / pixel_size[-1] ** 2 * re[-1, 3],
-        #         complexity_fdtd / complexity_fdtd[-1] * sim_time[-1, 3],  # scale to match the last data point
-        #         c="#BBBBBB",
-        #         ls=linestyle[3],
-        #         marker=marker[3],
-        #         lw=1.0,
-        #         label=r"$\mathcal{O}(\Delta t^2 \Delta x^2)$ vs. $\mathcal{O}(N^4)$",
-        #         zorder=0,
-        #     )
-
-        #     # MBS, WaveSim, GPU
-        #     axs.loglog(
-        #         re[-1, 4] * np.ones_like(complexity_nlogn),
-        #         complexity_nlogn / complexity_nlogn[-1] * sim_time[-1, 4],  # scale to match the last data point
-        #         c="#BBBBBB",
-        #         ls=linestyle[4],
-        #         marker=marker[4],
-        #         lw=1.0,
-        #         # label=r"$\mathcal{O}(NlogN)$",
-        #         zorder=0,
-        #     )
+        #     # MBS, MacroMax and WaveSim, CPU
+        #     for i in [3]:  # MacroMax and WaveSim (CPU)
+        #         axs.loglog(
+        #             re[:, i] * np.ones_like(complexity_nlogn),
+        #             complexity_nlogn / complexity_nlogn[-1] * sim_time[-1, i],  # scale to match the last data point
+        #             c="#BBBBBB",
+        #             ls=linestyle[i],
+        #             marker=marker[i],
+        #             ms=ms,
+        #             lw=lw,
+        #             label=r"$\mathcal{O}(NlogN)$",
+        #             zorder=0,
+        #         )
 
         # set axis limits with some margins
         xmin, xmax = 0.8 * np.nanmin(re), 1.2 * np.nanmax(re)
@@ -320,12 +338,10 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
         # First plot: relative error vs time
         if plot_y is sim_time:
             axs.set_ylabel("Time (s)")
-            figname = f"{filename}_time"
         # Second plot: relative error vs memory usage
         elif plot_y is memory_usage:
             axs.set_ylabel(f"Peak Memory ({memory_units})")
             plt.minorticks_on()
-            figname = f"{filename}_memory"
         axs.grid(True, which="major", linestyle="--", linewidth=0.5)
         axs.grid(True, which="minor", linestyle=":", linewidth=0.3, axis="y")
 
