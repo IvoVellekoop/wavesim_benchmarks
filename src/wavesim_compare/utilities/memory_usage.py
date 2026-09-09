@@ -41,7 +41,7 @@ def clear_memory(mempool, pinned_mempool):
 
 def get_memory_usage(solver, params):
     """
-    Function to run a single simulation and get the peak CPU memory usage. Creating an independent process for
+    Function to run a single simulation and get the peak CPU/GPU memory usage. Creating an independent process for
     run_single_iteration on the CPU gives a better measure of the CPU memory used.
     """
     if params["use_gpu"] or solver.__name__ == "kWaveSolver":

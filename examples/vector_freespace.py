@@ -1,44 +1,36 @@
 """
-Plane wave in homogeneous medium (vector)
-=========================================
-Compare the performance (accuracy and time, or memory) of WaveSim, MacroMax, and Meep for simulating propagation of a plane wave in a homogeneous medium for different pixel sizes. The results are saved in log files for further plotting and analysis, and the analytical solution and computed fields are plotted.
+Free-space 3D simulation (vector)
+=================================
+Compare the performance (accuracy and time, or memory) of Meep, k-Wave, MacroMax, and WaveSim for the (3D) free-space propagation of a plane wave against the analytical solution, for different pixel sizes. The results are saved in log files for further plotting and analysis, and the analytical solution and computed fields are plotted.
 """
 
-import os
 import numpy as np
-import matplotlib.pyplot as plt
 from itertools import chain, product
-from torch.cuda import max_memory_allocated
 
 from wavesim_compare import Source, MeepSolver, TDMSSolver, MacroMaxSolver, WaveSimSolver
-from wavesim_compare.utilities import (
-    analytical_solution_vector,
-    max_abs_error,
-    relative_error,
-    plot_computed_and_reference,
-    save_log,
-    clear_memory,
-    get_memory_usage,
-    run_single_iteration,
-    memory_comparison_settings,
-)
+from wavesim_compare.utilities import save_log
 
 filename = "logs/vector_freespace"  # for saving logs and results
 compare_memory_usage = False  # set to True to compare memory usage, False to compare accuracy and time
-os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
 if compare_memory_usage:
+    from wavesim_compare.utilities import get_memory_usage, max_memory
+
     print("Comparing memory usage...")
-    os.environ["CUDA_VISIBLE_DEVICES"] = "0"
-    max_memory, mempool, pinned_mempool, cache = memory_comparison_settings()
     print(f"GPU VRAM (used as memory threshold): {max_memory:.2f} GB")
-    skip_solver = [False] * 5  # for 5 solvers (WaveSim and MacroMax on CPU and GPU, Meep on CPU)
-    data_mem: list = [None] * 5
 else:
+    from wavesim_compare.utilities import (
+        analytical_solution_vector,
+        max_abs_error,
+        relative_error,
+        plot_computed_and_reference,
+    )
+
     print("Comparing accuracy and time...")
 
 # Parameters
 sim_size = (5, 3, 2)  # size of simulation domain in x direction in micrometer (μm)
 wavelength = 1  # wavelength in micrometer (μm)
+ppw_range = np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # points per wavelength to loop over
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * max(sim_size) / wavelength
 )  # pseudo-propagation distance in wavelengths
@@ -89,13 +81,15 @@ runs_gpu = product(
 )  # Meep does not support GPU, so we only include it in CPU runs
 run_configs = list(chain(runs_cpu, runs_gpu))
 
-# Loop over params dict-solver combinations over pixel_sizes
-pixel_sizes = wavelength / np.array(
-    np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # pixel sizes in micrometer (μm)
-)
-for pixel_size in pixel_sizes:
-    ppw = np.round(wavelength / pixel_size).astype(int)
-    print(f"points per wavelength: {ppw}")
+if compare_memory_usage:
+    # create empty lists for all solvers. Usually 7 (Meep on CPU. k-Wave, MacroMax, and WaveSim on CPU and GPU)
+    skip_solver = [False] * len(run_configs)
+    data_mem: list = [None] * len(run_configs)
+
+# Loop over params dict-solver combinations over ppw_range
+for ppw in ppw_range:
+    pixel_size = wavelength / ppw  # pixel size in micrometer (μm)
+    print(f"points per wavelength: {ppw}, pixel size: {pixel_size:.3f} μm")
 
     if compare_memory_usage:
         u_ref = None  # we don't need the reference solution for memory comparison
@@ -127,20 +121,7 @@ for pixel_size in pixel_sizes:
                 sim_time_list = []
                 peak_memory_list = []
                 for _ in range(5):
-                    # free (GPU) memory before a simulation run, especially needed for PyTorch after an OOM error
-                    clear_memory(mempool, pinned_mempool)
-                    if name == "Meep" or not params["use_gpu"]:
-                        iterations, sim_time, peak_memory_sphere = get_memory_usage(solver, params)
-                    else:
-                        iterations, sim_time, peak_memory_sphere = run_single_iteration(solver, params)
-                        if name == "MacroMax":  # PyTorch
-                            peak_memory = max_memory_allocated() / 1024**3  # in GB
-                        elif name == "WaveSim":  # CuPy
-                            peak_memory = mempool.total_bytes() / 1024**3  # in GB
-                        elif name == "k-Wave":  # Use the memory usage reported by k-Wave
-                            pass  # already obtained from .h5 file
-                        else:
-                            peak_memory = 0.0
+                    iterations, sim_time, peak_memory = get_memory_usage(solver, params)
                     if peak_memory < 0.01:
                         save_formatting = ".2e"
                         peak_memory_list.append(peak_memory)
@@ -149,7 +130,6 @@ for pixel_size in pixel_sizes:
                         peak_memory_list.append(round(peak_memory, 4))
                     sim_time_list.append(round(sim_time, 4))
                     peak_memory_list.append(round(peak_memory, 4))
-                    clear_memory(mempool, pinned_mempool)
 
                 peak_memory_avg = np.average(sorted(peak_memory_list)[:3])
                 sim_time = np.average(sorted(sim_time_list)[:3])
@@ -165,7 +145,7 @@ for pixel_size in pixel_sizes:
 
                 # Save log
                 data_mem[i] = (
-                    f"Solver {name} {device_used}; sim size {sim_size}; pixel size {pixel_size:.3f}; "
+                    f"Solver {name} {device_used}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; "
                     + stats
                     + f"; max memory {max_memory:.2f} GB; peak memory list {peak_memory_list} \n"
                 )
@@ -201,7 +181,9 @@ for pixel_size in pixel_sizes:
 
             # Save log
             data_time = (
-                f"Solver {s.name} {device_used}; pixel size {pixel_size:.3f}; " + stats + f"; Times {sim_time_list}\n"
+                f"Solver {s.name} {device_used}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; "
+                + stats
+                + f"; Times {sim_time_list}\n"
             )
             save_log(filename, data_time)
 
@@ -226,7 +208,7 @@ for pixel_size in pixel_sizes:
                 normalize_u=False,
                 show=False,
                 save=True,
-                filename=figname,
+                filename=f"{figname}_real",
             )
 
             plot_computed_and_reference(
@@ -240,4 +222,4 @@ for pixel_size in pixel_sizes:
                 filename=f"{figname}_im",
             )
             np.save(figname, u)
-print("-" * 100)
+    print("-" * 100)

@@ -1,8 +1,7 @@
 """
-Plane wave in homogeneous medium
-================================
-A common script to simulate propagation of a plane wave in a
-homogeneous medium using WaveSim, MacroMax, k-Wave, and Meep.
+Free-space 2D simulation (scalar)
+=================================
+Compare the performance (accuracy and time, or memory) of Meep, k-Wave, MacroMax, and WaveSim for the (2D) free-space propagation of a plane wave against the analytical solution, for different pixel sizes. The results are saved in log files for further plotting and analysis, and the analytical solution and computed fields are plotted.
 """
 
 import numpy as np
@@ -18,8 +17,6 @@ if compare_memory_usage:
 
     print("Comparing memory usage...")
     print(f"GPU VRAM (used as memory threshold): {max_memory:.2f} GB")
-    skip_solver = [False] * 7  # for 7 solvers (Meep on CPU. k-Wave, MacroMax, and WaveSim on CPU and GPU)
-    data_mem: list = [None] * 7
 else:
     from wavesim_compare.utilities import (
         analytical_solution_2d,
@@ -31,8 +28,9 @@ else:
     print("Comparing accuracy and time...")
 
 # Parameters
-sim_size = (50.0, 10.0)  # size of simulation domain in x direction in micrometer (μm)
+sim_size = (50.0, 10.0)  # size of simulation domain in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
+ppw_range = np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # points per wavelength to loop over
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * max(sim_size) / wavelength
 )  # pseudo-propagation distance in wavelengths
@@ -81,13 +79,15 @@ runs_gpu = product(
 )  # Meep does not support GPU, so we only include it in CPU runs
 run_configs = list(chain(runs_cpu, runs_gpu))
 
-# Loop over params dict-solver combinations over pixel_sizes
-pixel_sizes = wavelength / np.array(
-    np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))
-)  # pixel sizes in micrometer (μm)
-for pixel_size in pixel_sizes:
-    ppw = np.round(wavelength / pixel_size).astype(int)
-    print(f"points per wavelength: {ppw}")
+if compare_memory_usage:
+    # create empty lists for all solvers. Usually 7 (Meep on CPU. k-Wave, MacroMax, and WaveSim on CPU and GPU)
+    skip_solver = [False] * len(run_configs)
+    data_mem: list = [None] * len(run_configs)
+
+# Loop over params dict-solver combinations over ppw_range
+for ppw in ppw_range:
+    pixel_size = wavelength / ppw  # pixel size in micrometer (μm)
+    print(f"points per wavelength: {ppw}, pixel size: {pixel_size:.3f} μm")
 
     if compare_memory_usage:
         u_ref = None  # we don't need the reference solution for memory comparison
@@ -138,7 +138,7 @@ for pixel_size in pixel_sizes:
 
                 # Save log
                 data_mem[i] = (
-                    f"Solver {name} {device_used}; sim size {sim_size}; pixel size {pixel_size:.3f}; "
+                    f"Solver {name} {device_used}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; "
                     + stats
                     + f"; max memory {max_memory:.2f} GB; peak memory list {peak_memory_list} \n"
                 )
@@ -177,7 +177,9 @@ for pixel_size in pixel_sizes:
 
             # Save log
             data_time = (
-                f"Solver {s.name} {device_used}; pixel size {pixel_size:.3f}; " + stats + f"; Times {sim_time_list} \n"
+                f"Solver {s.name} {device_used}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; "
+                + stats
+                + f"; Times {sim_time_list} \n"
             )
             save_log(filename, data_time)
 
@@ -201,7 +203,7 @@ for pixel_size in pixel_sizes:
                 normalize_u=False,
                 show=False,
                 save=True,
-                filename=figname,
+                filename=f"{figname}_real",
             )
 
             plot_computed_and_reference(
