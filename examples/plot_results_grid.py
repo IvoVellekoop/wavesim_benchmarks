@@ -19,7 +19,7 @@ rc("font", **font)
 rcParams["mathtext.fontset"] = "cm"
 
 # Compute the analytical solution and load the saved numerical solutions
-filename = "scalar_mie"  # for saving logs and results
+filename = "scalar_cylinder"  # for saving logs and results
 
 # Parameters
 sim_size = (24.0, 24.0)  # size of simulation domain in x direction in micrometer (μm)
@@ -28,15 +28,16 @@ n_background = 1.0  # background refractive index
 n_cylinder = 1.2  # refractive index of cylinder
 cylinder_radius = 6.0  # micrometer (μm)
 
-pixel_sizes = wavelength / np.array([3, 20])  # pixel sizes for coarse and fine simulations
+ppws = np.array([3, 20])  # point per wavelength (ppw) values for coarse and fine simulations
 
 u_ref_list = []
 wavesim_list = []
 macromax_list = []
 kwave_list = []
 meep_list = []
-for pixel_size in pixel_sizes:
-    print(f"pixel size: {pixel_size:.2f}")
+for ppw in ppws:
+    pixel_size = wavelength / ppw
+    print(f"ppw {ppw}")
 
     # Create custom permittivity
     n_size = (np.array(sim_size) / pixel_size).astype(int)
@@ -47,7 +48,9 @@ for pixel_size in pixel_sizes:
     # Analytical solution: Load or run and get
     try:
         u_ref = np.load(f"logs/{filename}_pxl{pixel_size:.2f}_analytical.npy", mmap_mode="r")
+        print("Loaded analytical solution from logs")
     except:
+        print("Analytical solution not found in logs, running MatScat to get the solution. Might take a while...")
         # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
         s_ = default_timer()
         u_ref = get_matscat_solution(
@@ -94,7 +97,7 @@ colorizer_ = colorizer.Colorizer(norm=norm, cmap="hot")
 data_list = [None] * 4
 diff_list = [None] * 4
 for row, subfig in enumerate(subfigs):
-    subfig.suptitle(rf"Pixel size: {pixel_sizes[row]:.2f} $\mu$m", style="italic", y=0.96 if row == 1 else None)
+    subfig.suptitle(f"Points per wavelength: {ppws[row]}", style="italic", y=0.96 if row == 1 else None)
 
     axs = subfig.subplots(
         nrows=1,
@@ -116,7 +119,7 @@ for row, subfig in enumerate(subfigs):
         extent=extent,
     )
     axs[0].set_title("Analytical\nsolution")
-    axs[0].set_ylabel(r"y ($\mu$m)")
+    axs[0].set_ylabel(r"$\lambda$")
     plt.colorbar(im0, ax=axs[0], fraction=0.05, pad=0.04, label=r"|$\boldsymbol{x}_{\mathrm{ref}}$|")
 
     names = ["Meep", "k-Wave", "MacroMax", "WaveSim"]
@@ -126,11 +129,11 @@ for row, subfig in enumerate(subfigs):
         ax.set_title(name, pad=20)
         ax.text(0, 13, f"RE={relative_error(data, u_ref_list[row]):.2e}", ha="center", fontsize=11)
         if row == 1:
-            ax.set_xlabel(r"x ($\mu$m)")
+            ax.set_xlabel(r"$\lambda$")
 
     for ax in axs:
         ax.set_xticklabels([]) if row == 0 else None
-        ax.set_xlabel(r"x ($\mu$m)") if row == 1 else None
+        ax.set_xlabel(r"$\lambda$") if row == 1 else None
 
     plt.colorbar(
         images[0], ax=axs[1:], fraction=0.012, pad=0.01, label=r"|$\boldsymbol{x} - \boldsymbol{x}_{\mathrm{ref}}$|"
