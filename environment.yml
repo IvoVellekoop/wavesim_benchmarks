@@ -6,20 +6,17 @@ dependencies:
   - pymeep=*=mpi_mpich_*  # MEEP (parallel)
   - pip
   - pip:
-      - numpy
-      - psutil
-      - scipy
-      - gdstk
-      - shapely
-      - trimesh
-      - triangle
-      - pytest
-      - matplotlib
-      - k-Wave-python  # k-Wave
       - diskcache  # for MATLAB
-      - vispy  # MEEP
-      - scikit-image  # MEEP
+      - k-Wave-python  # k-Wave python
       - macromax  # macromax
+      - matplotlib
+      - numpy
+      - nvidia-ml-py  # for GPU memory usage
+      - psutil
+      - pytest
+      - scikit-image  # MEEP
+      - scipy
+      - vispy  # MEEP
       - --extra-index-url https://download.pytorch.org/whl/cu126  # macromax
       - torch  # macromax
       # - --editable ../wavesim_py  # wavesim_old (will be removed eventually)
