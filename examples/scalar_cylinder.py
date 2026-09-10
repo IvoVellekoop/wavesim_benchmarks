@@ -10,7 +10,7 @@ from itertools import chain, product
 from wavesim_compare import Source, MeepSolver, kWaveSolver, MacroMaxSolver, WaveSimSolver
 from wavesim_compare.utilities import create_cylinder, create_mie_source, save_log
 
-filename = "logs/scalar_mie"  # for saving logs and results
+filename = "logs/scalar_cylinder"  # for saving logs and results
 compare_memory_usage = False  # set to True to compare memory usage, False to compare accuracy and time
 if compare_memory_usage:
     from wavesim_compare.utilities import get_memory_usage, max_memory
