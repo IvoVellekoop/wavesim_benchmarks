@@ -2,9 +2,9 @@ import os
 import gc
 import psutil
 import cupy as cp
-import nvidia_smi
 from cupy.fft.config import get_plan_cache
 from multiprocessing import Process, Queue
+from pynvml import nvmlInit, nvmlDeviceGetHandleByIndex, nvmlDeviceGetMemoryInfo, nvmlShutdown
 from torch.cuda import empty_cache, max_memory_allocated, mem_get_info, reset_peak_memory_stats
 
 
@@ -49,19 +49,19 @@ def get_memory_usage(solver, params):
         clear_memory(mempool, pinned_mempool)
 
         if params["use_gpu"] and solver.__name__ == "kWaveSolver":
-            nvidia_smi.nvmlInit()
-            handle = nvidia_smi.nvmlDeviceGetHandleByIndex(0)
-            gpu_info = nvidia_smi.nvmlDeviceGetMemoryInfo(handle)
+            nvmlInit()
+            handle = nvmlDeviceGetHandleByIndex(0)
+            gpu_info = nvmlDeviceGetMemoryInfo(handle)
             used_vram_before = int(gpu_info.used) / (1024**3)  # in GB
 
         iterations, sim_time, peak_memory = run_single_iteration(solver, params)
 
         if params["use_gpu"]:
             if solver.__name__ == "kWaveSolver":
-                handle = nvidia_smi.nvmlDeviceGetHandleByIndex(0)
-                gpu_info = nvidia_smi.nvmlDeviceGetMemoryInfo(handle)
+                handle = nvmlDeviceGetHandleByIndex(0)
+                gpu_info = nvmlDeviceGetMemoryInfo(handle)
                 used_vram = int(gpu_info.used) / (1024**3)  # in GB
-                nvidia_smi.nvmlShutdown()
+                nvmlShutdown()
                 peak_memory = used_vram - used_vram_before  # in GB
             elif solver.__name__ == "MacroMaxSolver":  # PyTorch
                 peak_memory = max_memory_allocated() / 1024**3  # in GB
