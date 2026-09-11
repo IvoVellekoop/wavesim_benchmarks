@@ -206,7 +206,7 @@ for ppw in ppw_range:
             )
             save_log(filename, data_time)
 
-            figname = filename + f"_pxl{pixel_size:.2f}_{s.name}"
+            figname = filename + f"_pxl{pixel_size:.3f}_{s.name}"
             # Plot and save the results
             plot_computed_and_reference(
                 u=u[n_size[0] // 2, ...],

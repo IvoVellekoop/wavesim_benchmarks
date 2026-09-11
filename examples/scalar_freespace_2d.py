@@ -161,7 +161,7 @@ for ppw in ppw_range:
             figname = filename
             for i in range(len(sim_size)):
                 figname = figname + f"_{int(sim_size[i])}"
-            figname = figname + f"_pxl{pixel_size:.2f}_{s.name}"
+            figname = figname + f"_pxl{pixel_size:.3f}_{s.name}"
 
             # Normalize u to minimize ||s.u - u_ref||^2
             # Optimal scaling factor: s = <u, u_ref> / <u, u>
