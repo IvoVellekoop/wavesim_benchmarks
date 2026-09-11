@@ -163,7 +163,7 @@ for i, ax in enumerate(axs):
         )
         ax.text(
             0.81 if "mie" in filename else 0.93,
-            0.5,
+            0.15,
             "Insufficient\n accuracy",
             color=red,
             horizontalalignment="center",
@@ -173,10 +173,10 @@ for i, ax in enumerate(axs):
             bbox=dict(facecolor="white", alpha=0.5, edgecolor="none"),
         )
 
-    x_low = 0.7
-    x_high = 0.9
-    y_low = 0.2
-    y_high = 0.4
+    x_low = 0.64
+    x_high = 0.84
+    y_low = 0.1
+    y_high = 0.3
 
     # add arrows pointing to lower relative error and time to show the desired direction
     ax.add_patch(
