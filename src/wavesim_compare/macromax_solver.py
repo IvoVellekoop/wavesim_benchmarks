@@ -44,7 +44,7 @@ class MacroMaxSolver(Solver):
             refractive_index_medium1=refractive_index_medium1,
             refractive_index_medium2=refractive_index_medium2,
             permittivity=permittivity,
-            pseudo_propagation_distance=pseudo_propagation_distance,
+            pseudo_propagation_distance=pseudo_propagation_distance * um,
             source=source,
         )
 
@@ -65,16 +65,34 @@ class MacroMaxSolver(Solver):
             self.backend = NumpyBackend(np.float32)
 
         super().set_permittivity()
-        super().pad_permittivity()
-        self.permittivity = self.permittivity.gather()
+        self.pad_permittivity()
 
         # Grid
         self.grid_shape = self.permittivity.squeeze().shape
         self.grid = macromax.Grid(shape=self.grid_shape, step=self.pixel_size)
 
-        # # absorbing boundary
-        # self.bound = macromax.bound.LinearBound(self.grid, thickness=self.boundary_width)
+        # absorbing boundary
+        self.bound = macromax.bound.LinearBound(
+            self.grid,
+            thickness=tuple([self.boundary_width] if not p else [0] for p in self.periodic[: self.dimensions]),
+        )
         self.setup_simulation()
+
+    def pad_permittivity(self):
+        self.permittivity = np.pad(
+            self.permittivity,
+            tuple(
+                (self.boundary_width_voxels, self.boundary_width_voxels) if not p else (0, 0)
+                for p in self.periodic[: self.dimensions]
+            ),
+            mode="edge",
+        )
+        self.roi = tuple(
+            slice(self.boundary_width_voxels, -self.boundary_width_voxels) if not p else slice(0, None)
+            for p in self.periodic[: self.dimensions]
+        )
+        for _ in range(3 - self.permittivity.ndim):
+            self.roi += (slice(0, None),)
 
     def setup_simulation(self):
         position = np.asarray(self.source.position)
@@ -101,7 +119,7 @@ class MacroMaxSolver(Solver):
             vacuum_wavelength=self.wavelength,
             source_distribution=sources,
             epsilon=self.permittivity.squeeze(),
-            # bound=self.bound,
+            bound=self.bound,
             dtype=np.complex64,
         )
 
@@ -114,14 +132,15 @@ class MacroMaxSolver(Solver):
         kappa = np.sqrt(self.solution._Solution__alpha.imag)
 
         # 1/e decay length (where field amplitude drops to 1/e)
-        decay_length = 1.0 / (kappa * self.solution.wavenumber * self.solution.wavelength)  # in micrometers (μm)
+        decay_length = 1.0 / (kappa * self.solution.wavenumber)  # in micrometers (μm)
 
         # Effective pseudo-propagation distance (often taken as ~2-3 decay lengths)
-        # Here we use 2 decay lengths as a conservative estimate
-        self.ppd_per_iter = 2.0 * decay_length
+        self.ppd_per_iter = (
+            2.0 * decay_length
+        )  # The factor has been chosen empirically as it matches WaveSim simulation results
 
     def simulate(
-        self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
+        self, max_iterations: int | None = None, threshold: float = 1.0e-4, crop_boundaries: bool = True, **kwargs
     ) -> tuple[np.ndarray, int, float]:
         print(f"Running {self.name}...")
         if max_iterations is None:
@@ -147,5 +166,9 @@ class MacroMaxSolver(Solver):
         u = u * 1e12  # Scale to Volt·micrometer^{-1} (V·μm^{-1})
 
         iterations = self.solution.iteration
+        if iterations < max_iterations:
+            print(
+                f"Actual iterations ({iterations}) < Max iterations ({max_iterations}). Reached residual {self.solution.residue:.2e} (threshold {threshold:.2e})"
+            )
 
         return results_dict(u, iterations, sim_time)
