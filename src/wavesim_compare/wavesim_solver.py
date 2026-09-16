@@ -96,15 +96,9 @@ class WaveSimSolver(Solver):
 
         self.domain = domain_(permittivity=self.medium, wavelength=self.wavelength)
 
-        # temporary workaround. shift should be a scalar irrespective of ndim.
-        # Update: not linked to ndim, but to vectorial (MaxwellDomain) vs scalar (HelmholtzDomain).
-        # Shift is a scalar for vectorial (Maxwell) and tensor for Helmholtz.
-        # TODO To correct in wavesim_py
-        # if self.source.vectorial:
-        k0 = np.sqrt((self.domain.shift - 1) / self.domain.scale).real
-        # else:
-        #     k0 = np.sqrt((self.domain.shift.gather()[0, 0, 0] - 1) / self.domain.scale).real
-        c = self.domain.scale
+        # Compute the pseudo-propagation distance per iteration in wavelengths [Osnabrugge et al., 2016; Mache and Vellekoop, 2026]
+        k0 = np.sqrt((self.domain.shift - 1) / self.domain.post_scale).real  # background wavenumber
+        c = self.domain.post_scale  # scaling factor
         self.ppd_per_iter = np.abs(2 * k0 * c)  # pseudo-propagation distance in wavelengths per iteration
 
     def simulate(
@@ -112,7 +106,7 @@ class WaveSimSolver(Solver):
         max_iterations: int | None = None,
         threshold: float = 1.0e-16,
         crop_boundaries: bool = True,
-        alpha: float = 0.75,
+        alpha: float = 1.0,
         callback: Optional[Callable] | None = None,
     ) -> tuple[np.ndarray, int, float]:
         print(f"Running {self.name}...")
