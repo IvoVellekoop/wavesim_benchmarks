@@ -10,10 +10,10 @@ from .source import Source
 from .utilities import results_dict
 
 mp.verbosity(0)
-if not mp.is_single_precision():
-    print(
-        "Warning: Meep is not compiled in single precision. For single precision, Meep needs to be compiled from source https://meep.readthedocs.io/en/stable/Build_From_Source/ with the correction configuration settings https://meep.readthedocs.io/en/stable/Build_From_Source/#floating-point-precision-of-the-fields-and-materials-arrays."
-    )
+# if not mp.is_single_precision():
+#     print(
+#         "Warning: Meep is not compiled in single precision. For single precision, Meep needs to be compiled from source https://meep.readthedocs.io/en/stable/Build_From_Source/ with the correction configuration settings https://meep.readthedocs.io/en/stable/Build_From_Source/#floating-point-precision-of-the-fields-and-materials-arrays."
+#     )
 
 
 class MeepSolver(Solver):

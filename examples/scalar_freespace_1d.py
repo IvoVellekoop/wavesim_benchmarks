@@ -11,7 +11,7 @@ from wavesim_compare import Source, MeepSolver, kWaveSolver, MacroMaxSolver, Wav
 from wavesim_compare.utilities import save_log
 
 filename = "logs/scalar_freespace_1D"  # for saving logs
-compare_memory_usage = True  # set to True to compare memory usage, False to compare accuracy and time
+compare_memory_usage = False  # set to True to compare memory usage, False to compare accuracy and time
 if compare_memory_usage:
     from wavesim_compare.utilities import get_memory_usage, max_memory
 
@@ -22,6 +22,7 @@ else:
         analytical_solution,
         max_abs_error,
         relative_error,
+        plot_computed_and_reference,
     )
 
     print("Comparing accuracy and time...")
@@ -167,4 +168,21 @@ for ppw in ppw_range:
                 + f"; Times {sim_time_list}\n"
             )
             save_log(filename, data_time)
+
+            figname = filename
+            figname = figname + f"_{int(sim_size)}"
+            figname = figname + f"_pxl{pixel_size:.3f}_{s.name}"
+
+            # Plot and save the results
+            plot_computed_and_reference(
+                u=u,
+                u_ref=u_ref,
+                pixel_size=pixel_size,
+                re=re,
+                normalize_u=False,
+                show=False,
+                save=True,
+                filename=figname + "_1D_trace",
+            )
+
     print("-" * 100)

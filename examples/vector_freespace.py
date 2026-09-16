@@ -32,8 +32,8 @@ sim_size = (5, 3, 2)  # size of simulation domain in x direction in micrometer (
 wavelength = 1  # wavelength in micrometer (μm)
 ppw_range = np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # points per wavelength to loop over
 pseudo_propagation_distance = (
-    0 if compare_memory_usage else 2 * max(sim_size) / wavelength
-)  # pseudo-propagation distance in wavelengths
+    0 if compare_memory_usage else np.sqrt(sum(i**2 for i in sim_size)) / wavelength
+)  # pseudo-propagation distance in wavelengths (we use the diagonal of the simulation domain)
 medium = "homogeneous"
 pol = 1  # y-polarization component (x=0, y=1, z=2)
 source = Source(

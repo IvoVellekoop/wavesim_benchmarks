@@ -34,8 +34,8 @@ sim_size = (24, 24, 24)  # size of simulation domain in x direction in micromete
 wavelength = 1  # wavelength in micrometer (μm)
 ppw_range = np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # points per wavelength to loop over
 pseudo_propagation_distance = (
-    0 if compare_memory_usage else 2 * max(sim_size) / wavelength
-)  # pseudo-propagation distance in wavelengths
+    0 if compare_memory_usage else np.sqrt(sum(i**2 for i in sim_size)) / wavelength
+)  # pseudo-propagation distance in wavelengths (we use the diagonal of the simulation domain)
 n_background = 1  # background refractive index
 n_sphere = 1.2  # refractive index of sphere
 sphere_radius = 6.0  # micrometer (μm)
@@ -166,16 +166,12 @@ for ppw in ppw_range:
 
             sim_time_list = []
             for _ in range(5):
-                results_dict_sphere = s.simulate(
-                    alpha=1.0 if name == "WaveSim" else None
-                )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
+                results_dict_sphere = s.simulate()
                 u_sphere = results_dict_sphere["u"]
                 iterations = results_dict_sphere["iterations"]
                 sim_time_sphere = results_dict_sphere["sim_time"]
 
-                results_dict_bg = s_bg.simulate(
-                    alpha=1.0 if name == "WaveSim" else None
-                )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
+                results_dict_bg = s_bg.simulate()
                 u_bg = results_dict_bg["u"]
                 iterations_bg = results_dict_bg["iterations"]
                 sim_time_bg = results_dict_bg["sim_time"]
