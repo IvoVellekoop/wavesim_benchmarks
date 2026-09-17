@@ -225,22 +225,22 @@ class kWaveSolver(Solver):
                 except OSError:
                     pass  # if files are already removed or cannot be removed, ignore the error
 
+            # Demodulate the time-domain signal to get the steady-state field at the reference frequency f0, using the original FFT convention (freq = -f0 bin, i.e. exp(+2*pi*i*f0*t)). This is done by multiplying the time-domain signal with a complex exponential (phasor) and averaging over the number of iterations.
             f0 = self.c_ref / self.wavelength
-            freqs = np.fft.fftfreq(self.iterations_extra, dt).astype(np.float32)
-            f_idx = np.argmin(np.abs(freqs + f0))
-
-            f_err = np.min(np.abs(freqs + f0))  # Error in the center frequency
-            f_err_rel = f_err / f0  # Relative error in the center frequency
-            assert f_err_rel < 1.0e-6, f"Center frequency error {f_err_rel * 100} %"
+            n = self.iterations_extra
 
             try:
-                u_f = cp.fft.fftn(u_time_steady, axes=[-1]) / self.iterations_extra
-                u = u_f[..., f_idx].get().astype(np.complex64)
+                t = cp.arange(n, dtype=cp.float32) * float(dt)
+                phasor = cp.exp(2j * cp.pi * f0 * t)
+                u = cp.tensordot(u_time_steady, phasor, axes=([-1], [0])) / n
+                u = u.get().astype(np.complex64)
             except cp.cuda.memory.OutOfMemoryError:
-                print("Out of GPU memory during FFT. Switching to CPU for FFT...")
+                print("Out of GPU memory during demodulation. Switching to CPU...")
                 u_time_steady_cpu = cp.asnumpy(u_time_steady)
-                u_f_cpu = np.fft.fftn(u_time_steady_cpu, axes=[-1]) / self.iterations_extra
-                u = u_f_cpu[..., f_idx].astype(np.complex64)
+                t_cpu = np.arange(n, dtype=np.float32) * float(dt)
+                phasor_cpu = np.exp(2j * np.pi * f0 * t_cpu)
+                u = np.tensordot(u_time_steady_cpu, phasor_cpu, axes=([-1], [0])) / n
+                u = u.astype(np.complex64)
 
             u = np.reshape(
                 u, self.light_speed.shape, order="F"

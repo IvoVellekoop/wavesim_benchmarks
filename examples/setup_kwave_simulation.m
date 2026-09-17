@@ -70,8 +70,8 @@ medium.density = ones(size(light_speed));
 min_speed = min(light_speed, [], "all");  % minimum speed (maximum refractive index) in the medium, which determines t_end
 t_end = pseudo_propagation_distance / min_speed;  % in seconds (s)
 
-% max_speed = max(light_speed, [], "all");  % maximum speed (minimum refractive index) in the medium, which determines dt
-f0 = min_speed / wavelength;  % center frequency in Hz
+max_speed = max(light_speed, [], "all");  % maximum speed (minimum refractive index) in the medium, which determines dt
+f0 = max_speed / wavelength;  % center frequency in Hz
 dt = 1 / (f0 * PPP);  % time step in seconds (s)
 if pseudo_propagation_distance == 0
     t_end = dt;
@@ -81,13 +81,17 @@ kgrid.makeTime(medium.sound_speed, [], t_end);
 Nt = kgrid.Nt;  % get the default number of time steps
 
 if pseudo_propagation_distance ~= 0
+    Nt_steady = kgrid.Nt;  % get the default number of time steps for a steady-state solution
+
     % extra periods to run after steady state, to Fourier transform and get the
     % frequency domain solution
     t_extra = num_periods_record * PPP * dt;  % in seconds (s)
-    Nt_extra = t_extra / dt;
     t_end = t_end + t_extra;  % in seconds (s)
 
     kgrid.makeTime(medium.sound_speed, [], t_end);
+
+    Nt_extra = kgrid.Nt - Nt_steady;  % number of extra time steps to run after steady state
+    Nt = kgrid.Nt - Nt_extra;  % number of time steps to run until steady state (and where the recording starts)
 end
 
 %% Define a point source at the center
