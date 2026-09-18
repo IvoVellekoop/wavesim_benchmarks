@@ -106,7 +106,7 @@ class WaveSimSolver(Solver):
         max_iterations: int | None = None,
         threshold: float = 1.0e-16,
         crop_boundaries: bool = True,
-        alpha: float = 1.0,
+        alpha: float = 0.9,
         callback: Optional[Callable] | None = None,
     ) -> tuple[np.ndarray, int, float]:
         print(f"Running {self.name}...")

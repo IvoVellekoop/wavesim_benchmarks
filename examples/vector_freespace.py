@@ -158,9 +158,7 @@ for ppw in ppw_range:
 
             sim_time_list = []
             for _ in range(5):
-                results_dict = s.simulate(
-                    alpha=1.0 if name == "WaveSim" else None
-                )  # for WaveSim, we set the relaxation parameter for the Richardson iteration to 1.0.
+                results_dict = s.simulate()
                 u = results_dict["u"]
                 iterations = results_dict["iterations"]
                 sim_time = results_dict["sim_time"]
