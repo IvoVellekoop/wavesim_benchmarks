@@ -44,6 +44,7 @@ class Source:
         backend: Backend = NumpyBackend(np.float32),
         position: Sequence[float] | None = None,
         shape: int | float | shape_like | None = None,
+        solver: str | None = None,
     ):
         position = self.position if position is None else position
         shape = self.shape if shape is None else shape
@@ -101,6 +102,10 @@ class Source:
             raise ValueError(
                 f"Source type should be in ['point_source', 'plane_wave', 'gaussian_beam', 'custom']. Invalid type: {self.type}"
             )
+
+        # If the solver is WaveSimPro, return the source values and position directly, otherwise create a SparseArray for the sources
+        if solver == "WaveSimPro":
+            return source_values, source_position
 
         # Create a SparseArray for the sources
         top_left = [s.start for s in roi]
