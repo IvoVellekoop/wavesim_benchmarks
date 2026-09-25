@@ -4,27 +4,47 @@ from . import utilities
 from .solver import Solver
 from .source import Source
 
+_SOLVER_MODULES = {
+    "MeepSolver": "meep_solver",
+    "kWaveSolver": "kwave_solver",
+    "kWavePythonSolver": "kwave_python_solver",
+    "TDMSSolver": "tdms_solver",
+    "MacroMaxSolver": "macromax_solver",
+    "WaveSimSolver": "wavesim_solver",
+    "WaveSimOldSolver": "wavesim_old_solver",
+    "WaveSimProSolver": "wavesimpro_solver",
+}
+_SOLVER_ERRORS = {"MacroMax": RuntimeError}
 
-def import_optional_solver(module_name: str, class_name: str) -> None:
-    """Import a solver class, or set it as None when unavailable."""
+
+def _load_optional_solver(solver_name: str):
+    class_name = f"{solver_name}Solver"
+    module_name = _SOLVER_MODULES[class_name]
     try:
         module = importlib.import_module(f".{module_name}", package=__name__)
-        globals()[class_name] = getattr(module, class_name)
+        solver = getattr(module, class_name)
     except ImportError:
         print(f"{class_name} not imported")
-        globals()[class_name] = None
+        solver = None
+
+    globals()[class_name] = solver
+    return solver
 
 
-for module_name, class_name in (
-    ("meep_solver", "MeepSolver"),
-    ("kwave_solver", "kWaveSolver"),
-    ("kwave_python_solver", "kWavePythonSolver"),
-    ("tdms_solver", "TDMSSolver"),
-    ("macromax_solver", "MacroMaxSolver"),
-    ("wavesim_solver", "WaveSimSolver"),
-    ("wavesim_old_solver", "WaveSimOldSolver"),
-):
-    import_optional_solver(module_name, class_name)
+def import_optional_solver(solver_name: str):
+    """Import a solver and return its class, name, and expected error type."""
+    return [
+        _load_optional_solver(solver_name),
+        solver_name,
+        _SOLVER_ERRORS.get(solver_name, MemoryError),
+    ]
+
+
+def __getattr__(name: str):
+    module_name = _SOLVER_MODULES.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    return _load_optional_solver(name.removesuffix("Solver"))
 
 
 # Create an empty logs directory if it doesn't exist

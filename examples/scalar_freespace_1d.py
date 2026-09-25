@@ -7,7 +7,7 @@ Compare the performance (accuracy and time, or memory) of Meep, k-Wave, MacroMax
 import numpy as np
 from itertools import chain, product
 
-from wavesim_compare import Source, MeepSolver, kWaveSolver, MacroMaxSolver, WaveSimSolver
+from wavesim_compare import import_optional_solver, Source
 from wavesim_compare.utilities import save_log
 
 filename = "logs/scalar_freespace_1D"  # for saving logs
@@ -56,14 +56,9 @@ params_cpu = dict(
 params_gpu = params_cpu.copy()
 params_gpu.update(use_gpu=True)
 
+solver_names = ["Meep", "kWave", "MacroMax", "WaveSim", "WaveSimPro"]
 solvers_names_errors = [
-    [MeepSolver, "Meep", MemoryError],
-    [kWaveSolver, "kWave", MemoryError],
-    [MacroMaxSolver, "MacroMax", RuntimeError],
-    [WaveSimSolver, "WaveSim", MemoryError],
-]
-solvers_names_errors = [
-    f for f in solvers_names_errors if f[0] is not None
+    solver_info for name in solver_names if (solver_info := import_optional_solver(name))[0] is not None
 ]  # filter out solvers that are not installed
 
 runs_cpu = product([params_cpu], solvers_names_errors)

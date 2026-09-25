@@ -8,11 +8,11 @@ import numpy as np
 from itertools import chain, product
 from wavesim.utilities import sphere_permittivity
 
-from wavesim_compare import Source, MeepSolver, TDMSSolver, MacroMaxSolver, WaveSimSolver
+from wavesim_compare import import_optional_solver, Source
 from wavesim_compare.utilities import create_mie_source, save_log
 
 filename = "logs/vector_mie"  # for saving logs and results
-compare_memory_usage = True  # set to True to compare memory usage, False to compare accuracy and time
+compare_memory_usage = False  # set to True to compare memory usage, False to compare accuracy and time
 if compare_memory_usage:
     from wavesim_compare.utilities import get_memory_usage, max_memory
 
@@ -57,14 +57,9 @@ params_cpu = dict(
 params_gpu = params_cpu.copy()
 params_gpu.update(use_gpu=True)
 
+solver_names = ["Meep", "TDMS", "MacroMax", "WaveSim", "WaveSimPro"]
 solvers_names_errors = [
-    [MeepSolver, "Meep", MemoryError],
-    [TDMSSolver, "TDMS", MemoryError],
-    [MacroMaxSolver, "MacroMax", RuntimeError],
-    [WaveSimSolver, "WaveSim", MemoryError],
-]
-solvers_names_errors = [
-    f for f in solvers_names_errors if f[0] is not None
+    solver_info for name in solver_names if (solver_info := import_optional_solver(name))[0] is not None
 ]  # filter out solvers that are not installed
 
 runs_cpu = product([params_cpu], solvers_names_errors)
