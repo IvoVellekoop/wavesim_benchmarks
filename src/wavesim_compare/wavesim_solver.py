@@ -67,8 +67,15 @@ class WaveSimSolver(Solver):
         self.setup_simulation()
 
     def setup_simulation(self):
+        permittivity = self.permittivity
+        if isinstance(self.backend, CupyBackend):
+            # build the permittivity on the GPU directly; copying from NumPy inside Medium logs a warning on every call
+            import cupy as cp
+
+            permittivity = cp.asarray(permittivity)
+
         self.medium = Medium(
-            permittivity=self.permittivity,
+            permittivity=permittivity,
             boundary_widths=self.boundary_width_voxels,
             periodic=self.periodic,
             pixel_size=self.pixel_size,
