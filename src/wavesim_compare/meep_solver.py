@@ -172,7 +172,12 @@ class MeepSolver(Solver):
 
     def setup_simulation(self):
         sources, self.component = generate_source_meep(
-            self.source, self.wavelength, self.pixel_size, np.asarray(self.n_size), self.roi
+            self.source,
+            self.wavelength,
+            self.pixel_size,
+            np.asarray(self.n_size),
+            self.roi,
+            component=getattr(self, "component", mp.Ex),  # pass component=mp.Ez for the scalar (TM) equivalent in 2D
         )
         self.sim = mp.Simulation(
             cell_size=self.cell_size,
@@ -269,7 +274,7 @@ def generate_source_meep(
             mp.Source(
                 mp.GaussianSource(frequency=1 / wavelength, width=1),  # frequency in micrometer^{-1} (μm^{-1})
                 component=component,  # electric field component
-                center=mp.Vector3(sim_size / 2 - position),
+                center=mp.Vector3(*(sim_size / 2 - position[: len(sim_size)])),
                 amplitude=source.amplitude,
             )
         ], component
