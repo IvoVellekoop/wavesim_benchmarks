@@ -23,7 +23,22 @@ def memory_comparison_settings():
     return max_memory, mempool, pinned_mempool, cache
 
 
-max_memory, mempool, pinned_mempool, cache = memory_comparison_settings()
+_settings = None
+
+
+def _get_settings():
+    """Applies the memory comparison settings once, on first use (not at import, since they disable the cuFFT plan cache)."""
+    global _settings
+    if _settings is None:
+        _settings = memory_comparison_settings()
+    return _settings
+
+
+def __getattr__(name):
+    names = ("max_memory", "mempool", "pinned_mempool", "cache")
+    if name in names:
+        return _get_settings()[names.index(name)]
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def clear_memory(mempool, pinned_mempool):
@@ -44,6 +59,7 @@ def get_memory_usage(solver, params):
     Function to run a single simulation and get the peak CPU/GPU memory usage. Creating an independent process for
     run_single_iteration on the CPU gives a better measure of the CPU memory used.
     """
+    _, mempool, pinned_mempool, _ = _get_settings()
     if params["use_gpu"] or solver.__name__ == "kWaveSolver":
         # free (GPU) memory before a simulation run, especially needed for PyTorch after an OOM error
         clear_memory(mempool, pinned_mempool)

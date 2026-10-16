@@ -4,7 +4,6 @@ from . import utilities
 from .memory_usage import (
     clear_memory,
     get_memory_usage,
-    max_memory,
     memory_comparison_settings,
     run_single_iteration,
     target,
@@ -26,3 +25,10 @@ from .utilities import (
 )
 
 um = 1.0e-6
+
+
+def __getattr__(name):
+    # resolved lazily: reading max_memory applies the memory comparison settings (which disable the cuFFT plan cache)
+    if name == "max_memory":
+        return memory_usage.max_memory
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
