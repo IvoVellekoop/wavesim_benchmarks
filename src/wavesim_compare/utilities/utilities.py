@@ -1,20 +1,20 @@
 import numpy as np
+import importlib.util
+from diskcache import Cache
 from typing import Sequence
 from scipy.special import exp1
 from scipy.signal.windows import tukey
-from diskcache import Cache
 
 try:
     import matlab.engine
 
     use_engine = "matlab"
 except ModuleNotFoundError:
-    try:
-        from oct2py import octave
-
+    # oct2py starts an Octave session as soon as it is imported, so it is only imported when needed
+    if importlib.util.find_spec("oct2py") is not None:
         use_engine = "octave"
     # If both are not available, set use_engine to None, print a warning to the user, and skip the get_matscat_solution functions
-    except ModuleNotFoundError:
+    else:
         use_engine = None
         print("Warning: Neither MATLAB nor Octave is available. The get_matscat_solution function will not work.")
 
@@ -290,6 +290,8 @@ def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r,
     if use_engine == "matlab":
         eng = matlab.engine.start_matlab()
     elif use_engine == "octave":
+        from oct2py import octave
+
         eng = octave
     else:
         raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")

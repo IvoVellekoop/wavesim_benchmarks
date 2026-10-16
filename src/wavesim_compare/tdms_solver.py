@@ -1,6 +1,7 @@
 import os
 import h5py
 import numpy as np
+import importlib.util
 from io import StringIO
 from typing import Sequence
 from scipy.io import savemat
@@ -17,9 +18,9 @@ try:
 
     use_engine = "matlab"
 except ModuleNotFoundError:
-    from oct2py import octave
-
-    use_engine = "octave"
+    if importlib.util.find_spec("oct2py") is None:
+        raise
+    use_engine = "octave"  # oct2py is imported on first use: importing it starts an Octave session
 
 # Check if TDMS is compiled, and if the TDMS directory with functions used in this class is available. If not, raise an import error.
 # Check if a call to tdms is available in the system path by running tdms in cmd. If not, raise an error.
@@ -112,6 +113,8 @@ class TDMSSolver(Solver):
             if use_engine == "matlab":
                 self.eng = matlab.engine.start_matlab()
             elif use_engine == "octave":
+                from oct2py import octave
+
                 self.eng = octave
             else:
                 raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
