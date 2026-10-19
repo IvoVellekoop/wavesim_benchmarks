@@ -1,5 +1,6 @@
 from . import memory_usage
 from . import plotting
+from . import read_log
 from . import utilities
 from .memory_usage import (
     clear_memory,
@@ -9,6 +10,7 @@ from .memory_usage import (
     target,
 )
 from .plotting import plot_computed, plot_computed_and_reference, parula_map
+from .read_log import read_wavesim_pro_log, average_log_data, replace_in_log_file
 from .utilities import (
     create_sphere,
     create_cylinder,
