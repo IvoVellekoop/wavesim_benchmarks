@@ -9,10 +9,11 @@ function [Nt, Nt_extra, path, u_time] = setup_kwave_simulation( ...
     dimensions, ...
     use_gpu, ...
     filename, ...
+    kwave_dir, ...
     varargin ...
     )
 
-if filename == "nargout"
+if strcmp(filename, 'nargout')
     filename = false;
 end
 
@@ -29,7 +30,12 @@ pseudo_propagation_distance = double(pseudo_propagation_distance);
 
 %% to get the full pathname to the root directory in the k-Wave Toolbox
 % and add to path to be able to run this function from python
+% if nargin >= 11 && ~isempty(kwave_dir)
+%     path = getkWavePath(kwave_dir);
+% else
+addpath('/home/rnd/wavesim_repos/k-wave-toolbox-version-1.4.1');
 path = getkWavePath();
+% end
 addpath(path);
 
 %% Creating the k-space grid and defining the medium properties
@@ -67,10 +73,10 @@ medium.density = ones(size(light_speed));
 % Time to run the simulation for until steady state, based on the solution
 % travelling through the entire domain (once or twice) divided by the (minimum) speed
 % of light in the medium
-min_speed = min(light_speed, [], "all");  % minimum speed (maximum refractive index) in the medium, which determines t_end
+min_speed = min(light_speed(:));  % minimum speed (maximum refractive index) in the medium, which determines t_end
 t_end = pseudo_propagation_distance / min_speed;  % in seconds (s)
 
-max_speed = max(light_speed, [], "all");  % maximum speed (minimum refractive index) in the medium, which determines dt
+max_speed = max(light_speed(:));  % maximum speed (minimum refractive index) in the medium, which determines dt
 f0 = max_speed / wavelength;  % center frequency in Hz
 dt = 1 / (f0 * PPP);  % time step in seconds (s)
 if pseudo_propagation_distance == 0
@@ -128,4 +134,5 @@ elseif dimensions == 3
     kspaceFirstOrder3D(kgrid, medium, source, sensor, 'PMLSize', PMLSize, 'PMLInside', false, 'DataCast', DataCast, 'PlotSim', false, 'SaveToDisk', filename);
 else
     error('Incorrect number of dimensions. Should be 1, 2, or 3.');
+end
 end

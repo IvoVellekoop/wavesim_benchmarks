@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import numpy as np
 from typing import Callable, Optional
 from abc import ABCMeta, abstractmethod

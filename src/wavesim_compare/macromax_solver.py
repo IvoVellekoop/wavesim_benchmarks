@@ -1,8 +1,9 @@
+from __future__ import annotations
+
 import macromax
 
 import numpy as np
 from timeit import default_timer
-from wavesim.engine.array import Backend
 from wavesim.engine.index_utils import shape_like
 from wavesim.engine import CupyBackend, NumpyBackend
 from .solver import Solver
@@ -161,7 +162,7 @@ class MacroMaxSolver(Solver):
         if crop_boundaries:
             # ndim = self.permittivity.ndim  # + source.vectorial  # permittivity dims + if vectorial, polarization dim
             # u = u[*self.roi[:ndim]]
-            u = u[*self.roi[: self.dimensions]]
+            u = u[tuple(self.roi[: self.dimensions])]
 
         u = u * 1e12  # Scale to Volt·micrometer^{-1} (V·μm^{-1})
 

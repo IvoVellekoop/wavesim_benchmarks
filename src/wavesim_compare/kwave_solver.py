@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 import h5py
 import cupy as cp
@@ -5,22 +7,21 @@ import numpy as np
 import importlib.util
 from io import StringIO
 from timeit import default_timer
-from subprocess import run, DEVNULL
+from subprocess import run, DEVNULL, PIPE
 from wavesim.engine.index_utils import shape_like
 from wavesim.engine import CupyBackend, NumpyBackend
 from .solver import Solver
 from .source import Source
 from .utilities import um, results_dict
 
+# Try importing matlab engine. k-Wave only works with MATLAB and not with Octave (at least due to the datetime functionality, maybe more). So, if matlab engine is not available, set use_engine to None and print a warning to the user
 try:
     import matlab.engine
 
     use_engine = "matlab"
-except ModuleNotFoundError:
-    if importlib.util.find_spec("oct2py") is None:
-        raise
-    use_engine = "octave"  # oct2py is imported on first use: importing it starts an Octave session
-
+except:
+    use_engine = None
+    print("Warning: MATLAB engine not available. k-Wave solver will not run.")
 
 class kWaveSolver(Solver):
     """k-Wave (MATLAB) solver class"""
@@ -96,15 +97,33 @@ class kWaveSolver(Solver):
         if self.eng is None:
             if use_engine == "matlab":
                 self.eng = matlab.engine.start_matlab()
-            elif use_engine == "octave":
-                from oct2py import octave
-
-                self.eng = octave
             else:
-                raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
+                raise ValueError("Invalid use_engine. Should be 'matlab'")
 
             self.eng.addpath(self.eng.genpath("examples/"))
+            self.kwave_dir = os.path.join(
+                os.path.dirname(__file__),
+                "..",
+                "..",
+                "..",
+                "k-wave-toolbox-version-1.4.1",
+            )
+            self.eng.addpath(self.eng.genpath(os.path.abspath(self.kwave_dir)))
         return self.eng
+
+    @staticmethod
+    def _matlab_input(value):
+        if isinstance(value, np.ndarray):
+            value = value.tolist()
+        if isinstance(value, (list, tuple)):
+            return matlab.double(value)
+        if isinstance(value, np.integer):
+            return int(value)
+        if isinstance(value, np.floating):
+            return float(value)
+        if isinstance(value, np.bool_):
+            return bool(value)
+        return value
 
     def setup_simulation(self):
         position = np.asarray(self.source.position)
@@ -134,7 +153,7 @@ class kWaveSolver(Solver):
 
         if self.dimensions != 1:
             eng = self._get_eng()
-            self.iterations, self.iterations_extra, self.kwave_path = eng.setup_kwave_simulation(
+            setup_args = (
                 self.sim_size,
                 self.wavelength,
                 self.pixel_size,
@@ -145,7 +164,12 @@ class kWaveSolver(Solver):
                 self.dimensions,
                 self.use_gpu,
                 self.input_filename,
-                nargout=3,  # can be varied to get the required outputs
+            )
+            if use_engine == "matlab":
+                setup_args = tuple(self._matlab_input(value) for value in setup_args)
+            self.iterations, self.iterations_extra, self.kwave_path = eng.setup_kwave_simulation(
+                *setup_args,
+                nargout=3,
                 stdout=StringIO(),
                 stderr=StringIO(),
             )
@@ -162,7 +186,7 @@ class kWaveSolver(Solver):
         if self.dimensions == 1:
             start = default_timer()
             try:
-                self.iterations, self.iterations_extra, self.kwave_path, u_time = eng.setup_kwave_simulation(
+                setup_args = (
                     self.sim_size,
                     self.wavelength,
                     self.pixel_size,
@@ -173,7 +197,12 @@ class kWaveSolver(Solver):
                     self.dimensions,
                     self.use_gpu,
                     self.input_filename,
-                    nargout=4,  # can be varied to get the required outputs
+                )
+                if use_engine == "matlab":
+                    setup_args = tuple(self._matlab_input(value) for value in setup_args)
+                self.iterations, self.iterations_extra, self.kwave_path, u_time = eng.setup_kwave_simulation(
+                    *setup_args,
+                    nargout=4,
                     stdout=StringIO(),
                     stderr=StringIO(),
                 )
@@ -184,7 +213,7 @@ class kWaveSolver(Solver):
         else:
             binary_name = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"
             start = default_timer()
-            run(
+            process = run(
                 [
                     f"{self.kwave_path}binaries/{binary_name}",
                     "-i",
@@ -195,8 +224,11 @@ class kWaveSolver(Solver):
                     str(self.iterations),
                 ],
                 stdout=DEVNULL,
-                stderr=DEVNULL,  # TODO: to get the error message when an OOM error occurs, we can capture stderr and print it in an except block below.
+                stderr=PIPE,
+                text=True,
             )
+            # if process.returncode != 0:
+            #     raise RuntimeError(process.stderr.strip() or f"{binary_name} exited with status {process.returncode}")
             sim_time = default_timer() - start
 
         self.iterations = int(self.iterations)

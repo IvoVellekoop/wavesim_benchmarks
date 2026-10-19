@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import numpy as np
 import importlib.util
 from diskcache import Cache
@@ -290,8 +292,6 @@ def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r,
     if use_engine == "matlab":
         eng = matlab.engine.start_matlab()
     elif use_engine == "octave":
-        from oct2py import octave
-
         eng = octave
     else:
         raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
@@ -318,13 +318,13 @@ def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r,
     if sphere:
         if n_size[0] % 2 == 0:
             for i in range(u_ref.shape[0]):
-                u_ref[i, *n_size // 2 - 1] = (
+                u_ref[(i,) + tuple(n_size // 2 - 1)] = (
                     u_ref[i, n_size[0] // 2 - 1, n_size[1] // 2 - 2, n_size[2] // 2]
                     + u_ref[i, n_size[0] // 2 - 1, n_size[1] // 2, n_size[2] // 2 - 1]
                 ) / 2
     else:
         for i in range(u_ref.shape[0]):
-            u_ref[i, *(n_size // 2 - 1)[:2]] = (
+            u_ref[(i,) + tuple((n_size // 2 - 1)[:2])] = (
                 u_ref[i, n_size[0] // 2, n_size[1] // 2 - 1] + u_ref[i, n_size[0] // 2 - 2, n_size[1] // 2 - 1]
             ) / 2
 

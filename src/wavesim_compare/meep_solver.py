@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import meep as mp
 import numpy as np
 from typing import Sequence
@@ -230,7 +232,7 @@ class MeepSolver(Solver):
             elif (u.shape[i] - self.n_size[i]) == 0:
                 roi[i] = slice(None)
 
-        u = u[*roi]
+        u = u[tuple(roi)]
         assert u.shape == self.n_size, f"shape of u {u.shape} != expected output shape {self.n_size}"
 
         # The factor below gives the best match with the (analytical 1d) solution

@@ -1,7 +1,10 @@
-import wavesim
+from __future__ import annotations
+
 import numpy as np
 from timeit import default_timer
 from typing import Callable, Optional
+
+import wavesim
 from wavesim.engine.index_utils import shape_like
 from wavesim.engine import CupyBackend, NumpyBackend, Medium
 from .solver import Solver
@@ -133,7 +136,7 @@ class WaveSimSolver(Solver):
 
         # crop the field
         if crop_boundaries:
-            u = u[*self.roi].squeeze()
+            u = u[tuple(self.roi)].squeeze()
 
         # If vectorial (Maxwell), only output the same polarization component as the source
         if self.source.vectorial:
