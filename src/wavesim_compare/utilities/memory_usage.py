@@ -57,7 +57,7 @@ def clear_memory(mempool, pinned_mempool):
 def get_memory_usage(solver, params):
     """
     Function to run a single simulation and get the peak CPU/GPU memory usage. Creating an independent process for
-    run_single_iteration on the CPU gives a better measure of the CPU memory used.
+    run_iteration on the CPU gives a better measure of the CPU memory used.
     """
     _, mempool, pinned_mempool, _ = _get_settings()
     if params["use_gpu"] or solver.__name__ == "kWaveSolver":
@@ -70,7 +70,7 @@ def get_memory_usage(solver, params):
             gpu_info = nvmlDeviceGetMemoryInfo(handle)
             used_vram_before = int(gpu_info.used) / (1024**3)  # in GB
 
-        iterations, sim_time, peak_memory = run_single_iteration(solver, params)
+        iterations, sim_time, peak_memory = run_iteration(solver, params)
 
         if params["use_gpu"]:
             if solver.__name__ == "kWaveSolver":
@@ -98,18 +98,18 @@ def get_memory_usage(solver, params):
 def target(solver, params, queue):
     """
     Function for `target` argument of multiprocessing.Process(), which creates an independent process for
-    run_single_iteration on the CPU and gives a better measure of the CPU memory used.
+    run_iteration on the CPU and gives a better measure of the CPU memory used.
     """
-    queue.put((run_single_iteration(solver, params)))
+    queue.put((run_iteration(solver, params)))
 
 
-def run_single_iteration(solver, params):
+def run_iteration(solver, params):
     """
     Function to run a single simulation and get the peak CPU memory usage.
     """
     process = psutil.Process(os.getpid())
     s = solver(**params)
-    results_dict = s.simulate(max_iterations=1)
+    results_dict = s.simulate(max_iterations=10)
     iterations = results_dict["iterations"]
     sim_time = results_dict["sim_time"]
     peak_memory = process.memory_info().rss / (1024**3)  # in GB

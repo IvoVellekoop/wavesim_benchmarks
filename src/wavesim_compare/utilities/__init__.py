@@ -5,7 +5,7 @@ from .memory_usage import (
     clear_memory,
     get_memory_usage,
     memory_comparison_settings,
-    run_single_iteration,
+    run_iteration,
     target,
 )
 from .plotting import plot_computed, plot_computed_and_reference, parula_map
