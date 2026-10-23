@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import macromax
-
 import numpy as np
 from timeit import default_timer
+from typing import cast
+from macromax.backend import config as configure_backend
+from macromax.bound import LinearBound
+from wavesim.engine import CupyBackend, NumpyBackend, SparseArray
 from wavesim.engine.index_utils import shape_like
-from wavesim.engine import CupyBackend, NumpyBackend
 from .solver import Solver
 from .source import Source
 from .utilities import um, results_dict
@@ -27,11 +29,15 @@ class MacroMaxSolver(Solver):
         refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
         pseudo_propagation_distance: float | None = None,
+        periodic: tuple[bool, bool, bool] | None = None,
         use_gpu: bool = True,
         **kwargs,
     ):
         self.name = "MacroMax"
         print(f"Setting up {self.name}...")
+        if pseudo_propagation_distance is not None:
+            pseudo_propagation_distance *= um
+        periodic = (False, False, False) if periodic is None else periodic
         for key, value in kwargs.items():
             setattr(self, key, value)
         if boundary_width is None:
@@ -45,8 +51,9 @@ class MacroMaxSolver(Solver):
             refractive_index_medium1=refractive_index_medium1,
             refractive_index_medium2=refractive_index_medium2,
             permittivity=permittivity,
-            pseudo_propagation_distance=pseudo_propagation_distance * um,
+            pseudo_propagation_distance=pseudo_propagation_distance,
             source=source,
+            periodic=periodic,
         )
 
         if isinstance(self.sim_size, int) or isinstance(self.sim_size, float):
@@ -59,56 +66,73 @@ class MacroMaxSolver(Solver):
             raise ValueError(f"Invalid simulation size {self.sim_size}; should be 1, 2, or 3-dimensional")
 
         if use_gpu:
-            macromax.backend.config(dict(type="torch", device="cuda"))
+            configure_backend(type="torch", device="cuda")
             self.backend = CupyBackend(np.float32)
         else:
-            macromax.backend.config(dict(type="numpy"))
+            configure_backend(type="numpy")
             self.backend = NumpyBackend(np.float32)
 
         super().set_permittivity()
+        if self.permittivity is None:
+            raise ValueError("Permittivity must be set before configuring MacroMax")
         self.pad_permittivity()
+        permittivity = cast(np.ndarray, self.permittivity)
 
         # Grid
-        self.grid_shape = self.permittivity.squeeze().shape
+        self.grid_shape = permittivity.squeeze().shape
         self.grid = macromax.Grid(shape=self.grid_shape, step=self.pixel_size)
 
         # absorbing boundary
-        self.bound = macromax.bound.LinearBound(
+        periodic = cast(tuple[bool, bool, bool], self.periodic)
+        self.bound = LinearBound(
             self.grid,
-            thickness=tuple([self.boundary_width] if not p else [0] for p in self.periodic[: self.dimensions]),
+            thickness=tuple([self.boundary_width] if not p else [0] for p in periodic[: self.dimensions]),
         )
         self.setup_simulation()
 
     def pad_permittivity(self):
+        if self.permittivity is None:
+            raise ValueError("Permittivity must be set before applying boundary padding")
+        periodic = cast(tuple[bool, bool, bool], self.periodic)
         self.permittivity = np.pad(
             self.permittivity,
             tuple(
-                (self.boundary_width_voxels, self.boundary_width_voxels) if not p else (0, 0)
-                for p in self.periodic[: self.dimensions]
+                (int(self.boundary_width_voxels), int(self.boundary_width_voxels)) if not p else (0, 0)
+                for p in periodic[: self.dimensions]
             ),
             mode="edge",
         )
         self.roi = tuple(
             slice(self.boundary_width_voxels, -self.boundary_width_voxels) if not p else slice(0, None)
-            for p in self.periodic[: self.dimensions]
+            for p in periodic[: self.dimensions]
         )
         for _ in range(3 - self.permittivity.ndim):
             self.roi += (slice(0, None),)
 
     def setup_simulation(self):
-        position = np.asarray(self.source.position)
-        position[self.source.vectorial :] = position[self.source.vectorial :] * um
+        if self.permittivity is None:
+            raise ValueError("Permittivity must be set before configuring MacroMax")
+        permittivity = cast(np.ndarray, self.permittivity)
+        position = tuple(
+            float(coordinate) if index < self.source.vectorial else float(coordinate) * um
+            for index, coordinate in enumerate(self.source.position)
+        )
         shape = np.array(self.source.shape) * um if self.source.shape is not None else self.source.shape
+        if self.roi is None:
+            raise ValueError("ROI must be set before configuring MacroMax")
 
         sources = (
-            self.source.generate_source(
-                wavelength=self.wavelength,
-                pixel_size=self.pixel_size,
-                n_size=self.permittivity.shape,
-                roi=self.roi,
-                backend=self.backend,
-                position=position,
-                shape=shape,
+            cast(
+                SparseArray,
+                self.source.generate_source(
+                    wavelength=self.wavelength,
+                    pixel_size=self.pixel_size,
+                    n_size=permittivity.shape,
+                    roi=self.roi,
+                    backend=self.backend,
+                    position=position,
+                    shape=cast(shape_like | None, shape),
+                ),
             )
             .gather()
             .squeeze()
@@ -116,10 +140,10 @@ class MacroMaxSolver(Solver):
 
         self.solution = macromax.Solution(
             grid=self.grid,
-            vectorial=self.source.vectorial,
+            vectorial=bool(self.source.vectorial),
             vacuum_wavelength=self.wavelength,
             source_distribution=sources,
-            epsilon=self.permittivity.squeeze(),
+            epsilon=permittivity.squeeze(),
             bound=self.bound,
             dtype=np.complex64,
         )
@@ -130,7 +154,8 @@ class MacroMaxSolver(Solver):
 
         # The Green's function kernel decays as exp(-kappa * k0 * r)
         # where kappa = sqrt(self.solution._Solution__alpha.imag) approximately for large distances
-        kappa = np.sqrt(self.solution._Solution__alpha.imag)
+        alpha = cast(complex, getattr(self.solution, "_Solution__alpha"))
+        kappa = np.sqrt(alpha.imag)
 
         # 1/e decay length (where field amplitude drops to 1/e)
         decay_length = 1.0 / (kappa * self.solution.wavenumber)  # in micrometers (μm)
@@ -142,9 +167,11 @@ class MacroMaxSolver(Solver):
 
     def simulate(
         self, max_iterations: int | None = None, threshold: float = 1.0e-4, crop_boundaries: bool = True, **kwargs
-    ) -> tuple[np.ndarray, int, float]:
+    ) -> dict[str, np.ndarray | int | float | None]:
         print(f"Running {self.name}...")
         if max_iterations is None:
+            if self.pseudo_propagation_distance is None:
+                raise ValueError("pseudo_propagation_distance or max_iterations is required")
             max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
 
         self.solution.E = 0.0
@@ -152,11 +179,11 @@ class MacroMaxSolver(Solver):
         start = default_timer()
         self.solution = self.solution.solve(callback=lambda s: s.residue > threshold and s.iteration < max_iterations)
         sim_time = default_timer() - start
-        u = self.solution.E.squeeze()
+        u = cast(np.ndarray, np.asarray(self.solution.E).squeeze())
 
         # Only output the same polarization component as the source
         if self.source.vectorial:
-            u = u[self.source.position[0], ...]
+            u = u[int(self.source.position[0]), ...]
 
         # crop the field
         if crop_boundaries:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import numpy as np
-from typing import Sequence
+from typing import Sequence, cast
 from dataclasses import dataclass
 from wavesim.engine.index_utils import shape_like
 from wavesim.utilities.create_source import (
@@ -42,7 +42,7 @@ class Source:
         wavelength: float,
         pixel_size: float,
         n_size: shape_like,
-        roi: shape_like,
+        roi: Sequence[slice],
         backend: Backend = NumpyBackend(np.float32),
         position: Sequence[float] | None = None,
         shape: int | float | shape_like | None = None,
@@ -58,8 +58,14 @@ class Source:
                 amplitude=self.amplitude,
             )
         elif self.type == "plane_wave":
+            if shape is None:
+                raise ValueError("A plane-wave source requires a shape")
+            if self.origin is None:
+                raise ValueError("A plane-wave source requires an origin")
+            if self.source_plane is None:
+                raise ValueError("A plane-wave source requires a source plane")
             source_values, source_position = plane_wave(
-                shape=shape,
+                shape=cast(shape_like, shape),
                 origin=self.origin,
                 position=position,
                 source_plane=self.source_plane,
@@ -70,8 +76,14 @@ class Source:
                 wavelength=wavelength,
             )
         elif self.type == "gaussian_beam":
+            if shape is None:
+                raise ValueError("A Gaussian-beam source requires a shape")
+            if self.origin is None:
+                raise ValueError("A Gaussian-beam source requires an origin")
+            if self.source_plane is None:
+                raise ValueError("A Gaussian-beam source requires a source plane")
             source_values, source_position = gaussian_beam(
-                shape=shape,
+                shape=cast(shape_like, shape),
                 origin=self.origin,
                 position=position,
                 source_plane=self.source_plane,
@@ -80,7 +92,7 @@ class Source:
                 theta=self.theta,
                 phi=self.phi,
                 wavelength=wavelength,
-                alpha=self.alpha,
+                alpha=3 if self.alpha is None else self.alpha,
                 sigma=self.sigma,
             )
         elif self.type == "custom":
@@ -110,7 +122,11 @@ class Source:
             return source_values, source_position
 
         # Create a SparseArray for the sources
-        top_left = [s.start for s in roi]
+        top_left = []
+        for roi_slice in roi:
+            if not isinstance(roi_slice, slice):
+                raise TypeError(f"ROI entries must be slices, got {type(roi_slice).__name__}")
+            top_left.append(roi_slice.start)
         shape = tuple(n_size)
         for _ in range(3 - len(shape)):
             shape += (1,)

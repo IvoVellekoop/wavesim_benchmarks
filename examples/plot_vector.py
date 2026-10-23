@@ -2,6 +2,15 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams
 from matplotlib.patches import FancyArrowPatch, Rectangle
+from typing import TypedDict
+
+
+class PlotParams(TypedDict):
+    example: str
+    figsize: tuple[int, int]
+    nrows: int
+    ncols: int
+    gridspec_kw: dict[str, float]
 
 font = {"family": "sans-serif", "serif": ["Arial"], "size": 8}
 rc("font", **font)
@@ -17,17 +26,14 @@ filenames = [
 ]
 
 # Define parameters for each example
-params_freespace = dict(
-    {
-        "example": "vector_freespace",
-        "figsize": (5, 4),
-        "nrows": 1,
-        "ncols": 1,
-        "gridspec_kw": {"hspace": 0.0, "wspace": 0.2},
-    }
-)
-params_vector_mie = params_freespace.copy()
-params_vector_mie.update(example="vector_mie")
+params_freespace: PlotParams = {
+    "example": "vector_freespace",
+    "figsize": (5, 4),
+    "nrows": 1,
+    "ncols": 1,
+    "gridspec_kw": {"hspace": 0.0, "wspace": 0.2},
+}
+params_vector_mie: PlotParams = {**params_freespace, "example": "vector_mie"}
 
 for params, filename in zip([params_vector_mie], filenames):
     data = np.loadtxt(f"{filename}.txt", dtype=str, delimiter=";")
@@ -113,12 +119,11 @@ for params, filename in zip([params_vector_mie], filenames):
         assert num_solvers == len(mem_filenames)
         pixel_size_list: list = [None] * num_solvers
         solver_list: list = [None] * num_solvers
-        memory_usage: list = [None] * num_solvers
+        memory_usage_by_solver: list[np.ndarray] = [np.full(len_, np.nan) for _ in range(num_solvers)]
 
         for idx, mem_filename in enumerate(mem_filenames):
             # if the solver is not included in plot_solvers, fill it with NaN values to keep the order of solvers consistent
             if idx not in plot_solvers:
-                memory_usage[idx] = np.full(len_, np.nan)
                 continue
 
             data = np.loadtxt(f"{mem_filename}.txt", dtype=str, delimiter=";")
@@ -136,13 +141,13 @@ for params, filename in zip([params_vector_mie], filenames):
             memory_usage_list = np.array(
                 [float(memory_usage_list[i].split(" GB", maxsplit=1)[0]) for i in range(len(memory_usage_list))]
             )
-            memory_usage[idx] = memory_usage_list[:len_]
+            memory_usage_by_solver[idx] = memory_usage_list[:len_]
 
             if idx == 0:
                 max_memory = data[0, 6]
                 max_memory = max_memory.split("max memory ", maxsplit=1)[-1]
                 max_memory = float(max_memory.split(" GB", maxsplit=1)[0])
-        memory_usage = np.array(memory_usage).T  # shape (len_, num_solvers)
+        memory_usage = np.array(memory_usage_by_solver).T  # shape (len_, num_solvers)
 
         if np.nanmin(memory_usage) < 1.0e-3:
             memory_usage = memory_usage * 1024  # convert to MB if below 1 GB

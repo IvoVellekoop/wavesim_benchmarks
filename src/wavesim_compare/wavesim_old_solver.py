@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import wavesim_old
 
 import numpy as np
@@ -61,12 +63,22 @@ class WaveSimOldSolver(Solver):
                 self.n_size = tuple(self.n_size) + (1,)
 
         super().set_permittivity()
+        if self.permittivity is None:
+            raise ValueError("Permittivity must be set before configuring WaveSimOld")
         super().pad_permittivity()
         self.setup_simulation()
 
     def setup_simulation(self):
+        if self.permittivity is None:
+            raise ValueError("Permittivity must be set before configuring WaveSimOld")
+        if self.roi is None:
+            raise ValueError("ROI must be set before configuring WaveSimOld")
         self.sources = self.source.generate_source(
-            self.wavelength, self.pixel_size, self.permittivity.shape, self.backend, self.roi
+            wavelength=self.wavelength,
+            pixel_size=self.pixel_size,
+            n_size=self.permittivity.shape,
+            roi=self.roi,
+            backend=self.backend,
         )
 
         if self.source.vectorial:
@@ -103,9 +115,11 @@ class WaveSimOldSolver(Solver):
         crop_boundaries: bool = True,
         alpha: float = 0.75,
         callback: Optional[Callable] | None = None,
-    ) -> tuple[np.ndarray, int, float]:
+    ) -> dict[str, np.ndarray | int | float | None]:
         print(f"Running {self.name}...")
         if max_iterations is None:
+            if self.pseudo_propagation_distance is None:
+                raise ValueError("pseudo_propagation_distance or max_iterations is required")
             max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
 
         start = default_timer()
@@ -121,7 +135,9 @@ class WaveSimOldSolver(Solver):
 
         # crop the field
         if crop_boundaries:
-            u = u[*self.roi].squeeze()
+            if self.roi is None:
+                raise ValueError("ROI must be set before cropping the simulated field")
+            u = u[tuple(self.roi)].squeeze()
 
         # If vectorial (Maxwell), only output the same polarization component as the source
         if self.source.vectorial:

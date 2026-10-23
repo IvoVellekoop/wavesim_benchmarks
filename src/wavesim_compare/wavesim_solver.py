@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import numpy as np
 from timeit import default_timer
-from typing import Callable, Optional
+from typing import Callable, Optional, Sequence, cast
 
-import wavesim
+from wavesim.maxwelldomain import Maxwell
+from wavesim.helmholtzdomain import Helmholtz
 from wavesim.engine.index_utils import shape_like
+from wavesim.iteration import preconditioned_richardson
 from wavesim.engine import CupyBackend, NumpyBackend, Medium
 from .solver import Solver
 from .source import Source
@@ -91,16 +93,16 @@ class WaveSimSolver(Solver):
             wavelength=self.wavelength,
             pixel_size=self.pixel_size,
             n_size=self.medium.permittivity.shape,
-            roi=self.roi,
+            roi=cast(Sequence[slice], self.roi),
             backend=self.backend,
         )
 
         if self.source.vectorial:
-            domain_ = wavesim.maxwelldomain.Maxwell
+            domain_ = Maxwell
             # Add polarization dimension to roi
             self.roi = (slice(None),) + self.roi
         else:
-            domain_ = wavesim.helmholtzdomain.Helmholtz
+            domain_ = Helmholtz
 
         self.periodic = [True, True, True] if not self.wrapping_correction else self.periodic
 
@@ -118,13 +120,13 @@ class WaveSimSolver(Solver):
         crop_boundaries: bool = True,
         alpha: float = 0.9,
         callback: Optional[Callable] | None = None,
-    ) -> tuple[np.ndarray, int, float]:
+    ) -> dict[str, np.ndarray | int | float]:
         print(f"Running {self.name}...")
         if max_iterations is None:
             max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
 
         start = default_timer()
-        u, iterations, _ = wavesim.iteration.preconditioned_richardson(
+        u, iterations, _ = preconditioned_richardson(
             self.domain,
             self.sources,
             alpha=alpha,

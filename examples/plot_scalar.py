@@ -2,6 +2,15 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams
 from matplotlib.patches import FancyArrowPatch, Rectangle
+from typing import TypedDict
+
+
+class PlotParams(TypedDict):
+    example: str
+    figsize: tuple[int, int]
+    nrows: int
+    ncols: int
+    gridspec_kw: dict[str, float]
 
 font = {"family": "sans-serif", "serif": ["Arial"], "size": 8}
 rc("font", **font)
@@ -19,22 +28,17 @@ filenames = [
 idxs = 1  # Index/indices of the example(s) to plot
 
 # Define parameters for each example
-params_freespace_1d = dict(
-    {
-        "example": "scalar_freespace_1d",
-        "figsize": (5, 4),
-        "nrows": 1,
-        "ncols": 1,
-        "gridspec_kw": {"hspace": 0.0, "wspace": 0.2},
-    }
-)
-params_freespace_2d = params_freespace_1d.copy()
-params_freespace_2d.update(example="scalar_freespace_2d")
+params_freespace_1d: PlotParams = {
+    "example": "scalar_freespace_1d",
+    "figsize": (5, 4),
+    "nrows": 1,
+    "ncols": 1,
+    "gridspec_kw": {"hspace": 0.0, "wspace": 0.2},
+}
+params_freespace_2d: PlotParams = {**params_freespace_1d, "example": "scalar_freespace_2d"}
+params_scalar_mie: PlotParams = {**params_freespace_1d, "example": "scalar_mie"}
 
-params_scalar_mie = params_freespace_1d.copy()
-params_scalar_mie.update(example="scalar_mie")
-
-params_list = [params_freespace_1d, params_freespace_2d, params_scalar_mie]
+params_list: list[PlotParams] = [params_freespace_1d, params_freespace_2d, params_scalar_mie]
 
 for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
     data = np.loadtxt(f"{filename}.txt", dtype=str, delimiter=";")
@@ -97,7 +101,7 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
         assert num_solvers == len(mem_filenames)
         pixel_size_list: list = [None] * num_solvers
         solver_list: list = [None] * num_solvers
-        memory_usage: list = [None] * num_solvers
+        memory_usage_by_solver: list[np.ndarray] = []
 
         for idx, mem_filename in enumerate(mem_filenames):
             data = np.loadtxt(f"{mem_filename}.txt", dtype=str, delimiter=";")
@@ -115,13 +119,13 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
             memory_usage_list = np.array(
                 [float(memory_usage_list[i].split(" GB", maxsplit=1)[0]) for i in range(len(memory_usage_list))]
             )
-            memory_usage[idx] = memory_usage_list[:len_]
+            memory_usage_by_solver.append(memory_usage_list[:len_])
 
             if idx == 0:
                 max_memory = data[0, 6]
                 max_memory = max_memory.split("max memory ", maxsplit=1)[-1]
                 max_memory = float(max_memory.split(" GB", maxsplit=1)[0])
-        memory_usage = np.array(memory_usage).T  # shape (len_, num_solvers)
+        memory_usage = np.array(memory_usage_by_solver).T  # shape (len_, num_solvers)
 
         if np.nanmin(memory_usage) < 1.0e-3:
             memory_usage = memory_usage * 1024  # convert to MB if below 1 GB
@@ -153,11 +157,11 @@ for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
     red = "#EE6677"
 
     # Two plots: relative error vs time and relative error vs memory usage
-    plot_y_list = (
-        [[sim_time, "simulation time"], [memory_usage, "peak memory usage"]]
-        if plot_memory
-        else [[sim_time, "simulation time"]]
-    )
+    if plot_memory:
+        assert memory_usage is not None
+        plot_y_list = [(sim_time, "simulation time"), (memory_usage, "peak memory usage")]
+    else:
+        plot_y_list = [(sim_time, "simulation time")]
 
     for idx, (plot_y, title) in enumerate(plot_y_list):
         # First plot: relative error vs time

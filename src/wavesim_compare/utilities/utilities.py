@@ -1,16 +1,18 @@
 from __future__ import annotations
 
 import numpy as np
+import importlib
 import importlib.util
+import os
+import shutil
 from diskcache import Cache
-from typing import Sequence
+from typing import Any, Sequence
 from scipy.special import exp1
 from scipy.signal.windows import tukey
 
+matlab_engine: Any = None
 try:
-    import matlab.engine
-
-    use_engine = "matlab"
+    matlab_engine = importlib.import_module("matlab.engine")
 except ModuleNotFoundError:
     # oct2py starts an Octave session as soon as it is imported, so it is only imported when needed
     if importlib.util.find_spec("oct2py") is not None:
@@ -19,13 +21,22 @@ except ModuleNotFoundError:
     else:
         use_engine = None
         print("Warning: Neither MATLAB nor Octave is available. The get_matscat_solution function will not work.")
+else:
+    use_engine = "matlab"
 
 cache = Cache("cachedir")
 # cache = Cache("/home/maches/compare_wavesim/cachedir")
 
 
 ## Mie sphere
-def create_sphere(n_size, pixel_size, sphere_radius, n_sphere, n_background, center=None):
+def create_sphere(
+    n_size: Sequence[int],
+    pixel_size: float,
+    sphere_radius: float,
+    n_sphere: complex,
+    n_background: complex,
+    center: Sequence[float] | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
     Returns a 3-D matrix of refractive indices for single sphere and the coordinate ranges.
     The refractive index will be n_sphere inside a sphere and n_background outside the sphere,
@@ -40,13 +51,13 @@ def create_sphere(n_size, pixel_size, sphere_radius, n_sphere, n_background, cen
         center: Center of the sphere (default: [0, 0, 0])
     """
 
-    center = [0, 0, 0] if center is None else center
+    center_values = np.asarray([0.0, 0.0, 0.0] if center is None else center)
 
     # Calculate coordinate ranges
-    center = (np.array(n_size) / 2) * pixel_size + center
-    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center[0]), (1, n_size[1], 1)).astype(np.float32)
-    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center[1]), (n_size[0], 1, 1)).astype(np.float32)
-    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center[2]), (1, 1, n_size[2])).astype(np.float32)
+    center_values = (np.array(n_size) / 2) * pixel_size + center_values
+    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center_values[0]), (1, n_size[1], 1)).astype(np.float32)
+    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center_values[1]), (n_size[0], 1, 1)).astype(np.float32)
+    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center_values[2]), (1, 1, n_size[2])).astype(np.float32)
 
     # Calculate refractive index
     inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
@@ -55,7 +66,14 @@ def create_sphere(n_size, pixel_size, sphere_radius, n_sphere, n_background, cen
     return n.astype(np.complex64), x_range, y_range, z_range
 
 
-def create_cylinder(n_size, pixel_size, cylinder_radius, n_cylinder, n_background, center=None):
+def create_cylinder(
+    n_size: Sequence[int],
+    pixel_size: float,
+    cylinder_radius: float,
+    n_cylinder: complex,
+    n_background: complex,
+    center: Sequence[float] | None = None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
     Returns a 3-D matrix of refractive indices for single cylinder and the coordinate ranges.
     The refractive index will be n_cylinder inside a cylinder and n_background outside the cylinder,
@@ -70,13 +88,13 @@ def create_cylinder(n_size, pixel_size, cylinder_radius, n_cylinder, n_backgroun
         center: Center of the cylinder (default: [0, 0, 0])
     """
 
-    center = [0, 0, 0] if center is None else center
+    center_values = np.asarray([0.0, 0.0, 0.0] if center is None else center)
 
     # Calculate coordinate ranges
-    center = (np.array(n_size) / 2) * pixel_size + center
-    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center[0]), (1, n_size[1], 1)).astype(np.float32)
-    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center[1]), (n_size[0], 1, 1)).astype(np.float32)
-    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center[2]), (1, 1, n_size[2])).astype(np.float32)
+    center_values = (np.array(n_size) / 2) * pixel_size + center_values
+    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center_values[0]), (1, n_size[1], 1)).astype(np.float32)
+    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center_values[1]), (n_size[0], 1, 1)).astype(np.float32)
+    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center_values[2]), (1, 1, n_size[2])).astype(np.float32)
 
     # Calculate refractive index
     inside = (x_range**2 + y_range**2) < cylinder_radius**2
@@ -86,7 +104,13 @@ def create_cylinder(n_size, pixel_size, cylinder_radius, n_cylinder, n_backgroun
 
 
 ## Mie source
-def create_mie_source(n_background, wavelength, pixel_size, n_size, z_r):
+def create_mie_source(
+    n_background: complex,
+    wavelength: float,
+    pixel_size: float,
+    n_size: int | np.integer | Sequence[int],
+    z_r: np.ndarray,
+) -> np.ndarray:
     """
     Generate a linearly-polarized apodized plane wave source for Mie scattering simulation
     Args:
@@ -101,8 +125,8 @@ def create_mie_source(n_background, wavelength, pixel_size, n_size, z_r):
     prefactor = 2 * k / (1.0j * pixel_size)
 
     # (filter edges to reduce diffraction and the source extends into the absorbing boundaries)
-    if isinstance(n_size, int) or isinstance(n_size, np.int64):
-        src0 = tukey(n_size, 0.5)
+    if isinstance(n_size, (int, np.integer)):
+        src0 = tukey(int(n_size), 0.5)
         source_values = (prefactor * np.exp(1.0j * k * z_r[0, 0]) * src0).astype(np.complex64)
     else:
         src0 = tukey(n_size[0], 0.5).reshape((-1, 1))
@@ -120,21 +144,29 @@ def analytical_solution(x: Sequence[float], wavelength: float):
         x: 1D array of positions to compute the solution at. Must be equally spaced and increasing
         wavelength: Wavelength
     """
-    x = np.abs(np.asarray(x))
-    h = np.abs(x[1] - x[0])  # pixel_size
+    x_values = np.abs(np.asarray(x))
+    h = np.abs(x_values[1] - x_values[0])  # pixel_size
     k = 2.0 * np.pi / wavelength
-    phi = k * x
+    phi = k * x_values
 
     with np.errstate(invalid="ignore"):
         u_theory = 1.0j * h / (2 * k) * np.exp(1.0j * phi) - (  # propagating plane wave
             h
             / (4 * np.pi * k)
             * (
-                np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x) - exp1(1.0j * (k + np.pi / h) * x))
-                - np.exp(-1.0j * phi) * (-exp1(-1.0j * (k - np.pi / h) * x) + exp1(-1.0j * (k + np.pi / h) * x))
+                np.exp(1.0j * phi)
+                * (
+                    exp1(1.0j * (k - np.pi / h) * x_values)
+                    - exp1(1.0j * (k + np.pi / h) * x_values)
+                )
+                - np.exp(-1.0j * phi)
+                * (
+                    -exp1(-1.0j * (k - np.pi / h) * x_values)
+                    + exp1(-1.0j * (k + np.pi / h) * x_values)
+                )
             )
         )  # diffracted wave due to the finite pixel size, which can be expressed in terms of exponential integral functions
-    small = np.abs(k * x) < 1.0e-10  # special case for values close to 0
+    small = np.abs(k * x_values) < 1.0e-10  # special case for values close to 0
     u_theory[small] = 1.0j * h / (2 * k) * (1 + 2j * np.arctanh(h * k / np.pi) / np.pi)  # exact value at 0
     return u_theory
 
@@ -153,15 +185,26 @@ def analytical_solution_2d(x: Sequence[float], y: Sequence[float], wavelength: f
         field at each (x, y) position.
     """
 
-    x = np.asarray(x)
-    y = np.asarray(y)
-    hx = np.abs(x[1] - x[0]) if len(x) > 1 else 1.0
+    x_values = np.asarray(x)
+    y_values = np.asarray(y)
+    hx = np.abs(x_values[1] - x_values[0]) if len(x_values) > 1 else 1.0
     k = 2.0 * np.pi / wavelength
 
     u_theory = (
-        1.0j * hx / (2 * k) * np.exp(1.0j * k * x[:, None]) * np.ones_like(y)[None, :]
+        1.0j
+        * hx
+        / (2 * k)
+        * np.exp(1.0j * k * np.expand_dims(x_values, axis=1))
+        * np.expand_dims(np.ones_like(y_values), axis=0)
     )  # plane wave solution (with prefactor to account for pixel size)
-    small = np.abs(k * x[:, None] * np.ones_like(y)[None, :]) < 1.0e-10  # special case for values close to 0
+    small = (
+        np.abs(
+            k
+            * np.expand_dims(x_values, axis=1)
+            * np.expand_dims(np.ones_like(y_values), axis=0)
+        )
+        < 1.0e-10
+    )  # special case for values close to 0
     u_theory[small] = 1.0j * hx / (2 * k) * (1 + 2j * np.arctanh(hx * k / np.pi) / np.pi)  # exact value at 0
     return u_theory.astype(np.complex64)
 
@@ -187,9 +230,9 @@ def analytical_solution_vector(
     Returns:
         E_theory: complex64 array of shape (nx,ny,3) or (nx,ny,nz,3)
     """
-    x = np.asarray(x)
-    y = np.asarray(y)
-    hx = np.abs(x[1] - x[0]) if len(x) > 1 else 1.0
+    x_values = np.asarray(x)
+    y_values = np.asarray(y)
+    hx = np.abs(x_values[1] - x_values[0]) if len(x_values) > 1 else 1.0
     k = 2.0 * np.pi / wavelength
 
     if polarization == 1:  # y
@@ -204,19 +247,38 @@ def analytical_solution_vector(
     prefactor = 1.0j * hx / (2 * k)  # prefactor to account for pixel size
 
     if z is None:  # 2D: (nx, ny, 3)
-        phase = np.exp(1.0j * k * x[:, None]) * np.ones_like(y)[None, :]
+        phase = np.exp(1.0j * k * np.expand_dims(x_values, axis=1)) * np.expand_dims(
+            np.ones_like(y_values), axis=0
+        )
         u_theory = (prefactor * phase)[:, :, None] * vec[None, None, :]
-        small = np.abs(k * x[:, None] * np.ones_like(y)[None, :]) < 1.0e-10  # special case for values close to 0
+        small = (
+            np.abs(
+                k
+                * np.expand_dims(x_values, axis=1)
+                * np.expand_dims(np.ones_like(y_values), axis=0)
+            )
+            < 1.0e-10
+        )  # special case for values close to 0
         if np.any(small):
             exact_val = prefactor * (1 + 2j * np.arctanh(hx * k / np.pi) / np.pi)
             u_theory[small, :] = exact_val * vec  # exact value at 0
     else:
         # 3D: (nx, ny, nz, 3). plane wave depends only on x for propagation in +x
-        z = np.asarray(z)
-        phase = np.exp(1.0j * k * x[:, None, None]) * np.ones_like(y)[None, :, None] * np.ones_like(z)[None, None, :]
+        z_values = np.asarray(z)
+        phase = (
+            np.exp(1.0j * k * np.expand_dims(np.expand_dims(x_values, axis=1), axis=2))
+            * np.expand_dims(np.expand_dims(np.ones_like(y_values), axis=0), axis=2)
+            * np.expand_dims(np.expand_dims(np.ones_like(z_values), axis=0), axis=0)
+        )
         u_theory = (prefactor * phase)[:, :, :, None] * vec[None, None, None, :]
         small = (
-            np.abs(k * x[:, None, None] * np.ones_like(y)[None, :, None] * np.ones_like(z)[None, None, :]) < 1.0e-10
+            np.abs(
+                k
+                * np.expand_dims(np.expand_dims(x_values, axis=1), axis=2)
+                * np.expand_dims(np.expand_dims(np.ones_like(y_values), axis=0), axis=2)
+                * np.expand_dims(np.expand_dims(np.ones_like(z_values), axis=0), axis=0)
+            )
+            < 1.0e-10
         )  # special case for values close to 0
         if np.any(small):
             exact_val = prefactor * (1 + 2j * np.arctanh(hx * k / np.pi) / np.pi)
@@ -225,7 +287,7 @@ def analytical_solution_vector(
     return u_theory.astype(np.complex64)
 
 
-def max_abs_error(e, e_true):
+def max_abs_error(e: np.ndarray, e_true: np.ndarray) -> float:
     """(Normalized) Maximum Absolute Error (MAE) ||e-e_true||_{inf} / ||e_true||
 
     Args:
@@ -234,10 +296,10 @@ def max_abs_error(e, e_true):
     Returns:
         (Normalized) MAE
     """
-    return np.max(np.abs(e - e_true)) / np.linalg.norm(e_true)
+    return float(np.max(np.abs(e - e_true)) / np.linalg.norm(e_true))
 
 
-def relative_error(e, e_true):
+def relative_error(e: np.ndarray, e_true: np.ndarray) -> float:
     """Relative error ``⟨|e-e_true|^2⟩ / ⟨|e_true|^2⟩``
 
     Args:
@@ -246,10 +308,16 @@ def relative_error(e, e_true):
     Returns:
         Relative Error
     """
-    return np.nanmean(np.abs(e - e_true) ** 2) / np.nanmean(np.abs(e_true) ** 2)
+    return float(np.nanmean(np.abs(e - e_true) ** 2) / np.nanmean(np.abs(e_true) ** 2))
 
 
-def normalize(x: np.ndarray, min_val: float = None, max_val: float = None, a: float = 0, b: float = 1) -> float:
+def normalize(
+    x: np.ndarray,
+    min_val: float | None = None,
+    max_val: float | None = None,
+    a: float = 0,
+    b: float = 1,
+) -> np.ndarray:
     """Normalize x to the range [a, b]
 
     Args:
@@ -262,14 +330,14 @@ def normalize(x: np.ndarray, min_val: float = None, max_val: float = None, a: fl
         Normalized x
     """
     if min_val is None:
-        min_val = x.min()
+        min_val = float(x.min())
     if max_val is None:
-        max_val = x.max()
+        max_val = float(x.max())
     normalized_x = (x - min_val) / (max_val - min_val) * (b - a) + a
     return normalized_x
 
 
-@cache.memoize()
+@cache.memoize(name=f"get_matscat_solution_numpy_{np.__version__}")
 def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r, z_r, sphere=True):
     """
     Run and get the solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
@@ -290,8 +358,34 @@ def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r,
     n_size = np.array(x_r.shape)
 
     if use_engine == "matlab":
-        eng = matlab.engine.start_matlab()
+        if matlab_engine is None:
+            raise RuntimeError("MATLAB engine is unavailable")
+        eng: Any = matlab_engine.start_matlab()
     elif use_engine == "octave":
+        if not os.environ.get("OCTAVE_EXECUTABLE"):
+            octave_cli = shutil.which("octave-cli")
+            if octave_cli:
+                os.environ["OCTAVE_EXECUTABLE"] = octave_cli
+
+        original_library_path = os.environ.get("LD_LIBRARY_PATH")
+        if original_library_path is not None:
+            octave_library_paths = [
+                path
+                for path in original_library_path.split(os.pathsep)
+                if path and "matlab" not in [part.lower() for part in os.path.normpath(path).split(os.sep)]
+            ]
+            if octave_library_paths:
+                os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(octave_library_paths)
+            else:
+                os.environ.pop("LD_LIBRARY_PATH")
+
+        try:
+            from oct2py import octave
+        finally:
+            if original_library_path is None:
+                os.environ.pop("LD_LIBRARY_PATH", None)
+            else:
+                os.environ["LD_LIBRARY_PATH"] = original_library_path
         eng = octave
     else:
         raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")

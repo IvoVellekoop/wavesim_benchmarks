@@ -2,6 +2,15 @@ import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams
 from matplotlib.patches import FancyArrowPatch, Rectangle
+from typing import TypedDict
+
+
+class PlotParams(TypedDict):
+    example: str
+    figsize: tuple[int, int]
+    nrows: int
+    ncols: int
+    gridspec_kw: dict[str, float]
 
 font = {"family": "sans-serif", "serif": ["Arial"], "size": 8}
 rc("font", **font)
@@ -16,15 +25,13 @@ filenames = [
 idxs = 0  # index of the example to plot (0 for 50x10, 1 for 200x100)
 
 # Define parameters for each example
-params = dict(
-    {
-        "example": "scalar_freespace_2d",
-        "figsize": (10, 4),
-        "nrows": 1,
-        "ncols": 2,
-        "gridspec_kw": {"hspace": 0.0, "wspace": 0.05},
-    }
-)
+params: PlotParams = {
+    "example": "scalar_freespace_2d",
+    "figsize": (10, 4),
+    "nrows": 1,
+    "ncols": 2,
+    "gridspec_kw": {"hspace": 0.0, "wspace": 0.05},
+}
 
 fig, axs = plt.subplots(
     figsize=params["figsize"],
