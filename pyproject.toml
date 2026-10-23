@@ -14,9 +14,11 @@ dependencies = [
     "matplotlib",
     "numpy",
     "psutil",
-    "scipy<=1.15.3",
     "wavesim @ git+https://github.com/IvoVellekoop/wavesim_py_dev@simplifying-dispatch",
 ]
+
+[tool.uv]
+override-dependencies = ["scipy==1.18.1"]
 
 [project.scripts]
 wavesim-compare = "wavesim_compare.benchmark_cli:main"
@@ -39,11 +41,11 @@ torch-backend = "auto"
 [project.optional-dependencies]
 benchmark = [
     "h5py",
-    "k-Wave-python",
+    "k-Wave-python==0.6.2",
     "macromax",
 ]
 gpu = [
-    "cupy-cuda12x[ctk]",
+    "cupy-cuda12x[ctk]~=14.2.0",
     "nvidia-ml-py",
     "torch",
 ]
