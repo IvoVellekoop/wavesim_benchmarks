@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import numpy as np
+from io import StringIO
 from timeit import default_timer
 from typing import Callable, Optional
+from contextlib import redirect_stdout, redirect_stderr
 from wavesim.engine import CupyBackend, NumpyBackend, Medium, shape_like
 from wavesimpro import simulate
 
@@ -14,7 +16,6 @@ from .utilities import results_dict
 class WaveSimProSolver(Solver):
     """WaveSimPro solver class for version 1.6.5
     The inputs differ slightly, and are given directly to the simulate function from wavesimpro, which takes the same inputs as the simulate function from wavesim, and has some additional inputs.
-    #TODO: The sim_time currenty also includes the time for setting up the simulation, which is not included in the other solvers. Need to get sim_time purely for running the iterations.
     """
 
     def __init__(
@@ -30,7 +31,7 @@ class WaveSimProSolver(Solver):
         refractive_index_medium2: complex | None = None,
         permittivity: np.ndarray | None = None,
         pseudo_propagation_distance: float | None = None,
-        periodic: tuple[bool, bool, bool] | None = None,
+        periodic: tuple[bool, bool, bool] = (False, False, False),
         use_gpu: bool = True,
         wrapping_correction: bool = False,
         **kwargs,
@@ -84,7 +85,7 @@ class WaveSimProSolver(Solver):
 
     def simulate(
         self,
-        max_iterations: int = 1.0e5,
+        max_iterations: int = 100000,
         threshold: float = 1.0e-6,
         crop_boundaries: bool = True,
         alpha: float = 0.9,
@@ -93,21 +94,24 @@ class WaveSimProSolver(Solver):
         print(f"Running {self.name}...")
 
         start = default_timer()
-        u, iterations, _ = simulate(
-            self.permittivity,
-            [(self.source_values, self.source_position)],
-            self.wavelength,
-            self.pixel_size,
-            boundary_width=self.boundary_width,
-            periodic=self.periodic,
-            use_gpu=self.use_gpu,
-            max_iterations=max_iterations,
-            threshold=threshold,
-            alpha=alpha,
-            crop_boundaries=crop_boundaries,
-            callback=callback,
-            pseudo_propagation_distance=self.pseudo_propagation_distance if self.source.vectorial else 0.0,
-        )
+        with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+            u, iterations, _ = simulate(
+                self.permittivity,
+                [(self.source_values, self.source_position)],
+                self.wavelength,
+                self.pixel_size,
+                boundary_width=self.boundary_width,
+                periodic=self.periodic,
+                use_gpu=self.use_gpu,
+                max_iterations=max_iterations,
+                threshold=threshold,
+                alpha=alpha,
+                crop_boundaries=crop_boundaries,
+                callback=callback,
+                pseudo_propagation_distance=(
+                    self.pseudo_propagation_distance if self.pseudo_propagation_distance is not None else 0.0
+                ),
+            )
         end = default_timer()
         sim_time = end - start
 

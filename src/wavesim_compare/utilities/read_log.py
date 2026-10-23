@@ -1,5 +1,6 @@
-import os
+import ast
 import shutil
+import warnings
 from pathlib import Path
 
 def read_wavesim_pro_log(log_file: str) -> dict:
@@ -21,13 +22,22 @@ def read_wavesim_pro_log(log_file: str) -> dict:
 
     shape = eval(lines[1].split("shape=")[1].strip().split(")")[0] + ")")
     wavelength = float(lines[1].split("wavelength=")[1].strip().split()[0])
-    pixel_size = float(lines[1].split("pixel_size=")[1].strip().split()[0])
+    pixel_size = round(float(lines[1].split("pixel_size=")[1].strip().split()[0]), 3)
     ppw = int(wavelength / pixel_size)
     problem_dim = int(lines[1].split("problem_dim=")[1].strip().split()[0])
     sim_size = tuple(round(shape[i] * pixel_size, 1) for i in range(problem_dim))
 
-    sim_time = round(float(lines[16].split("total_s=")[1].strip()), 4)
-    iterations = int(lines[16].split("iterations=")[1].strip().split()[0])
+    summary_line = next(
+        (line for line in lines if "total_s=" in line and "iterations=" in line),
+        None,
+    )
+    if summary_line is None:
+        raise ValueError(
+            f"Could not find a simulation summary with total_s= and iterations= in {log_file}"
+        )
+
+    sim_time = round(float(summary_line.split("total_s=", 1)[1].strip()), 4)
+    iterations = int(summary_line.split("iterations=", 1)[1].strip().split()[0])
 
     stats = f"Time {sim_time} s; Iterations {iterations}"
 
@@ -83,83 +93,111 @@ def average_log_data(log_files: list) -> str:
     iterations = log_data_list[0]["iterations"]
     sim_time_list = [log_data["time"] for log_data in log_data_list]
 
-    averaged_log_data = f"Solver WaveSimPro {device_used}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; Time {avg_time:.2f} s; Iterations {iterations}; Times {sim_time_list} \n"
+    # For formatting avg_time, if avg_time < 0.01, use scientific notation with 2 decimal places, otherwise use fixed-point notation with 2 decimal places.
+    if avg_time < 0.01:
+        save_formatting = ".2e"
+    else:
+        save_formatting = ".2f"
+    averaged_log_data = f"Solver WaveSimPro {device_used}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; Time {avg_time:{save_formatting}} s; Iterations {iterations}; Times {sim_time_list} \n"
 
     return averaged_log_data
 
 
-def replace_in_log_file(log_files: list, filename: str) -> None:
-    """
-    Replace the log data in filename with the averaged_log_data. Ensure that the string averaged_log_data is identical to the log data in the filename (original log files) until the pixel size. If they do not match, raise a ValueError. 
-    Also, once the row with the same simulation parameters is found, load the MAE and RE values from the original log file and include them in the averaged_log_data. The MAE and RE values are not available in the WaveSimPro log files, so they will be extracted from the original log file and included in the averaged_log_data.
-    """
-    # Get the averaged_log_data
-    averaged_log_data = average_log_data(log_files)
+def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
+    """Average WaveSimPro logs by simulation parameters and update every matching row."""
+    if not wavesimpro_log:
+        raise ValueError("At least one WaveSimPro log file is required.")
 
-    # Open the original log file in read and write mode
-    with open(filename, "r+", encoding="utf-8") as f:
+    grouped_log_files = {}
+    for log_file in wavesimpro_log:
+        log_data = read_wavesim_pro_log(log_file)
+        sim_params = (
+            log_data["solver"],
+            log_data["device"],
+            log_data["sim_size"],
+            log_data["ppw"],
+            log_data["pixel_size"],
+            log_data["iterations"],
+        )
+        grouped_log_files.setdefault(sim_params, []).append(log_file)
+
+    with open(original_log_file, "r", encoding="utf-8") as f:
         lines = f.readlines()
 
-        # Ensure that the string averaged_log_data is identical to the log data in the filename (original log files) until the pixel size. If they do not match, raise a ValueError.
-        for i, line in enumerate(lines):
-            if line.startswith(averaged_log_data.split("; Time ")[0]):
-                break
-        else:
-            raise ValueError("Averaged log data does not match any row in the original log file.")
+    updated_rows = False
+    for sim_params, group_log_files in grouped_log_files.items():
+        solver, device, sim_size, ppw, pixel_size, iterations = sim_params
 
-        # Extract the MAE and RE values from the original log file and include them in the averaged_log_data.
-        mae = float(line.split("MAE ")[1].split(";")[0])
-        re = float(line.split("RE ")[1].split(";")[0])
-        averaged_log_data = averaged_log_data.replace("Times", f"MAE {mae:.2e}; RE {re:.2e}; Times")
+        expected_solver_field = f"Solver {solver} {device}"
+        matching_index = None
+        original_sim_size_field = None
+        for index, line in enumerate(lines):
+            fields = [field.strip() for field in line.split(";")]
+            if not fields or fields[0] != expected_solver_field:
+                continue
 
-        # Replace the row with the same simulation parameters as the averaged_log_data with the averaged_log_data.
-        lines[i] = averaged_log_data
-
-        # Backup the original log file before replacing the log data in the original log file with the averaged_log_data. The backup file will be named filename_backup.log. If a backup file with that name already exists, it will be named filename_backup_1.log, filename_backup_2.log, etc.
-        source_path = Path(filename)
-        backup_path = source_path.with_name(f"{source_path.stem}_backup{source_path.suffix}")
-        backup_index = 1
-        while backup_path.exists():
-            backup_path = source_path.with_name(
-                f"{source_path.stem}_backup_{backup_index}{source_path.suffix}"
+            sim_size_field = next(
+                (field for field in fields if field.startswith("sim size ")), None
             )
-            backup_index += 1
-        shutil.copy2(source_path, backup_path)
+            if sim_size_field is None:
+                continue
+            parsed_sim_size = ast.literal_eval(sim_size_field.removeprefix("sim size ").strip())
+            if not isinstance(parsed_sim_size, (tuple, list)):
+                continue
+            if tuple(float(value) for value in parsed_sim_size) != tuple(
+                float(value) for value in sim_size
+            ):
+                continue
+            if f"ppw {ppw}" not in fields:
+                continue
+            if f"pixel size {pixel_size:.3f}" not in fields:
+                continue
+            if f"Iterations {iterations}" not in fields:
+                continue
 
-        # Move the file pointer to the beginning of the file and truncate the file to remove any remaining lines.
-        f.seek(0)
-        f.truncate()
+            matching_index = index
+            original_sim_size_field = sim_size_field
+            break
+
+        if matching_index is None or original_sim_size_field is None:
+            warnings.warn(
+                f"No matching row found in {original_log_file} for simulation "
+                f"parameters {sim_params}; skipping this group.",
+                UserWarning,
+                stacklevel=2,
+            )
+            continue
+
+        original_fields = [field.strip() for field in lines[matching_index].split(";")]
+        mae = next((field for field in original_fields if field.startswith("MAE ")), None)
+        re = next((field for field in original_fields if field.startswith("RE ")), None)
+        if mae is None or re is None:
+            raise ValueError(
+                f"Matching row in {original_log_file} must contain both MAE and RE values."
+            )
+
+        averaged_log_data = average_log_data(group_log_files).strip()
+        averaged_log_data = averaged_log_data.replace(
+            f"sim size {sim_size}", original_sim_size_field, 1
+        )
+        averaged_log_data = averaged_log_data.replace(
+            "; Times ", f"; {mae}; {re}; Times ", 1
+        )
+        lines[matching_index] = averaged_log_data + "\n"
+        updated_rows = True
+
+    if not updated_rows:
+        return
+
+    source_path = Path(original_log_file)
+    backup_path = source_path.with_name(f"{source_path.stem}_backup{source_path.suffix}")
+    backup_index = 1
+    while backup_path.exists():
+        backup_path = source_path.with_name(
+            f"{source_path.stem}_backup_{backup_index}{source_path.suffix}"
+        )
+        backup_index += 1
+    shutil.copy2(source_path, backup_path)
+
+    with open(original_log_file, "w", encoding="utf-8") as f:
         f.writelines(lines)
-
-# # Load all WaveSimPro log files in the logs directory, average the log data, and replace the log data in the original log files with the averaged log data.
-# def average_wavesim_pro_logs(log_dir: str) -> None:
-#     """
-#     Average the log data from all WaveSimPro log files in the logs directory and replace the log data in the original log files with the averaged log data.
-
-#     Args:
-#         log_dir (str): Path to the logs directory.
-#     """
-#     log_files = [f"{log_dir}/{file}" for file in os.listdir(log_dir) if file.endswith(".log")]
-
-#     # Group log files by simulation parameters (sim_size, ppw, pixel_size, iterations)
-#     grouped_log_files = {}
-#     for log_file in log_files:
-#         log_data = read_wavesim_pro_log(log_file)
-#         sim_params = (log_data["sim_size"], log_data["ppw"], log_data["pixel_size"], log_data["iterations"])
-#         if sim_params not in grouped_log_files:
-#             grouped_log_files[sim_params] = []
-#         grouped_log_files[sim_params].append(log_file)
-
-#     # Average the log data for each group of log files and replace the log data in the original log files with the averaged log data.
-#     for sim_params, group_log_files in grouped_log_files.items():
-#         averaged_log_data = average_log_data(group_log_files)
-#         for log_file in group_log_files:
-#             replace_in_log_file(log_file, averaged_log_data)
-
-# # Test the workflow
-
-# # Load all WaveSimPro log files in the logs directory (*.log)
-# log_files = [f"logs/{file}" for file in os.listdir("logs") if file.endswith(".log")]
-# filename = "logs/scalar_freespace_2D_trial.txt"
-
-# replace_in_log_file(log_files, filename)
