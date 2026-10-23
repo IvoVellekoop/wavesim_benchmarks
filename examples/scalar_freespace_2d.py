@@ -30,10 +30,12 @@ else:
 # Parameters
 sim_size = (50.0, 10.0)  # size of simulation domain in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
-ppw_range = np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))  # points per wavelength to loop over
+ppw_range = np.concatenate(
+    (np.arange(3, 11), np.arange(12, 51, 2), np.arange(55, 101, 5))
+)  # points per wavelength to loop over
 pseudo_propagation_distance = (
-    0 if compare_memory_usage else np.sqrt(sum(i**2 for i in sim_size)) / wavelength
-)  # pseudo-propagation distance in wavelengths (we use the diagonal of the simulation domain)
+    0 if compare_memory_usage else 2 * np.max(sim_size) / wavelength
+)  # pseudo-propagation distance in wavelengths
 medium = "homogeneous"
 source = Source(
     type="plane_wave",
@@ -63,7 +65,7 @@ params_cpu = dict(
 params_gpu = params_cpu.copy()
 params_gpu.update(use_gpu=True)
 
-solver_names = ["Meep", "kWave", "MacroMax", "WaveSim", "WaveSimPro"]
+solver_names = ["Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro"]
 solvers_names_errors = [
     solver_info for name in solver_names if (solver_info := import_optional_solver(name))[0] is not None
 ]  # filter out solvers that are not installed
@@ -142,6 +144,7 @@ for ppw in ppw_range:
                 print(f"sim size {sim_size} @ ppw {ppw} too large for {name} ({device_used})")
                 skip_solver[i] = True
         else:
+            assert u_ref is not None
             s = solver(pixel_size=pixel_size, **params)
 
             sim_time_list = []
@@ -151,6 +154,8 @@ for ppw in ppw_range:
                 iterations = results_dict["iterations"]
                 sim_time = results_dict["sim_time"]
                 sim_time_list.append(round(sim_time, 4))
+            if name == "Meep":
+                s.close()
             sim_time = np.average(sorted(sim_time_list)[:3])
 
             figname = filename
@@ -160,8 +165,10 @@ for ppw in ppw_range:
 
             # Normalize u to minimize ||s.u - u_ref||^2
             # Optimal scaling factor: s = <u, u_ref> / <u, u>
-            scale_factor = np.dot(u.conj().flat, u_ref.flat) / np.dot(u.conj().flat, u.flat)
-            u = u * scale_factor
+            u64 = np.asarray(u, dtype=np.complex128)
+            ref64 = np.asarray(u_ref, dtype=np.complex128)
+            scale_factor = np.vdot(u64, ref64) / np.vdot(u64, u64).real
+            u = u64 * scale_factor
 
             # Compute maximum absolute error and relative error with respect to the analytical solution
             mae = max_abs_error(u, u_ref)

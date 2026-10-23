@@ -15,13 +15,12 @@ from .solver import Solver
 from .source import Source
 from .utilities import um, results_dict
 
-# Try importing matlab engine. k-Wave only works with MATLAB and not with Octave (at least due to the datetime functionality, maybe more). So, if matlab engine is not available, set use_engine to None and print a warning to the user
-matlab_engine: Any = None
+# k-Wave's MATLAB solver is unavailable unless the MATLAB Engine for Python is installed.
 try:
     matlab_engine = importlib.import_module("matlab.engine")
-except ModuleNotFoundError:
-    print("Warning: MATLAB engine not available. k-Wave solver will not run.")
-use_engine = "matlab" if matlab_engine is not None else None
+except ModuleNotFoundError as error:
+    raise ImportError("MATLAB Engine for Python is required to import the k-Wave solver") from error
+use_engine = "matlab"
 
 
 class kWaveSolver(Solver):
@@ -50,6 +49,8 @@ class kWaveSolver(Solver):
         print(f"Setting up {self.name}...")
         if pseudo_propagation_distance is None:
             raise ValueError("pseudo_propagation_distance is required for k-Wave")
+        if matlab_engine is None:
+            raise ImportError("MATLAB Engine for Python is required to use the k-Wave solver")
         periodic = (False, False, False) if periodic is None else periodic
         for key, value in kwargs.items():
             setattr(self, key, value)
@@ -102,8 +103,6 @@ class kWaveSolver(Solver):
 
     def _get_eng(self):
         if self.eng is None:
-            if matlab_engine is None:
-                raise ValueError("Invalid use_engine. Should be 'matlab'")
             self.eng = matlab_engine.start_matlab()
 
             self.eng.addpath(self.eng.genpath("examples/"))
@@ -122,8 +121,6 @@ class kWaveSolver(Solver):
         if isinstance(value, np.ndarray):
             value = value.tolist()
         if isinstance(value, (list, tuple)):
-            if matlab_engine is None:
-                raise ValueError("MATLAB engine is required to convert inputs")
             return matlab_engine.double(value)
         if isinstance(value, np.integer):
             return int(value)
@@ -194,8 +191,6 @@ class kWaveSolver(Solver):
     ) -> dict[str, np.ndarray | int | float | None]:
         print(f"Running {self.name}...")
         eng = self._get_eng()
-        if matlab_engine is None:
-            raise ValueError("Invalid use_engine. Should be 'matlab'")
         error = matlab_engine.MatlabExecutionError
 
         # For 1D simulations, k-Wave has no C++ implementation, so we run the MATLAB code directly. For 2D and 3D, we run the C++ binaries.
