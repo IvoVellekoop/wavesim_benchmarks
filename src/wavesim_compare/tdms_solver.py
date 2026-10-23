@@ -6,19 +6,18 @@ import shutil
 import numpy as np
 import importlib.util
 from io import StringIO
-from typing import Sequence
+from typing import Any, Sequence, cast
 from scipy.io import savemat
 from timeit import default_timer
 from subprocess import run, DEVNULL
 from wavesim.engine.index_utils import shape_like
-from wavesim.engine import CupyBackend, NumpyBackend
+from wavesim.engine import CupyBackend, NumpyBackend, SparseArray
 from .solver import Solver
 from .source import Source
 from .utilities import um, results_dict
 
 try:
-    import matlab.engine
-
+    matlab_engine: Any = importlib.import_module("matlab.engine")
     use_engine = "matlab"
 except Exception as matlab_import_error:
     if importlib.util.find_spec("oct2py") is None:
@@ -68,6 +67,11 @@ class TDMSSolver(Solver):
     ):
         self.name = "TDMS"
         print(f"Setting up {self.name}...")
+        if boundary_width is None:
+            raise ValueError("boundary_width must be a number for TDMS; use 0.0 to disable it")
+        if pseudo_propagation_distance is None:
+            raise ValueError("pseudo_propagation_distance is required for TDMS")
+        periodic = (False, False, False) if periodic is None else periodic
         for key, value in kwargs.items():
             setattr(self, key, value)
         # if boundary_width is None:
@@ -108,15 +112,17 @@ class TDMSSolver(Solver):
         )  # PML = 0 give error in TDMS. And any PML size > 0 still gives periodic boundaries?
 
         super().set_permittivity()
-        self.refractive_index = np.sqrt(self.permittivity)  # TDMS uses refractive index
+        if self.permittivity is None:
+            raise ValueError("Permittivity must be set before configuring TDMS")
+        self.refractive_index = np.sqrt(cast(np.ndarray, self.permittivity))  # TDMS uses refractive index
         super().get_roi()
-        self.eng = None
+        self.eng: Any = None
         self.setup_simulation()
 
     def _get_eng(self):
         if self.eng is None:
             if use_engine == "matlab":
-                self.eng = matlab.engine.start_matlab()
+                self.eng = matlab_engine.start_matlab()
             elif use_engine == "octave":
                 if not os.environ.get("OCTAVE_EXECUTABLE"):
                     octave_cli = shutil.which("octave-cli")
@@ -156,7 +162,7 @@ class TDMSSolver(Solver):
             sim_size = np.ascontiguousarray(np.flip(self.sim_size))
             pml_size = np.ascontiguousarray(np.flip(self.PMLSize))
         elif self.source.source_plane == "xy":
-            sim_size = self.sim_size
+            sim_size = np.asarray(self.sim_size, dtype=float)
             pml_size = self.PMLSize
         else:
             raise NotImplementedError(
@@ -198,6 +204,7 @@ class TDMSSolver(Solver):
         dt = cfl * self.pixel_size / max_speed
 
         min_speed = np.min(self.c_ref / np.abs(self.refractive_index))
+        assert self.pseudo_propagation_distance is not None
         t_end = self.pseudo_propagation_distance / min_speed  # time to run the iterations for, in seconds (s)
         # number of iterations to propagate the distance "self.pseudo_propagation_distance"
         self.iterations = int(np.ceil(t_end / dt)) * 4  # workaround instead of the option below
@@ -223,6 +230,8 @@ class TDMSSolver(Solver):
         self.source_data_file = "examples/" + source_name + "_data.mat"
         self.material_file = self.input_filename + "_material_file.mat"
 
+        if self.roi is None:
+            raise ValueError("ROI must be set before configuring TDMS")
         sources = generate_source_tdms(
             self.source, self.wavelength, self.pixel_size, self.refractive_index.shape, self.roi
         )
@@ -261,7 +270,9 @@ class TDMSSolver(Solver):
         # each row of material matrix corresponds to a unique material in the simulation domain
         material_matrix = np.zeros((unique_array.size, 11), dtype=float)
         material_matrix[:, 0] = np.arange(1, unique_array.size + 1)  # material_id
-        material_matrix[:, 1] = unique_array**2  # refractive_index^2, or real part of the relative permittivity
+        material_matrix[:, 1] = (
+            np.real(unique_array) ** 2
+        )  # refractive_index^2, or real part of the relative permittivity
         material_matrix[:, 2] = 1  # mu_r, magnetic permeability
 
         # Composition matrix is an array of shape (number of voxels) x 4
@@ -342,7 +353,7 @@ Dzu = %d;
                     I,
                     J,
                     K,
-                    np.min(unique_array**2),
+                    np.min(unique_array**2).real,
                     self.pixel_size,
                     self.pixel_size,
                     self.pixel_size,
@@ -387,7 +398,7 @@ end
 
         # Use iteratefdtd_matrix to setup the input file(s).
         eng = self._get_eng()
-        self.eng.addpath(self.eng.genpath(self.tdms_path))
+        eng.addpath(eng.genpath(self.tdms_path))
         if use_engine == "octave":
             eng.feval(
                 "iteratefdtd_matrix",
@@ -411,13 +422,14 @@ end
                 stderr=StringIO(),
             )
 
-    def simulate(self, **kwargs) -> tuple[np.ndarray, int, float]:
+    def simulate(self, **kwargs) -> dict[str, np.ndarray | int | float | None]:
         print(f"Running {self.name}...")
         start = default_timer()
         run(
             ["tdms", f"{self.input_filename}.mat", f"{self.output_filename}.mat"],
             stdout=DEVNULL,
             stderr=DEVNULL,
+            env={**os.environ, "OMP_NUM_THREADS": str(self.num_threads)},
         )
         sim_time = default_timer() - start
 
@@ -433,7 +445,10 @@ end
                     raise ValueError("Source vectorial but polarization component incorrect or not defined")
             else:
                 key = "Ez_out"
-            u = (output[key]["real"] + 1j * output[key]["imag"]).astype(np.complex64)
+            output_group = cast(h5py.Group, output[key])
+            real_output = cast(h5py.Dataset, output_group["real"])
+            imag_output = cast(h5py.Dataset, output_group["imag"])
+            u = (real_output[...] + 1j * imag_output[...]).astype(np.complex64)
 
         if self.source.source_plane == "xy":
             # Transpose the output to match the expected output shape
@@ -479,39 +494,45 @@ def generate_source_tdms(
     wavelength: float,
     pixel_size: float,
     n_size: shape_like,
-    roi: shape_like,
+    roi: Sequence[slice],
     position: Sequence[float] | None = None,
     shape: int | float | shape_like | None = None,
 ) -> np.ndarray:
     """Generate the source for TDMS solver."""
-    position = np.asarray(source.position)
-    position[source.vectorial :] = position[source.vectorial :] * um
-    shape = np.array(source.shape) * um if source.shape is not None else source.shape
+    position_array = np.asarray(source.position, dtype=float)
+    position_array[source.vectorial :] *= um
+    position = tuple(float(coordinate) for coordinate in position_array)
+    position_pixels = tuple(int(coordinate / pixel_size) for coordinate in position_array[source.vectorial :])
+    source_shape = np.array(source.shape, dtype=float) * um if source.shape is not None else None
 
-    sources = source.generate_source(
-        wavelength=wavelength,
-        pixel_size=pixel_size,
-        n_size=n_size,
-        roi=roi,
-        position=position,
-        shape=shape,
-    )
+    sources = cast(
+        SparseArray,
+        source.generate_source(
+            wavelength=wavelength,
+            pixel_size=pixel_size,
+            n_size=n_size,
+            roi=roi,
+            position=position,
+            shape=cast(shape_like | None, source_shape),
+            solver="TDMS",
+        ),
+    ).gather()
 
     if source.vectorial:
-        sources = sources[source.polarization, :, :, :]
-        position_ = position[source.vectorial :]
+        polarization_axis = int(source.position[0])
+        sources = sources[polarization_axis, :, :, :]
 
     if source.source_plane == "x":
-        sources = sources[:, position_[1]]
+        sources = sources[:, position_pixels[1]]
     elif source.source_plane == "y":
-        sources = sources[position_[0], :]
+        sources = sources[position_pixels[0], :]
     elif source.source_plane == "z":
-        sources = sources[:, :, position_[2]]
+        sources = sources[:, :, position_pixels[2]]
     elif source.source_plane == "xy":
-        sources = sources[:, :, position_[2]]
+        sources = sources[:, :, position_pixels[2]]
     elif source.source_plane == "xz":
-        sources = sources[:, position_[1], :]
+        sources = sources[:, position_pixels[1], :]
     elif source.source_plane == "yz":
-        sources = sources[position_[0], :, :]
+        sources = sources[position_pixels[0], :, :]
 
-    return sources.gather().squeeze()
+    return sources.squeeze()

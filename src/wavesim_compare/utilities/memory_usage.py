@@ -2,7 +2,6 @@ import os
 import gc
 import psutil
 import cupy as cp
-from cupy.fft.config import get_plan_cache
 from multiprocessing import Process, Queue
 from pynvml import nvmlInit, nvmlDeviceGetHandleByIndex, nvmlDeviceGetMemoryInfo, nvmlShutdown
 from torch.cuda import empty_cache, max_memory_allocated, mem_get_info, reset_peak_memory_stats
@@ -18,7 +17,7 @@ def memory_comparison_settings():
     max_memory = max_memory / 1024**3  # convert bytes to GB
     mempool = cp.get_default_memory_pool()
     pinned_mempool = cp.get_default_pinned_memory_pool()
-    cache = get_plan_cache()
+    cache = cp.fft.config.get_plan_cache()
     cache.set_size(0)  # disable the cache
     return max_memory, mempool, pinned_mempool, cache
 
@@ -60,6 +59,14 @@ def get_memory_usage(solver, params):
     run_iteration on the CPU gives a better measure of the CPU memory used.
     """
     _, mempool, pinned_mempool, _ = _get_settings()
+    if solver.__name__ == "MeepSolver":
+        instance = solver(**params)
+        results, peak_memory = instance.simulate_with_memory(
+            max_iterations=10,
+            memory_monitor=_process_tree_memory_gb,
+        )
+        return results["iterations"], results["sim_time"], peak_memory
+
     if params["use_gpu"] or solver.__name__ == "kWaveSolver":
         # free (GPU) memory before a simulation run, especially needed for PyTorch after an OOM error
         clear_memory(mempool, pinned_mempool)
@@ -93,6 +100,31 @@ def get_memory_usage(solver, params):
         iterations, sim_time, peak_memory = queue.get()  # Get memory from child process
         process.close()
     return iterations, sim_time, peak_memory
+
+
+def _process_tree_memory_gb(pid):
+    """Return aggregate process-tree memory in GB, preferring PSS to avoid double-counting shared pages."""
+    try:
+        root = psutil.Process(pid)
+        processes = [root, *root.children(recursive=True)]
+    except psutil.NoSuchProcess:
+        return 0.0
+
+    memory_info = []
+    for process in processes:
+        try:
+            memory_info.append(process.memory_full_info())
+        except (psutil.NoSuchProcess, psutil.ZombieProcess):
+            continue
+
+    if not memory_info:
+        return 0.0
+    pss_values = [getattr(info, "pss", None) for info in memory_info]
+    if all(value is not None for value in pss_values):
+        total_bytes = sum(value for value in pss_values if value is not None)
+    else:
+        total_bytes = sum(info.rss for info in memory_info)
+    return total_bytes / 1024**3
 
 
 def target(solver, params, queue):

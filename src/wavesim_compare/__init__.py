@@ -1,4 +1,9 @@
+import os
 import importlib
+
+from .parallel import NUM_THREADS
+
+os.environ["OMP_NUM_THREADS"] = str(NUM_THREADS)
 
 from . import utilities
 from .solver import Solver
@@ -48,8 +53,6 @@ def __getattr__(name: str):
 
 
 # Create an empty logs directory if it doesn't exist
-import os
-
 if os.path.basename(os.getcwd()) == "examples":
     os.chdir("..")
     os.makedirs("logs", exist_ok=True)

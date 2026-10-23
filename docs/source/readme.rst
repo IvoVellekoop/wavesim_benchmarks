@@ -76,6 +76,15 @@ MacroMax is installed using pip (already part of the conda environment creation 
 
 Meep is installed using conda, available in the conda-forge channel. The Meep conda packages only work with Linux and MacOS, and only for 64-bit architectures. For Windows, they only work with the Windows Subsystem for Linux (WSL). Meep has serial and parallel versions. We use the latter, which requires MPI and the mpi4py package.
 
+Parallel benchmark settings
+----------------------------------------------
+
+The shared worker count is defined as ``NUM_WORKERS`` in ``src/wavesim_compare/parallel.py`` (default: 1). It configures CPU threads for k-Wave and TDMS and MPI ranks for Meep. Change this single value to compare the solvers with the same requested CPU worker count. k-Wave GPU runs remain fixed at one thread.
+
+Meep runs in a separate MPI worker subprocess, so the regular benchmark script can still run all selected solvers in one invocation. Set ``MPIEXEC`` to the desired ``mpirun`` or ``mpiexec`` executable if it is not the default on ``PATH``. The selected launcher must match the MPI implementation used by the installed Meep package.
+
+Only Meep's MPI master rank writes the simulation result. The regular benchmark process writes benchmark logs and plots. Meep memory benchmarking samples the MPI launcher and its rank processes, reporting one aggregate peak-memory value in GB (using proportional set size where available).
+
 .. _kwave:
 
 3. k-Wave

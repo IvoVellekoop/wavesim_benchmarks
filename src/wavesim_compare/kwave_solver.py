@@ -4,24 +4,25 @@ import os
 import h5py
 import cupy as cp
 import numpy as np
-import importlib.util
+import importlib
 from io import StringIO
 from timeit import default_timer
 from subprocess import run, DEVNULL, PIPE
+from typing import Any, cast
 from wavesim.engine.index_utils import shape_like
-from wavesim.engine import CupyBackend, NumpyBackend
+from wavesim.engine import CupyBackend, NumpyBackend, SparseArray
 from .solver import Solver
 from .source import Source
 from .utilities import um, results_dict
 
 # Try importing matlab engine. k-Wave only works with MATLAB and not with Octave (at least due to the datetime functionality, maybe more). So, if matlab engine is not available, set use_engine to None and print a warning to the user
+matlab_engine: Any = None
 try:
-    import matlab.engine
-
-    use_engine = "matlab"
-except:
-    use_engine = None
+    matlab_engine = importlib.import_module("matlab.engine")
+except ModuleNotFoundError:
     print("Warning: MATLAB engine not available. k-Wave solver will not run.")
+use_engine = "matlab" if matlab_engine is not None else None
+
 
 class kWaveSolver(Solver):
     """k-Wave (MATLAB) solver class"""
@@ -47,6 +48,9 @@ class kWaveSolver(Solver):
     ):
         self.name = "kWave"
         print(f"Setting up {self.name}...")
+        if pseudo_propagation_distance is None:
+            raise ValueError("pseudo_propagation_distance is required for k-Wave")
+        periodic = (False, False, False) if periodic is None else periodic
         for key, value in kwargs.items():
             setattr(self, key, value)
         # if boundary_width is None:
@@ -62,6 +66,7 @@ class kWaveSolver(Solver):
             permittivity=permittivity,
             pseudo_propagation_distance=pseudo_propagation_distance * um,
             source=source,
+            periodic=periodic,
         )
 
         if isinstance(self.sim_size, int) or isinstance(self.sim_size, float):
@@ -85,20 +90,21 @@ class kWaveSolver(Solver):
         )
 
         super().set_permittivity()
+        if self.permittivity is None:
+            raise ValueError("Permittivity must be set before configuring k-Wave")
         self.c_ref = c_ref  # reference speed of light in vacuum in m/s
         self.light_speed = c_ref / np.real(
-            np.sqrt(self.permittivity)
+            np.sqrt(cast(np.ndarray, self.permittivity))
         )  # k-Wave uses sound speed and density, so convert permittivity to effective sound (light) speed
         super().get_roi()
-        self.eng = None
+        self.eng: Any = None
         self.setup_simulation()
 
     def _get_eng(self):
         if self.eng is None:
-            if use_engine == "matlab":
-                self.eng = matlab.engine.start_matlab()
-            else:
+            if matlab_engine is None:
                 raise ValueError("Invalid use_engine. Should be 'matlab'")
+            self.eng = matlab_engine.start_matlab()
 
             self.eng.addpath(self.eng.genpath("examples/"))
             self.kwave_dir = os.path.join(
@@ -116,7 +122,9 @@ class kWaveSolver(Solver):
         if isinstance(value, np.ndarray):
             value = value.tolist()
         if isinstance(value, (list, tuple)):
-            return matlab.double(value)
+            if matlab_engine is None:
+                raise ValueError("MATLAB engine is required to convert inputs")
+            return matlab_engine.double(value)
         if isinstance(value, np.integer):
             return int(value)
         if isinstance(value, np.floating):
@@ -126,19 +134,26 @@ class kWaveSolver(Solver):
         return value
 
     def setup_simulation(self):
-        position = np.asarray(self.source.position)
-        position[self.source.vectorial :] = position[self.source.vectorial :] * um
+        position = tuple(
+            float(coordinate) if index < self.source.vectorial else float(coordinate) * um
+            for index, coordinate in enumerate(self.source.position)
+        )
         shape = np.array(self.source.shape) * um if self.source.shape is not None else self.source.shape
+        if self.roi is None:
+            raise ValueError("ROI must be set before configuring k-Wave")
 
         self.sources = (
-            self.source.generate_source(
-                wavelength=self.wavelength,
-                pixel_size=self.pixel_size,
-                n_size=self.light_speed.shape,
-                roi=self.roi,
-                backend=self.backend,
-                position=position,
-                shape=shape,
+            cast(
+                SparseArray,
+                self.source.generate_source(
+                    wavelength=self.wavelength,
+                    pixel_size=self.pixel_size,
+                    n_size=self.light_speed.shape,
+                    roi=self.roi,
+                    backend=self.backend,
+                    position=position,
+                    shape=cast(shape_like | None, shape),
+                ),
             )
             .gather()
             .squeeze()
@@ -176,11 +191,12 @@ class kWaveSolver(Solver):
 
     def simulate(
         self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
-    ) -> tuple[np.ndarray, int, float]:
+    ) -> dict[str, np.ndarray | int | float | None]:
         print(f"Running {self.name}...")
         eng = self._get_eng()
-        if use_engine == "matlab":
-            error = matlab.engine.MatlabExecutionError
+        if matlab_engine is None:
+            raise ValueError("Invalid use_engine. Should be 'matlab'")
+        error = matlab_engine.MatlabExecutionError
 
         # For 1D simulations, k-Wave has no C++ implementation, so we run the MATLAB code directly. For 2D and 3D, we run the C++ binaries.
         if self.dimensions == 1:
@@ -209,26 +225,31 @@ class kWaveSolver(Solver):
             except error:
                 raise MemoryError
             sim_time = default_timer() - start
-            u_time = np.array(u_time)
+            u_time = np.asarray(u_time)
         else:
             binary_name = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"
             start = default_timer()
-            process = run(
+            completed = run(
                 [
                     f"{self.kwave_path}binaries/{binary_name}",
                     "-i",
                     f"{self.input_filename}",
                     "-o",
                     f"./{self.output_filename}",
-                    "-s",
+                    "-s",  # <time_step> time step when data collection begins (default = 1)
                     str(self.iterations),
+                    "-t",  # <num_threads> number of CPU threads (default = MAX)
+                    str(self.num_threads if not self.use_gpu else 1),
                 ],
                 stdout=DEVNULL,
                 stderr=PIPE,
                 text=True,
             )
-            # if process.returncode != 0:
-            #     raise RuntimeError(process.stderr.strip() or f"{binary_name} exited with status {process.returncode}")
+            if completed.returncode != 0:
+                raise RuntimeError(
+                    f"{binary_name} exited with code {completed.returncode}\n"
+                    f"stderr:\n{completed.stderr}"
+                )
             sim_time = default_timer() - start
 
         self.iterations = int(self.iterations)
@@ -247,14 +268,17 @@ class kWaveSolver(Solver):
         else:
             if self.dimensions == 1:
                 u_time_steady = cp.asarray(u_time[:, -self.iterations_extra :].squeeze())
-                dt = (
+                dt = float(
                     0.3 * self.pixel_size / np.min(self.light_speed)
                 )  # time step size in seconds, based on CFL condition for 1D (default cfl=0.3 in k-Wave)
             else:
                 with h5py.File(f"{self.output_filename}", "r") as output:
-                    u_time = output["p"]
-                    u_time_steady = cp.asarray(u_time[0, -self.iterations_extra :, :].squeeze().transpose())
-                    dt = output["dt"][:].squeeze()
+                    pressure_output = cast(h5py.Dataset, output["p"])
+                    dt_output = cast(h5py.Dataset, output["dt"])
+                    u_time_steady = cp.asarray(
+                        pressure_output[0, -self.iterations_extra :, :].squeeze().transpose()
+                    )
+                    dt = float(dt_output[:].squeeze())
                 try:
                     os.remove(self.output_filename)  # clean up output file
                 except OSError:
@@ -267,7 +291,7 @@ class kWaveSolver(Solver):
             try:
                 t = cp.arange(n, dtype=cp.float32) * float(dt)
                 phasor = cp.exp(2j * cp.pi * f0 * t)
-                u = cp.tensordot(u_time_steady, phasor, axes=([-1], [0])) / n
+                u = (u_time_steady @ phasor) / n
                 u = u.get().astype(np.complex64)
             except cp.cuda.memory.OutOfMemoryError:
                 print("Out of GPU memory during demodulation. Switching to CPU...")
@@ -284,8 +308,9 @@ class kWaveSolver(Solver):
             return results_dict(u, self.iterations, sim_time)
 
     def __del__(self):
-        if getattr(self, "eng", None) is not None:
+        eng = getattr(self, "eng", None)
+        if eng is not None:
             try:
-                self.eng.quit()
+                eng.quit()
             except Exception:
                 pass

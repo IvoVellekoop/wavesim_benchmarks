@@ -1,10 +1,20 @@
 from __future__ import annotations
 
+import os
+import json
+import pickle
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Callable, Sequence, cast
+
 import meep as mp
 import numpy as np
-from typing import Sequence
 from timeit import default_timer
-from wavesim.engine import NumpyBackend
+from wavesim.engine import NumpyArray, NumpyBackend, SparseArray
 from wavesim.engine.index_utils import shape_like
 from wavesim.utilities.create_source import check_source_parameters
 from .solver import Solver
@@ -35,12 +45,33 @@ class MeepSolver(Solver):
         permittivity: np.ndarray | None = None,
         pseudo_propagation_distance: float | None = None,
         periodic: tuple[bool, bool, bool] | None = None,
+        _mpi_worker: bool = False,
         **kwargs,
     ):
+        periodic = (False, False, False) if periodic is None else periodic
+        self._mpi_worker = _mpi_worker
+        self._mpi_process: subprocess.Popen | None = None
+        self._mpi_tempdir: tempfile.TemporaryDirectory | None = None
+        self._mpi_request_id = 0
+        self._mpi_config = {
+            "sim_size": sim_size,
+            "wavelength": wavelength,
+            "pixel_size": pixel_size,
+            "source": source,
+            "boundary_width": boundary_width,
+            "medium": medium,
+            "refractive_index_medium1": refractive_index_medium1,
+            "refractive_index_medium2": refractive_index_medium2,
+            "permittivity": permittivity,
+            "pseudo_propagation_distance": pseudo_propagation_distance,
+            "periodic": periodic,
+            **kwargs,
+        }
         self.geometry: list = [None]
 
         self.name = "Meep"
-        print(f"Setting up {self.name}...")
+        if _mpi_worker and mp.am_master():
+            print(f"Setting up {self.name}...", flush=True)
         for key, value in kwargs.items():
             setattr(self, key, value)
         if boundary_width is None:
@@ -58,10 +89,16 @@ class MeepSolver(Solver):
             source=source,
         )
 
+        if not _mpi_worker:
+            return
+
         self.resolution = self.wavelength / self.pixel_size
         self.periodic = periodic
         self.k_point = (
             False  # default k-point for non-periodic simulations; will be updated if periodicity is specified
+        )
+        sim_size_values: tuple[float, ...] = tuple(
+            float(size) for size in np.atleast_1d(np.asarray(self.sim_size, dtype=float))
         )
         pml_size = [
             2 * self.boundary_width
@@ -70,16 +107,17 @@ class MeepSolver(Solver):
 
         if isinstance(self.sim_size, int) or isinstance(self.sim_size, float):
             self.dimensions = 1
-            self.cell_size_nonpml = mp.Vector3(0, 0, self.sim_size)
+            size_z = sim_size_values[0]
+            self.cell_size_nonpml = mp.Vector3(0.0, 0.0, size_z)
             if self.periodic[0]:
-                self.cell_size = mp.Vector3(0, 0, self.sim_size)
+                self.cell_size = mp.Vector3(0.0, 0.0, size_z)
                 self.k_point = mp.Vector3(0, 0, 0)  # set k-point for periodicity in x-direction
             else:
-                self.cell_size = mp.Vector3(0, 0, self.sim_size + 2 * self.boundary_width)
+                self.cell_size = mp.Vector3(0.0, 0.0, size_z + 2 * self.boundary_width)
                 self.boundary_layers = [mp.PML(self.boundary_width)]
-        elif len(self.sim_size) == 2:
+        elif len(sim_size_values) == 2:
             self.dimensions = 2
-            self.cell_size_nonpml = mp.Vector3(*self.sim_size, 0)
+            self.cell_size_nonpml = mp.Vector3(sim_size_values[0], sim_size_values[1], 0.0)
             for d in range(self.dimensions):
                 if self.periodic[d]:
                     pml_size[d] = 0.0  # set PML size to 0 for periodic dimensions
@@ -93,10 +131,13 @@ class MeepSolver(Solver):
                         self.boundary_layers.append(
                             mp.PML(self.boundary_width, direction=mp.Y)
                         )  # set PML for non-periodic y dimension
-            self.cell_size = mp.Vector3(*(s + p for s, p in zip(self.sim_size, pml_size[: self.dimensions])), 0)
-        elif len(self.sim_size) == 3:
+            padded_size: tuple[float, ...] = tuple(
+                size + padding for size, padding in zip(sim_size_values, pml_size[: self.dimensions])
+            )
+            self.cell_size = mp.Vector3(padded_size[0], padded_size[1], 0.0)
+        elif len(sim_size_values) == 3:
             self.dimensions = 3
-            self.cell_size_nonpml = mp.Vector3(*self.sim_size)
+            self.cell_size_nonpml = mp.Vector3(sim_size_values[0], sim_size_values[1], sim_size_values[2])
             for d in range(self.dimensions):
                 if self.periodic[d]:
                     pml_size[d] = 0.0  # set PML size to 0 for periodic dimensions
@@ -114,7 +155,8 @@ class MeepSolver(Solver):
                         self.boundary_layers.append(
                             mp.PML(self.boundary_width, direction=mp.Z)
                         )  # set PML for non-periodic z dimension
-            self.cell_size = mp.Vector3(*(s + p for s, p in zip(self.sim_size, pml_size)))
+            padded_size = tuple(size + padding for size, padding in zip(sim_size_values, pml_size))
+            self.cell_size = mp.Vector3(padded_size[0], padded_size[1], padded_size[2])
         else:
             raise ValueError(f"Invalid simulation size {self.sim_size}; should be 1, 2, or 3-dimensional")
 
@@ -125,7 +167,7 @@ class MeepSolver(Solver):
         super().set_permittivity()
         self.set_permittivity()
         super().pad_permittivity()
-        self.permittivity = self.permittivity.gather().squeeze()
+        self.permittivity = cast(NumpyArray, self.permittivity).gather().squeeze()
         self.roi = (slice(0, None),) * 3
         self.setup_simulation()
 
@@ -199,9 +241,13 @@ class MeepSolver(Solver):
             np.abs(np.pi / (4 * k_m * np.sqrt(self.dimensions))) / self.wavelength
         )  # pseudo-propagation distance in wavelengths per iteration
 
-    def simulate(self, max_iterations: int | None = None, **kwargs) -> tuple[np.ndarray, int, float]:
-        print(f"Running {self.name}...")
+    def simulate(self, max_iterations: int | None = None, **kwargs) -> dict[str, np.ndarray | int | float | None]:
+        if not self._mpi_worker:
+            print(f"Running {self.name}...", flush=True)
+            return self._simulate_persistent_mpi(max_iterations)
+
         self.sim.restart_fields()
+        self.sim.clear_dft_monitors()
 
         # Take the Fourier transform of Ex using add_dft_fields
         dft_obj = self.sim.add_dft_fields([self.component], 1 / self.wavelength, 0, 1, where=self.nonpml_vol)
@@ -223,7 +269,7 @@ class MeepSolver(Solver):
             u = u.astype(np.complex64)
 
         # The numerical solution has extra length of 1 or 2 voxels in each dimension, which needs to be cropped
-        roi = [None] * self.dimensions
+        roi: list[slice] = [slice(None)] * self.dimensions
         for i in range(self.dimensions):
             if (u.shape[i] - self.n_size[i]) == 2:
                 roi[i] = slice(1, -1)
@@ -244,13 +290,163 @@ class MeepSolver(Solver):
 
         return results_dict(u, iterations, sim_time)
 
+    def _simulate_persistent_mpi(
+        self, max_iterations: int | None
+    ) -> dict[str, np.ndarray | int | float | None]:
+        self._ensure_mpi_worker()
+        if self._mpi_process is None or self._mpi_process.stdin is None or self._mpi_tempdir is None:
+            raise RuntimeError("Meep MPI worker was not initialized correctly")
+
+        self._mpi_request_id += 1
+        request_id = self._mpi_request_id
+        response_path = Path(self._mpi_tempdir.name) / f"response_{request_id}.pkl"
+        command = {
+            "action": "simulate",
+            "request_id": request_id,
+            "max_iterations": max_iterations,
+        }
+        self._mpi_process.stdin.write(json.dumps(command) + "\n")
+        self._mpi_process.stdin.flush()
+
+        while not response_path.exists():
+            if self._mpi_process.poll() is not None:
+                raise RuntimeError(
+                    f"Meep MPI worker exited with code {self._mpi_process.returncode} before returning results"
+                )
+            time.sleep(0.01)
+
+        with response_path.open("rb") as response_file:
+            succeeded, payload = pickle.load(response_file)
+        response_path.unlink()
+        if not succeeded:
+            raise RuntimeError(f"Meep MPI simulation failed: {payload}")
+        return payload
+
+    def _ensure_mpi_worker(self) -> None:
+        if self._mpi_process is not None:
+            if self._mpi_process.poll() is not None:
+                raise RuntimeError(f"Meep MPI worker exited with code {self._mpi_process.returncode}")
+            return
+
+        launcher = os.environ.get("MPIEXEC") or shutil.which("mpirun") or shutil.which("mpiexec")
+        if launcher is None:
+            raise RuntimeError("Meep MPI run requested, but neither mpirun nor mpiexec was found on PATH")
+
+        self._mpi_tempdir = tempfile.TemporaryDirectory(prefix="wavesim-meep-mpi-")
+        worker_path = Path(__file__).with_name("meep_mpi_worker.py")
+        config_path = Path(self._mpi_tempdir.name) / "solver_config.pkl"
+        ready_path = Path(self._mpi_tempdir.name) / "ready"
+        with config_path.open("wb") as config_file:
+            pickle.dump(self._mpi_config, config_file)
+
+        self._mpi_process = subprocess.Popen(
+            [
+                launcher,
+                "-np",
+                str(self.mpi_ranks),
+                sys.executable,
+                "-m",
+                "mpi4py",
+                str(worker_path),
+                str(config_path),
+                self._mpi_tempdir.name,
+                str(ready_path),
+            ],
+            stdin=subprocess.PIPE,
+            text=True,
+        )
+        while not ready_path.exists():
+            if self._mpi_process.poll() is not None:
+                raise RuntimeError(
+                    f"Meep MPI worker exited during setup with code {self._mpi_process.returncode}"
+                )
+            time.sleep(0.01)
+
+    def close(self) -> None:
+        """Stop the persistent Meep MPI worker, if one was started."""
+        process = self._mpi_process
+        if process is None:
+            return
+
+        if process.poll() is None and process.stdin is not None:
+            process.stdin.write(json.dumps({"action": "stop"}) + "\n")
+            process.stdin.flush()
+            process.stdin.close()
+            try:
+                process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                process.terminate()
+                process.wait()
+
+        self._mpi_process = None
+        if self._mpi_tempdir is not None:
+            self._mpi_tempdir.cleanup()
+            self._mpi_tempdir = None
+
+    def __del__(self):
+        if getattr(self, "_mpi_process", None) is not None:
+            try:
+                self.close()
+            except OSError:
+                pass
+
+    def simulate_with_memory(
+        self, max_iterations: int | None, memory_monitor: Callable[[int], float]
+    ) -> tuple[dict[str, np.ndarray | int | float | None], float]:
+        if self._mpi_worker:
+            raise RuntimeError("Memory-monitored MPI launch must be initiated outside the Meep MPI worker")
+        return self._launch_mpi(max_iterations, memory_monitor)
+
+    def _launch_mpi(
+        self, max_iterations: int | None, memory_monitor: Callable[[int], float] | None = None
+    ) -> tuple[dict[str, np.ndarray | int | float | None], float]:
+        launcher = os.environ.get("MPIEXEC") or shutil.which("mpirun") or shutil.which("mpiexec")
+        if launcher is None:
+            raise RuntimeError("Meep MPI run requested, but neither mpirun nor mpiexec was found on PATH")
+
+        worker_path = Path(__file__).with_name("meep_mpi_worker.py")
+        with tempfile.TemporaryDirectory(prefix="wavesim-meep-mpi-") as temp_dir:
+            input_path = Path(temp_dir) / "input.pkl"
+            output_path = Path(temp_dir) / "output.pkl"
+            with input_path.open("wb") as input_file:
+                pickle.dump((self._mpi_config, max_iterations), input_file)
+
+            process = subprocess.Popen(
+                [
+                    launcher,
+                    "-np",
+                    str(self.mpi_ranks),
+                    sys.executable,
+                    "-m",
+                    "mpi4py",
+                    str(worker_path),
+                    str(input_path),
+                    str(output_path),
+                ],
+            )
+            peak_memory = 0.0
+            if memory_monitor is not None:
+                while True:
+                    peak_memory = max(peak_memory, memory_monitor(process.pid))
+                    if process.poll() is not None:
+                        break
+                    time.sleep(0.01)
+            return_code = process.wait()
+            if return_code != 0:
+                raise RuntimeError(f"Meep MPI worker exited with code {return_code}")
+            if not output_path.exists():
+                raise RuntimeError("Meep MPI worker completed without writing its result")
+            with output_path.open("rb") as output_file:
+                result = pickle.load(output_file)
+            return result, peak_memory
+
 
 def generate_source_meep(
     source: Source,
     wavelength: float,
     pixel_size: float,
     n_size: np.ndarray,
-    roi: shape_like,
+    roi: Sequence[slice],
     position: Sequence[float] | None = None,
     shape: int | float | shape_like | None = None,
     component=mp.Ex,
@@ -258,59 +454,65 @@ def generate_source_meep(
 
     sim_size = n_size * pixel_size
 
-    p = source.position[0] if source.vectorial else None
-    position = np.asarray(source.position) if position is None else np.asarray(position)
+    p = int(source.position[0]) if source.vectorial else None
+    position_array = np.asarray(source.position) if position is None else np.asarray(position)
+    source_shape: np.ndarray | None = None
     if shape is None:
         if source.shape is None:
             if source.source_values is not None:
-                shape = np.asarray(source.source_values.shape) * pixel_size
+                source_shape = np.asarray(source.source_values.shape, dtype=float) * pixel_size
         else:
-            shape = np.asarray(source.shape)
+            source_shape = np.asarray(source.shape, dtype=float)
     else:
-        shape = np.asarray(shape)
+        source_shape = np.asarray(shape, dtype=float)
 
-    check_source_parameters(position=position, shape=source.shape, source_plane=source.source_plane)
+    check_source_parameters(
+        position=position_array,
+        shape=cast(shape_like | None, source.shape),
+        source_plane=source.source_plane,
+    )
 
     if source.type == "point_source":
         return [
             mp.Source(
                 mp.GaussianSource(frequency=1 / wavelength, width=1),  # frequency in micrometer^{-1} (μm^{-1})
                 component=component,  # electric field component
-                center=mp.Vector3(*(sim_size / 2 - position[: len(sim_size)])),
-                amplitude=source.amplitude,
+                center=mp.Vector3(*(sim_size / 2 - position_array[: len(sim_size)])),
+                amplitude=cast(Any, source.amplitude),
             )
         ], component
 
-    dimensions = len(sim_size)
-    x, y, z = 0, 0, 0
+    sim_size_values: tuple[float, ...] = tuple(float(size) for size in sim_size)
+    dimensions = len(sim_size_values)
+    x, y, z = 0.0, 0.0, 0.0
     if dimensions == 3:
-        x, y, z = -sim_size / 2
+        x, y, z = (-sim_size_values[0] / 2, -sim_size_values[1] / 2, -sim_size_values[2] / 2)
     elif dimensions == 2:
-        x, y = -sim_size / 2
+        x, y = -sim_size_values[0] / 2, -sim_size_values[1] / 2
     elif dimensions == 1:
-        x = -sim_size / 2
+        x = -sim_size_values[0] / 2
     else:
         raise ValueError("Invalid dimensionality. Problem should be 1, 2, or 3 dimensional")
 
-    assert source.source_plane is not None, "source_plane must be specified for sources other than 'point_source'"
-    center = mp.Vector3(
-        x=0 if "x" in source.source_plane else x,
-        y=0 if "y" in source.source_plane else y,
-        z=0 if "z" in source.source_plane else z,
-    )
+    source_plane = source.source_plane
+    if source_plane is None:
+        raise ValueError("source_plane must be specified for sources other than 'point_source'")
+    if source_shape is None:
+        raise ValueError("shape must be specified for sources other than 'point_source'")
+    shape_values = source_shape.reshape(-1)
+    if shape_values.size < len(source_plane):
+        raise ValueError(f"shape must provide at least {len(source_plane)} extent(s) for plane {source_plane!r}")
 
-    if source.source_plane == "x":
-        size = mp.Vector3(x=shape if isinstance(shape, (int, float)) or shape.shape == () else shape[0])
-    elif source.source_plane == "y":
-        size = mp.Vector3(y=shape if isinstance(shape, (int, float)) or shape.shape == () else shape[0])
-    elif source.source_plane == "z":
-        size = mp.Vector3(z=shape if isinstance(shape, (int, float)) or shape.shape == () else shape[0])
-    elif source.source_plane == "xy":
-        size = mp.Vector3(x=shape[0], y=shape[1])
-    elif source.source_plane == "yz":
-        size = mp.Vector3(y=shape[0], z=shape[1])
-    elif source.source_plane == "xz":
-        size = mp.Vector3(x=shape[0], z=shape[1])
+    size_values = {"x": 0.0, "y": 0.0, "z": 0.0}
+    for axis, extent in zip(source_plane, shape_values):
+        size_values[axis] = float(extent)
+
+    center = mp.Vector3(
+        x=0.0 if "x" in source_plane else x,
+        y=0.0 if "y" in source_plane else y,
+        z=0.0 if "z" in source_plane else z,
+    )
+    size = mp.Vector3(size_values["x"], size_values["y"], size_values["z"])
 
     if p == 0:
         component = mp.Ex
@@ -327,10 +529,18 @@ def generate_source_meep(
         else:
             raise ValueError("Invalid polarization axis")
 
-    source_values = source.generate_source(
-        wavelength=wavelength, pixel_size=pixel_size, position=position, n_size=n_size, roi=roi
-    )
-    if source.vectorial:
+    source_values = cast(
+        SparseArray,
+        source.generate_source(
+            wavelength=wavelength,
+            pixel_size=pixel_size,
+            position=position,
+            n_size=n_size,
+            roi=roi,
+            solver="Meep",
+        ),
+    ).gather()
+    if p is not None:
         source_values = source_values[p, :, :, :]
 
     if not source.vectorial and dimensions == 2:
@@ -344,6 +554,6 @@ def generate_source_meep(
             component=component,
             center=center,
             size=size,
-            amp_data=source_values.gather().astype(np.complex128),
+            amp_data=source_values.astype(np.complex128),
         )
     ], component

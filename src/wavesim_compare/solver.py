@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import numpy as np
-from typing import Callable, Optional
+from typing import Any, Callable, Optional, cast
 from abc import ABCMeta, abstractmethod
 from wavesim.engine.index_utils import shape_like
 from wavesim.engine import Medium
 from .source import Source
+from .parallel import MPI_RANKS, NUM_THREADS
 
 
 class Solver(metaclass=ABCMeta):
@@ -18,6 +19,8 @@ class Solver(metaclass=ABCMeta):
     Solver provides an interface to use, without knowing anything
     about the particular solver.
     """
+
+    backend: Any
 
     def __init__(
         self,
@@ -32,7 +35,11 @@ class Solver(metaclass=ABCMeta):
         permittivity: np.ndarray | None = None,
         source: Source,
         pseudo_propagation_distance: float | None = None,
+        periodic: tuple[bool, bool, bool] | None = None,
     ):
+        self.num_threads = NUM_THREADS
+        self.mpi_ranks = MPI_RANKS
+        self.periodic = periodic
         self.medium = medium
         self.sim_size = sim_size
         self.wavelength = wavelength
@@ -69,8 +76,11 @@ class Solver(metaclass=ABCMeta):
                 assert self.permittivity is not None, "For a custom permittivity, input a permittivity array"
 
     def pad_permittivity(self):
+        if self.permittivity is None:
+            raise ValueError("Permittivity must be set before padding")
+
         for _ in range(3 - self.permittivity.ndim):
-            self.permittivity = np.expand_dims(self.permittivity, axis=-1)
+            self.permittivity = np.expand_dims(cast(np.ndarray, self.permittivity), axis=-1)
 
         # # permittivity shape adjusted to include the absorbing boundaries
         medium = Medium(
@@ -85,6 +95,9 @@ class Solver(metaclass=ABCMeta):
         self.roi = medium.roi_slices
 
     def get_roi(self):
+        if self.permittivity is None:
+            raise ValueError("Permittivity must be set before getting the ROI")
+
         self.roi = tuple(
             slice(self.boundary_width_voxels, None if self.boundary_width_voxels == 0 else -self.boundary_width_voxels)
             for _ in range(self.permittivity.ndim)
