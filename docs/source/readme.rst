@@ -51,6 +51,8 @@ And then to install oct2py, run the following command:
 
     pip install oct2py
 
+When TDMS uses Octave, it prefers ``octave-cli`` if available. MATLAB library directories are excluded from ``LD_LIBRARY_PATH`` while Octave starts to avoid Qt and other library conflicts; Python's environment is restored afterward. To choose a different Octave executable, set ``OCTAVE_EXECUTABLE`` before running Python. The TDMS ``iteratefdtd_matrix.m`` function must also use Octave's ``-mat7-binary`` save format for ``filesetup``; Octave does not implement MATLAB's ``-v7.3`` option, and its ``-hdf5`` output is not readable by the TDMS binary.
+
 Specific/additional installation instructions for each tool are provided below.
 
 :ref:`macromax`

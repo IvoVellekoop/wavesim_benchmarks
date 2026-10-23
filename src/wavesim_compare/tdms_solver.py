@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import h5py
+import shutil
 import numpy as np
 import importlib.util
 from io import StringIO
@@ -19,9 +20,11 @@ try:
     import matlab.engine
 
     use_engine = "matlab"
-except ModuleNotFoundError:
+except Exception as matlab_import_error:
     if importlib.util.find_spec("oct2py") is None:
-        raise
+        raise ImportError(
+            "MATLAB engine import failed and Octave's oct2py package is unavailable."
+        ) from matlab_import_error
     use_engine = "octave"  # oct2py is imported on first use: importing it starts an Octave session
 
 # Check if TDMS is compiled, and if the TDMS directory with functions used in this class is available. If not, raise an import error.
@@ -115,8 +118,29 @@ class TDMSSolver(Solver):
             if use_engine == "matlab":
                 self.eng = matlab.engine.start_matlab()
             elif use_engine == "octave":
-                from oct2py import octave
+                if not os.environ.get("OCTAVE_EXECUTABLE"):
+                    octave_cli = shutil.which("octave-cli")
+                    if octave_cli:
+                        os.environ["OCTAVE_EXECUTABLE"] = octave_cli
+                original_library_path = os.environ.get("LD_LIBRARY_PATH")
+                if original_library_path is not None:
+                    octave_library_paths = [
+                        path
+                        for path in original_library_path.split(os.pathsep)
+                        if path and "matlab" not in [part.lower() for part in os.path.normpath(path).split(os.sep)]
+                    ]
+                    if octave_library_paths:
+                        os.environ["LD_LIBRARY_PATH"] = os.pathsep.join(octave_library_paths)
+                    else:
+                        os.environ.pop("LD_LIBRARY_PATH")
 
+                try:
+                    from oct2py import octave
+                finally:
+                    if original_library_path is None:
+                        os.environ.pop("LD_LIBRARY_PATH", None)
+                    else:
+                        os.environ["LD_LIBRARY_PATH"] = original_library_path
                 self.eng = octave
             else:
                 raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
@@ -364,21 +388,37 @@ end
         # Use iteratefdtd_matrix to setup the input file(s).
         eng = self._get_eng()
         self.eng.addpath(self.eng.genpath(self.tdms_path))
-        eng.iteratefdtd_matrix(
-            self.parameters_file,  # "input_file" in TDMS
-            "filesetup",
-            f"{self.input_filename}.mat",  # "outfile" in TDMS
-            self.material_file,  # "material_file" in TDMS
-            "",
-            nargout=0,
-            stdout=StringIO(),
-            stderr=StringIO(),
-        )
+        if use_engine == "octave":
+            eng.feval(
+                "iteratefdtd_matrix",
+                self.parameters_file,  # "input_file" in TDMS
+                "filesetup",
+                f"{self.input_filename}.mat",  # "outfile" in TDMS
+                self.material_file,  # "material_file" in TDMS
+                "",
+                nout=0,
+                stream_handler=StringIO().write,
+            )
+        else:
+            eng.iteratefdtd_matrix(
+                self.parameters_file,  # "input_file" in TDMS
+                "filesetup",
+                f"{self.input_filename}.mat",  # "outfile" in TDMS
+                self.material_file,  # "material_file" in TDMS
+                "",
+                nargout=0,
+                stdout=StringIO(),
+                stderr=StringIO(),
+            )
 
     def simulate(self, **kwargs) -> tuple[np.ndarray, int, float]:
         print(f"Running {self.name}...")
         start = default_timer()
-        run(["tdms", f"{self.input_filename}.mat", f"{self.output_filename}.mat"], stdout=DEVNULL, stderr=DEVNULL)
+        run(
+            ["tdms", f"{self.input_filename}.mat", f"{self.output_filename}.mat"],
+            stdout=DEVNULL,
+            stderr=DEVNULL,
+        )
         sim_time = default_timer() - start
 
         with h5py.File(f"{self.output_filename}.mat", "r") as output:
