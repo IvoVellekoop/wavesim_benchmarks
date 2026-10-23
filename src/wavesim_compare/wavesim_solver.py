@@ -8,14 +8,15 @@ from wavesim.maxwelldomain import Maxwell
 from wavesim.helmholtzdomain import Helmholtz
 from wavesim.engine.index_utils import shape_like
 from wavesim.iteration import preconditioned_richardson
-from wavesim.engine import CupyBackend, NumpyBackend, Medium
+from wavesim.engine import CupyBackend, NumpyBackend, Medium, SparseArray
+from ._array_utils import append_singleton_axes
 from .solver import Solver
 from .source import Source
 from .utilities import results_dict
 
 
 class WaveSimSolver(Solver):
-    """WaveSim solver class for version 0.3.0"""
+    """Run simulations with WaveSim version 0.3.0."""
 
     def __init__(
         self,
@@ -35,6 +36,25 @@ class WaveSimSolver(Solver):
         wrapping_correction: bool = False,
         **kwargs,
     ):
+        """Configure a WaveSim simulation.
+
+        Args:
+            sim_size: Physical domain dimensions.
+            wavelength: Wavelength in micrometers.
+            pixel_size: Grid spacing in micrometers.
+            source: Source specification.
+            boundary_width: Absorbing-boundary width; defaults to ten
+                wavelengths.
+            medium: Medium preset or ``"custom"``.
+            refractive_index_medium1: Background refractive index.
+            refractive_index_medium2: Optional foreground refractive index.
+            permittivity: Optional custom permittivity array.
+            pseudo_propagation_distance: Optional iteration-limit distance.
+            periodic: Periodicity along the three spatial axes.
+            use_gpu: Whether to use the CuPy backend.
+            wrapping_correction: Whether to disable periodic wrapping.
+            **kwargs: Additional solver-specific attributes.
+        """
         self.name = "WaveSim"
         print(f"Setting up {self.name}...")
         for key, value in kwargs.items():
@@ -58,20 +78,18 @@ class WaveSimSolver(Solver):
         self.backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
         self.wrapping_correction = wrapping_correction
 
-        if isinstance(self.n_size, int) or isinstance(self.n_size, float):
-            self.n_size = (self.n_size, 1, 1)
-        elif isinstance(self.n_size, tuple):
-            for _ in range(3 - len(self.n_size)):
-                self.n_size = tuple(self.n_size) + (1,)
+        self.n_size = self._three_dimensional_grid_shape(self.n_size)
 
         super().set_permittivity()
 
-        for _ in range(3 - self.permittivity.ndim):
-            self.permittivity = np.expand_dims(self.permittivity, axis=-1)
+        if self.permittivity is None:
+            raise ValueError("Permittivity must be set before configuring WaveSim")
+        self.permittivity = append_singleton_axes(self.permittivity, 3)
 
         self.setup_simulation()
 
     def setup_simulation(self):
+        """Prepare WaveSim's domain, medium, and source arrays."""
         permittivity = self.permittivity
         if isinstance(self.backend, CupyBackend):
             # build the permittivity on the GPU directly; copying from NumPy inside Medium logs a warning on every call
@@ -89,12 +107,15 @@ class WaveSimSolver(Solver):
 
         self.roi = self.medium.roi_slices
 
-        self.sources = self.source.generate_source(
-            wavelength=self.wavelength,
-            pixel_size=self.pixel_size,
-            n_size=self.medium.permittivity.shape,
-            roi=cast(Sequence[slice], self.roi),
-            backend=self.backend,
+        self.sources = cast(
+            SparseArray,
+            self.source.generate_source(
+                wavelength=self.wavelength,
+                pixel_size=self.pixel_size,
+                n_size=self.medium.permittivity.shape,
+                roi=cast(Sequence[slice], self.roi),
+                backend=self.backend,
+            ),
         )
 
         if self.source.vectorial:
@@ -121,6 +142,20 @@ class WaveSimSolver(Solver):
         alpha: float = 0.9,
         callback: Optional[Callable] | None = None,
     ) -> dict[str, np.ndarray | int | float]:
+        """Run WaveSim iterations and return the computed field and metrics.
+
+        Args:
+            max_iterations: Maximum iterations; derived from propagation
+                distance when omitted.
+            threshold: Convergence threshold.
+            crop_boundaries: Whether to remove absorbing boundaries.
+            alpha: Richardson iteration parameter.
+            callback: Optional per-iteration callback.
+
+        Returns:
+            A mapping containing the field, iteration count, and simulation
+            time.
+        """
         print(f"Running {self.name}...")
         if max_iterations is None:
             max_iterations = int(np.ceil(self.pseudo_propagation_distance / self.ppd_per_iter))
@@ -142,6 +177,6 @@ class WaveSimSolver(Solver):
 
         # If vectorial (Maxwell), only output the same polarization component as the source
         if self.source.vectorial:
-            u = u[self.source.position[0], ...]
+            u = u[int(self.source.position[0]), ...]
 
         return results_dict(u, iterations, sim_time)

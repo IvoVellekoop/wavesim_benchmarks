@@ -14,7 +14,7 @@ from .utilities import um, results_dict
 
 
 class MacroMaxSolver(Solver):
-    """MacroMax solver class"""
+    """Run simulations with the MacroMax solver."""
 
     def __init__(
         self,
@@ -33,6 +33,24 @@ class MacroMaxSolver(Solver):
         use_gpu: bool = True,
         **kwargs,
     ):
+        """Configure a MacroMax simulation.
+
+        Args:
+            sim_size: Physical domain dimensions.
+            wavelength: Wavelength in micrometers.
+            pixel_size: Grid spacing in micrometers.
+            source: Source specification.
+            boundary_width: Absorbing-boundary width; defaults to ten
+                wavelengths.
+            medium: Medium preset or ``"custom"``.
+            refractive_index_medium1: Background refractive index.
+            refractive_index_medium2: Optional foreground refractive index.
+            permittivity: Optional custom permittivity array.
+            pseudo_propagation_distance: Optional iteration-limit distance.
+            periodic: Periodicity along the three spatial axes.
+            use_gpu: Whether to configure the GPU backend.
+            **kwargs: Additional solver-specific attributes.
+        """
         self.name = "MacroMax"
         print(f"Setting up {self.name}...")
         if pseudo_propagation_distance is not None:
@@ -91,6 +109,11 @@ class MacroMaxSolver(Solver):
         self.setup_simulation()
 
     def pad_permittivity(self):
+        """Pad non-periodic axes and store slices for the original domain.
+
+        Raises:
+            ValueError: If permittivity has not been initialized.
+        """
         if self.permittivity is None:
             raise ValueError("Permittivity must be set before applying boundary padding")
         periodic = cast(tuple[bool, bool, bool], self.periodic)
@@ -106,10 +129,10 @@ class MacroMaxSolver(Solver):
             slice(self.boundary_width_voxels, -self.boundary_width_voxels) if not p else slice(0, None)
             for p in periodic[: self.dimensions]
         )
-        for _ in range(3 - self.permittivity.ndim):
-            self.roi += (slice(0, None),)
+        self.roi += (slice(0, None),) * (3 - self.permittivity.ndim)
 
     def setup_simulation(self):
+        """Prepare the MacroMax grid, absorbing boundary, and source."""
         if self.permittivity is None:
             raise ValueError("Permittivity must be set before configuring MacroMax")
         permittivity = cast(np.ndarray, self.permittivity)
@@ -168,6 +191,19 @@ class MacroMaxSolver(Solver):
     def simulate(
         self, max_iterations: int | None = None, threshold: float = 1.0e-4, crop_boundaries: bool = True, **kwargs
     ) -> dict[str, np.ndarray | int | float | None]:
+        """Run MacroMax and return the computed field and execution metrics.
+
+        Args:
+            max_iterations: Maximum iterations; derived from propagation
+                distance when omitted.
+            threshold: Convergence threshold.
+            crop_boundaries: Whether to remove absorbing boundaries.
+            **kwargs: Reserved for backend-specific options.
+
+        Returns:
+            A mapping containing the field, iteration count, and simulation
+            time.
+        """
         print(f"Running {self.name}...")
         if max_iterations is None:
             if self.pseudo_propagation_distance is None:

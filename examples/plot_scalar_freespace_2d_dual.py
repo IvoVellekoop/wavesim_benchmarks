@@ -6,6 +6,8 @@ from typing import TypedDict
 
 
 class PlotParams(TypedDict):
+    """Settings used to lay out a multi-panel scalar-result figure."""
+
     example: str
     figsize: tuple[int, int]
     nrows: int

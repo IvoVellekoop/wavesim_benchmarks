@@ -23,6 +23,7 @@ _SOLVER_ERRORS = {"MacroMax": RuntimeError}
 
 
 def _load_optional_solver(solver_name: str):
+    """Import a solver backend and cache its class in this package."""
     class_name = f"{solver_name}Solver"
     module_name = _SOLVER_MODULES[class_name]
     try:
@@ -37,7 +38,15 @@ def _load_optional_solver(solver_name: str):
 
 
 def import_optional_solver(solver_name: str):
-    """Import a solver and return its class, name, and expected error type."""
+    """Load an optional solver and describe its expected failure mode.
+
+    Args:
+        solver_name: Solver name without the ``Solver`` suffix.
+
+    Returns:
+        A list containing the solver class (or ``None``), its name, and the
+        exception type expected from a failed simulation.
+    """
     return [
         _load_optional_solver(solver_name),
         solver_name,
@@ -46,6 +55,7 @@ def import_optional_solver(solver_name: str):
 
 
 def __getattr__(name: str):
+    """Load solver classes lazily when accessed as package attributes."""
     module_name = _SOLVER_MODULES.get(name)
     if module_name is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

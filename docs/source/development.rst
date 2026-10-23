@@ -5,16 +5,48 @@ Development
 
 Running the tests and examples
 --------------------------------------------------
-To download the source code, including tests and examples, clone the repository from GitHub :cite:`wavesim_compare`. `wavesim_compare` uses `conda` for package management, so you have to download and install conda first. Then, navigate to the location where you want to store the source code, and execute the following commands to clone the repository, set up the conda environment, and run the tests.
+To download the source code, including tests and examples, clone the repository
+from GitHub :cite:`wavesim_compare`. Project dependencies are declared in
+``pyproject.toml``. The README's installation section describes the three
+supported setup methods: the guided installer, Conda with Meep, or a Python
+virtual environment without Meep.
 
 .. code-block:: shell
 
     git clone https://github.com/swapnilsmache/wavesim_compare
     cd wavesim_compare
-    conda env create -f environment.yml
-    conda activate wavesim_compare
+    python install.py
 
-The examples are located in the ``examples`` directory. 
+Install the development extra in the chosen environment before running tests.
+For Conda:
+
+.. code-block:: shell
+
+    conda activate wavesim_compare
+    python -m pip install -e ".[dev]"
+    python -m pytest
+
+For the Python-only installation:
+
+.. code-block:: shell
+
+    source .venv/bin/activate
+    python -m pip install -e ".[dev]"
+    python -m pytest
+
+The examples are located in the ``examples`` directory.
+
+To run a benchmark, activate the environment and launch it from the repository
+root. For example:
+
+.. code-block:: shell
+
+    wavesim-compare scalar-1d --ppw 5 10
+
+The five scenarios are listed by ``wavesim-compare --list``. Benchmarks
+default to accuracy and timing comparisons; pass ``--mode memory`` to measure
+memory instead. See the installation section of the README for details about
+optional solvers and reference-solution dependencies.
 
 Building the documentation
 --------------------------------------------------

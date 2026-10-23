@@ -1,35 +1,31 @@
 from __future__ import annotations
 
 import os
+import sys
 import json
+import time
 import pickle
 import shutil
-import subprocess
-import sys
 import tempfile
-import time
+import subprocess
 from pathlib import Path
 from typing import Any, Callable, Sequence, cast
 
 import meep as mp
 import numpy as np
 from timeit import default_timer
-from wavesim.engine import NumpyArray, NumpyBackend, SparseArray
 from wavesim.engine.index_utils import shape_like
+from wavesim.engine import NumpyArray, NumpyBackend, SparseArray
 from wavesim.utilities.create_source import check_source_parameters
 from .solver import Solver
 from .source import Source
 from .utilities import results_dict
 
 mp.verbosity(0)
-# if not mp.is_single_precision():
-#     print(
-#         "Warning: Meep is not compiled in single precision. For single precision, Meep needs to be compiled from source https://meep.readthedocs.io/en/stable/Build_From_Source/ with the correction configuration settings https://meep.readthedocs.io/en/stable/Build_From_Source/#floating-point-precision-of-the-fields-and-materials-arrays."
-#     )
 
 
 class MeepSolver(Solver):
-    """Meep solver class"""
+    """Run simulations with Meep, optionally through a persistent MPI worker."""
 
     def __init__(
         self,
@@ -48,6 +44,24 @@ class MeepSolver(Solver):
         _mpi_worker: bool = False,
         **kwargs,
     ):
+        """Configure a Meep simulation and its MPI worker settings.
+
+        Args:
+            sim_size: Physical domain dimensions.
+            wavelength: Wavelength in the solver's length units.
+            pixel_size: Grid spacing in the same units.
+            source: Source specification.
+            boundary_width: Absorbing-boundary width; defaults to four
+                wavelengths.
+            medium: Medium preset or ``"custom"``.
+            refractive_index_medium1: Background refractive index.
+            refractive_index_medium2: Optional foreground refractive index.
+            permittivity: Optional custom permittivity array.
+            pseudo_propagation_distance: Optional iteration-limit distance.
+            periodic: Periodicity along the three spatial axes.
+            _mpi_worker: Whether this instance runs inside the MPI worker.
+            **kwargs: Additional solver-specific attributes.
+        """
         periodic = (False, False, False) if periodic is None else periodic
         self._mpi_worker = _mpi_worker
         self._mpi_process: subprocess.Popen | None = None
@@ -172,6 +186,7 @@ class MeepSolver(Solver):
         self.setup_simulation()
 
     def set_permittivity(self):
+        """Convert custom permittivity into Meep geometry and materials."""
         if isinstance(self.medium, str):
             if self.medium == "homogeneous":
                 self.geometry = []
@@ -215,6 +230,7 @@ class MeepSolver(Solver):
                 ]
 
     def setup_simulation(self):
+        """Create the Meep simulation and its source objects."""
         sources, self.component = generate_source_meep(
             self.source,
             self.wavelength,
@@ -242,6 +258,17 @@ class MeepSolver(Solver):
         )  # pseudo-propagation distance in wavelengths per iteration
 
     def simulate(self, max_iterations: int | None = None, **kwargs) -> dict[str, np.ndarray | int | float | None]:
+        """Run Meep and return the frequency-domain field and run metrics.
+
+        Args:
+            max_iterations: Number of time steps; derived from propagation
+                distance when omitted.
+            **kwargs: Reserved for backend-specific options.
+
+        Returns:
+            A mapping containing the field, iteration count, and simulation
+            time.
+        """
         if not self._mpi_worker:
             print(f"Running {self.name}...", flush=True)
             return self._simulate_persistent_mpi(max_iterations)
@@ -281,18 +308,14 @@ class MeepSolver(Solver):
         u = u[tuple(roi)]
         assert u.shape == self.n_size, f"shape of u {u.shape} != expected output shape {self.n_size}"
 
-        # The factor below gives the best match with the (analytical 1d) solution
-        # u *= (-1j * 1e-2 * 0.78)
-        # convert to resolution dependent factor
         u *= -1j * 1e-1 * 1.56 / (self.resolution**self.dimensions)
 
         iterations = self.sim.timestep()
 
         return results_dict(u, iterations, sim_time)
 
-    def _simulate_persistent_mpi(
-        self, max_iterations: int | None
-    ) -> dict[str, np.ndarray | int | float | None]:
+    def _simulate_persistent_mpi(self, max_iterations: int | None) -> dict[str, np.ndarray | int | float | None]:
+        """Request a simulation from the already-running MPI worker."""
         self._ensure_mpi_worker()
         if self._mpi_process is None or self._mpi_process.stdin is None or self._mpi_tempdir is None:
             raise RuntimeError("Meep MPI worker was not initialized correctly")
@@ -323,6 +346,7 @@ class MeepSolver(Solver):
         return payload
 
     def _ensure_mpi_worker(self) -> None:
+        """Launch the persistent MPI worker if it is not running."""
         if self._mpi_process is not None:
             if self._mpi_process.poll() is not None:
                 raise RuntimeError(f"Meep MPI worker exited with code {self._mpi_process.returncode}")
@@ -357,13 +381,11 @@ class MeepSolver(Solver):
         )
         while not ready_path.exists():
             if self._mpi_process.poll() is not None:
-                raise RuntimeError(
-                    f"Meep MPI worker exited during setup with code {self._mpi_process.returncode}"
-                )
+                raise RuntimeError(f"Meep MPI worker exited during setup with code {self._mpi_process.returncode}")
             time.sleep(0.01)
 
     def close(self) -> None:
-        """Stop the persistent Meep MPI worker, if one was started."""
+        """Stop the persistent Meep MPI worker and remove its temporary files."""
         process = self._mpi_process
         if process is None:
             return
@@ -384,6 +406,7 @@ class MeepSolver(Solver):
             self._mpi_tempdir = None
 
     def __del__(self):
+        """Close the MPI worker during object cleanup."""
         if getattr(self, "_mpi_process", None) is not None:
             try:
                 self.close()
@@ -393,6 +416,18 @@ class MeepSolver(Solver):
     def simulate_with_memory(
         self, max_iterations: int | None, memory_monitor: Callable[[int], float]
     ) -> tuple[dict[str, np.ndarray | int | float | None], float]:
+        """Run Meep under an external process-memory monitor.
+
+        Args:
+            max_iterations: Number of time steps.
+            memory_monitor: Callable returning memory usage in GiB for a PID.
+
+        Returns:
+            A tuple containing simulation results and peak monitored memory.
+
+        Raises:
+            RuntimeError: If called from inside the MPI worker.
+        """
         if self._mpi_worker:
             raise RuntimeError("Memory-monitored MPI launch must be initiated outside the Meep MPI worker")
         return self._launch_mpi(max_iterations, memory_monitor)
@@ -400,6 +435,7 @@ class MeepSolver(Solver):
     def _launch_mpi(
         self, max_iterations: int | None, memory_monitor: Callable[[int], float] | None = None
     ) -> tuple[dict[str, np.ndarray | int | float | None], float]:
+        """Launch a one-shot MPI worker and optionally monitor its memory."""
         launcher = os.environ.get("MPIEXEC") or shutil.which("mpirun") or shutil.which("mpiexec")
         if launcher is None:
             raise RuntimeError("Meep MPI run requested, but neither mpirun nor mpiexec was found on PATH")
@@ -451,7 +487,24 @@ def generate_source_meep(
     shape: int | float | shape_like | None = None,
     component=mp.Ex,
 ):
+    """Convert a shared source specification into Meep source objects.
 
+    Args:
+        source: Source specification.
+        wavelength: Wavelength in the solver's length units.
+        pixel_size: Grid spacing in the same units.
+        n_size: Number of grid points along each axis.
+        roi: Slices locating the simulation region.
+        position: Optional source-position override.
+        shape: Optional source-shape override.
+        component: Meep electric-field component for scalar sources.
+
+    Returns:
+        A pair containing a list of Meep sources and the selected component.
+
+    Raises:
+        ValueError: If source geometry or dimensionality is unsupported.
+    """
     sim_size = n_size * pixel_size
 
     p = int(source.position[0]) if source.vectorial else None

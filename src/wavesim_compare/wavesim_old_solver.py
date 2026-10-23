@@ -13,7 +13,7 @@ from .utilities import results_dict
 
 
 class WaveSimOldSolver(Solver):
-    """WaveSim (old) solver class for v0.2.0a1 with dispatch"""
+    """Run simulations with WaveSim v0.2.0a1 and its dispatch interface."""
 
     def __init__(
         self,
@@ -33,6 +33,25 @@ class WaveSimOldSolver(Solver):
         wrapping_correction: bool = False,
         **kwargs,
     ):
+        """Configure a simulation using the legacy WaveSim backend.
+
+        Args:
+            sim_size: Physical domain dimensions.
+            wavelength: Wavelength in micrometers.
+            pixel_size: Grid spacing in micrometers.
+            source: Source specification.
+            boundary_width: Absorbing-boundary width; defaults to ten
+                wavelengths.
+            medium: Medium preset or ``"custom"``.
+            refractive_index_medium1: Background refractive index.
+            refractive_index_medium2: Optional foreground refractive index.
+            permittivity: Optional custom permittivity array.
+            pseudo_propagation_distance: Optional iteration-limit distance.
+            periodic: Periodicity along the three spatial axes.
+            use_gpu: Whether to use the CuPy backend.
+            wrapping_correction: Whether to disable periodic wrapping.
+            **kwargs: Additional solver-specific attributes.
+        """
         self.name = "WaveSimOld"
         print(f"Setting up {self.name}...")
         for key, value in kwargs.items():
@@ -56,11 +75,7 @@ class WaveSimOldSolver(Solver):
         self.backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
         self.wrapping_correction = wrapping_correction
 
-        if isinstance(self.n_size, int) or isinstance(self.n_size, float):
-            self.n_size = (self.n_size, 1, 1)
-        elif isinstance(self.n_size, tuple):
-            for _ in range(3 - len(self.n_size)):
-                self.n_size = tuple(self.n_size) + (1,)
+        self.n_size = self._three_dimensional_grid_shape(self.n_size)
 
         super().set_permittivity()
         if self.permittivity is None:
@@ -69,6 +84,7 @@ class WaveSimOldSolver(Solver):
         self.setup_simulation()
 
     def setup_simulation(self):
+        """Prepare the legacy domain, padded medium, and source arrays."""
         if self.permittivity is None:
             raise ValueError("Permittivity must be set before configuring WaveSimOld")
         if self.roi is None:
@@ -116,6 +132,24 @@ class WaveSimOldSolver(Solver):
         alpha: float = 0.75,
         callback: Optional[Callable] | None = None,
     ) -> dict[str, np.ndarray | int | float | None]:
+        """Run the legacy WaveSim solver and return the field and metrics.
+
+        Args:
+            max_iterations: Maximum iterations; derived from propagation
+                distance when omitted.
+            threshold: Convergence threshold.
+            crop_boundaries: Whether to remove absorbing boundaries.
+            alpha: Richardson iteration parameter.
+            callback: Optional per-iteration callback.
+
+        Returns:
+            A mapping containing the field, iteration count, and simulation
+            time.
+
+        Raises:
+            ValueError: If neither an iteration limit nor propagation
+                distance is configured.
+        """
         print(f"Running {self.name}...")
         if max_iterations is None:
             if self.pseudo_propagation_distance is None:

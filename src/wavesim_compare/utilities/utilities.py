@@ -5,10 +5,16 @@ import importlib
 import importlib.util
 import os
 import shutil
-from diskcache import Cache
-from typing import Any, Sequence
+from typing import Any, Callable, Sequence
 from scipy.special import exp1
 from scipy.signal.windows import tukey
+
+try:
+    from diskcache import Cache
+except ModuleNotFoundError:
+    cache = None
+else:
+    cache = Cache("cachedir")
 
 matlab_engine: Any = None
 try:
@@ -24,11 +30,36 @@ except ModuleNotFoundError:
 else:
     use_engine = "matlab"
 
-cache = Cache("cachedir")
-# cache = Cache("/home/maches/compare_wavesim/cachedir")
-
-
 ## Mie sphere
+def _coordinate_ranges(
+    n_size: Sequence[int],
+    pixel_size: float,
+    center: Sequence[float] | None,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Build broadcastable coordinate arrays centered on an object.
+
+    Args:
+        n_size: Number of grid points along each axis, ordered as y, x, z.
+        pixel_size: Grid spacing in micrometers.
+        center: Object-center offset from the grid center.
+
+    Returns:
+        Coordinate arrays for x, y, and z, each shaped for broadcasting.
+    """
+    center_values = np.asarray([0.0, 0.0, 0.0] if center is None else center)
+    center_values = (np.array(n_size) / 2) * pixel_size + center_values
+    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center_values[0]), (1, n_size[1], 1)).astype(
+        np.float32
+    )
+    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center_values[1]), (n_size[0], 1, 1)).astype(
+        np.float32
+    )
+    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center_values[2]), (1, 1, n_size[2])).astype(
+        np.float32
+    )
+    return x_range, y_range, z_range
+
+
 def create_sphere(
     n_size: Sequence[int],
     pixel_size: float,
@@ -51,15 +82,8 @@ def create_sphere(
         center: Center of the sphere (default: [0, 0, 0])
     """
 
-    center_values = np.asarray([0.0, 0.0, 0.0] if center is None else center)
+    x_range, y_range, z_range = _coordinate_ranges(n_size, pixel_size, center)
 
-    # Calculate coordinate ranges
-    center_values = (np.array(n_size) / 2) * pixel_size + center_values
-    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center_values[0]), (1, n_size[1], 1)).astype(np.float32)
-    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center_values[1]), (n_size[0], 1, 1)).astype(np.float32)
-    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center_values[2]), (1, 1, n_size[2])).astype(np.float32)
-
-    # Calculate refractive index
     inside = (x_range**2 + y_range**2 + z_range**2) < sphere_radius**2
     n = np.full(n_size, n_background) + inside * (n_sphere - n_background)
 
@@ -88,15 +112,8 @@ def create_cylinder(
         center: Center of the cylinder (default: [0, 0, 0])
     """
 
-    center_values = np.asarray([0.0, 0.0, 0.0] if center is None else center)
+    x_range, y_range, z_range = _coordinate_ranges(n_size, pixel_size, center)
 
-    # Calculate coordinate ranges
-    center_values = (np.array(n_size) / 2) * pixel_size + center_values
-    x_range = np.reshape((np.arange(1, n_size[1] + 1) * pixel_size - center_values[0]), (1, n_size[1], 1)).astype(np.float32)
-    y_range = np.reshape((np.arange(1, n_size[0] + 1) * pixel_size - center_values[1]), (n_size[0], 1, 1)).astype(np.float32)
-    z_range = np.reshape((np.arange(1, n_size[2] + 1) * pixel_size - center_values[2]), (1, 1, n_size[2])).astype(np.float32)
-
-    # Calculate refractive index
     inside = (x_range**2 + y_range**2) < cylinder_radius**2
     n = np.full(n_size, n_background) + inside * (n_cylinder - n_background)
 
@@ -337,7 +354,13 @@ def normalize(
     return normalized_x
 
 
-@cache.memoize(name=f"get_matscat_solution_numpy_{np.__version__}")
+def _memoize_matscat(function: Callable[..., Any]) -> Callable[..., Any]:
+    if cache is None:
+        return function
+    return cache.memoize(name=f"get_matscat_solution_numpy_{np.__version__}")(function)
+
+
+@_memoize_matscat
 def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r, z_r, sphere=True):
     """
     Run and get the solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)

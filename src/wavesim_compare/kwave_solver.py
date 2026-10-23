@@ -24,7 +24,7 @@ use_engine = "matlab"
 
 
 class kWaveSolver(Solver):
-    """k-Wave (MATLAB) solver class"""
+    """Run simulations with the k-Wave MATLAB solver."""
 
     def __init__(
         self,
@@ -45,6 +45,29 @@ class kWaveSolver(Solver):
         filename: str | None = "kwave",
         **kwargs,
     ):
+        """Configure a k-Wave MATLAB simulation.
+
+        Args:
+            sim_size: Physical domain dimensions in micrometers.
+            wavelength: Wavelength in micrometers.
+            pixel_size: Grid spacing in micrometers.
+            source: Source specification.
+            boundary_width: Absorbing-boundary width in micrometers.
+            medium: Medium preset or ``"custom"``.
+            refractive_index_medium1: Background refractive index.
+            refractive_index_medium2: Optional foreground refractive index.
+            permittivity: Optional custom permittivity array.
+            pseudo_propagation_distance: Distance used to derive run length.
+            periodic: Periodicity along the three spatial axes.
+            use_gpu: Whether to use the k-Wave GPU binary.
+            c_ref: Reference wave speed in meters per second.
+            filename: Base name for generated input and output files.
+            **kwargs: Additional solver-specific attributes.
+
+        Raises:
+            ValueError: If no propagation distance is supplied or the
+                simulation dimensions are unsupported.
+        """
         self.name = "kWave"
         print(f"Setting up {self.name}...")
         if pseudo_propagation_distance is None:
@@ -54,8 +77,6 @@ class kWaveSolver(Solver):
         periodic = (False, False, False) if periodic is None else periodic
         for key, value in kwargs.items():
             setattr(self, key, value)
-        # if boundary_width is None:
-        #     boundary_width = 10 * wavelength  # boundary width in micrometer (μm)
         super().__init__(
             medium=medium,
             sim_size=np.array(sim_size) * um,
@@ -102,6 +123,7 @@ class kWaveSolver(Solver):
         self.setup_simulation()
 
     def _get_eng(self):
+        """Start and cache the MATLAB Engine session."""
         if self.eng is None:
             self.eng = matlab_engine.start_matlab()
 
@@ -118,6 +140,7 @@ class kWaveSolver(Solver):
 
     @staticmethod
     def _matlab_input(value):
+        """Convert supported NumPy values to MATLAB Engine-compatible values."""
         if isinstance(value, np.ndarray):
             value = value.tolist()
         if isinstance(value, (list, tuple)):
@@ -131,6 +154,7 @@ class kWaveSolver(Solver):
         return value
 
     def setup_simulation(self):
+        """Generate source data and create the k-Wave input configuration."""
         position = tuple(
             float(coordinate) if index < self.source.vectorial else float(coordinate) * um
             for index, coordinate in enumerate(self.source.position)
@@ -189,6 +213,24 @@ class kWaveSolver(Solver):
     def simulate(
         self, max_iterations: int | None = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
     ) -> dict[str, np.ndarray | int | float | None]:
+        """Run k-Wave and return the computed field and execution metrics.
+
+        Args:
+            max_iterations: Accepted for interface compatibility; the number
+                of time steps is determined during setup.
+            threshold: Accepted for interface compatibility; k-Wave does not
+                use this convergence threshold.
+            crop_boundaries: Accepted for interface compatibility; output
+                retains the complete simulation grid.
+            **kwargs: Additional compatibility options.
+
+        Returns:
+            A mapping containing the field (or ``None`` for timing-only runs),
+            iteration count, and simulation time.
+
+        Raises:
+            RuntimeError: If the external k-Wave binary fails.
+        """
         print(f"Running {self.name}...")
         eng = self._get_eng()
         error = matlab_engine.MatlabExecutionError
@@ -303,6 +345,7 @@ class kWaveSolver(Solver):
             return results_dict(u, self.iterations, sim_time)
 
     def __del__(self):
+        """Close the MATLAB Engine session when the solver is collected."""
         eng = getattr(self, "eng", None)
         if eng is not None:
             try:

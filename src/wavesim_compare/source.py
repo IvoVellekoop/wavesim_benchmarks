@@ -13,12 +13,28 @@ from wavesim.utilities.create_source import (
 from wavesim.engine import SparseArray
 from wavesim.engine.array import Backend
 from wavesim.engine import NumpyBackend
+from ._array_utils import append_singleton_axes, pad_shape
 
 
 @dataclass
 class Source:
-    """Source class to hold source inputs and setup source based on
-    each solver from WaveSim, MacroMax and Meep"""
+    """Describe a source shared by the supported simulation solvers.
+
+    Attributes:
+        type: Source type: ``point_source``, ``plane_wave``, ``gaussian_beam``,
+            or ``custom``.
+        position: Source position, including a polarization index for vector
+            sources.
+        amplitude: Source amplitude.
+        source_values: Values for a custom source.
+        shape: Extent of plane-wave or Gaussian-beam sources.
+        origin: Origin used to construct extended sources.
+        source_plane: Plane on which an extended source is defined.
+        theta: Polar angle of an extended source.
+        phi: Azimuthal angle of an extended source.
+        alpha: Gaussian-beam aperture parameter.
+        sigma: Gaussian-beam width parameter.
+    """
 
     type: str
     position: Sequence[float]
@@ -33,9 +49,22 @@ class Source:
     sigma: float | None = None
 
     def __post_init__(self):
+        """Normalize source-plane ordering and infer whether the source is vectorial."""
         if self.source_plane is not None:
             self.source_plane = "".join(sorted(self.source_plane.lower()))
         self.vectorial = polarization_(self.position)
+
+    def _validate_extended_source(
+        self, source_name: str, shape: int | float | shape_like | None
+    ) -> tuple[int | float | shape_like, str, str]:
+        """Check fields required to generate an extended source."""
+        if shape is None:
+            raise ValueError(f"A {source_name} source requires a shape")
+        if self.origin is None:
+            raise ValueError(f"A {source_name} source requires an origin")
+        if self.source_plane is None:
+            raise ValueError(f"A {source_name} source requires a source plane")
+        return shape, self.origin, self.source_plane
 
     def generate_source(
         self,
@@ -48,6 +77,25 @@ class Source:
         shape: int | float | shape_like | None = None,
         solver: str | None = None,
     ):
+        """Build source data in the representation required by a solver.
+
+        Args:
+            wavelength: Wavelength in the solver's length units.
+            pixel_size: Grid spacing in the solver's length units.
+            n_size: Grid dimensions before boundary padding.
+            roi: Slices locating the simulation domain inside padded grid data.
+            backend: Array backend used to allocate the source.
+            position: Optional position override.
+            shape: Optional extent override for extended sources.
+            solver: Solver name; WaveSimPro consumes raw values and position.
+
+        Returns:
+            A sparse source array, or source values and position for WaveSimPro.
+
+        Raises:
+            ValueError: If the source type or its required parameters are invalid.
+            TypeError: If an ROI entry is not a slice.
+        """
         position = self.position if position is None else position
         shape = self.shape if shape is None else shape
 
@@ -58,17 +106,12 @@ class Source:
                 amplitude=self.amplitude,
             )
         elif self.type == "plane_wave":
-            if shape is None:
-                raise ValueError("A plane-wave source requires a shape")
-            if self.origin is None:
-                raise ValueError("A plane-wave source requires an origin")
-            if self.source_plane is None:
-                raise ValueError("A plane-wave source requires a source plane")
+            shape, origin, source_plane = self._validate_extended_source("plane-wave", shape)
             source_values, source_position = plane_wave(
                 shape=cast(shape_like, shape),
-                origin=self.origin,
+                origin=origin,
                 position=position,
-                source_plane=self.source_plane,
+                source_plane=source_plane,
                 pixel_size=pixel_size,
                 amplitude=self.amplitude,
                 theta=self.theta,
@@ -76,17 +119,12 @@ class Source:
                 wavelength=wavelength,
             )
         elif self.type == "gaussian_beam":
-            if shape is None:
-                raise ValueError("A Gaussian-beam source requires a shape")
-            if self.origin is None:
-                raise ValueError("A Gaussian-beam source requires an origin")
-            if self.source_plane is None:
-                raise ValueError("A Gaussian-beam source requires a source plane")
+            shape, origin, source_plane = self._validate_extended_source("Gaussian-beam", shape)
             source_values, source_position = gaussian_beam(
                 shape=cast(shape_like, shape),
-                origin=self.origin,
+                origin=origin,
                 position=position,
-                source_plane=self.source_plane,
+                source_plane=source_plane,
                 pixel_size=pixel_size,
                 amplitude=self.amplitude,
                 theta=self.theta,
@@ -99,10 +137,7 @@ class Source:
             assert (
                 self.source_values is not None
             ), "For a custom source, input a source array to the source_values argument"
-            source_values = self.source_values.copy()
-
-            for _ in range(3 - source_values.ndim):
-                source_values = np.expand_dims(source_values, axis=-1)
+            source_values = append_singleton_axes(self.source_values.copy(), 3)
 
             if self.vectorial and source_values.ndim != 4:
                 source_values = np.expand_dims(source_values, axis=0)
@@ -127,9 +162,7 @@ class Source:
             if not isinstance(roi_slice, slice):
                 raise TypeError(f"ROI entries must be slices, got {type(roi_slice).__name__}")
             top_left.append(roi_slice.start)
-        shape = tuple(n_size)
-        for _ in range(3 - len(shape)):
-            shape += (1,)
+        shape = pad_shape(tuple(n_size), 3)
 
         if self.vectorial:
             self.polarization = position[0]

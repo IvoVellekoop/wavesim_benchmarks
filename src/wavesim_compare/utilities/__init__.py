@@ -5,6 +5,7 @@ from . import utilities
 from .memory_usage import (
     clear_memory,
     get_memory_usage,
+    memory_limit_gb,
     memory_comparison_settings,
     run_iteration,
     target,
@@ -30,7 +31,7 @@ um = 1.0e-6
 
 
 def __getattr__(name):
-    # resolved lazily: reading max_memory applies the memory comparison settings (which disable the cuFFT plan cache)
+    """Resolve memory settings lazily to avoid changing GPU state at import."""
     if name == "max_memory":
         return memory_usage.max_memory
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

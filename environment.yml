@@ -2,24 +2,8 @@ name: wavesim_compare
 channels:
   - conda-forge
 dependencies:
-  - python >=3.9,<3.13  # for MATLAB engine (MATLAB Release R2024b, R2025a, R2025b)
+  - python >=3.10,<3.13
   - pymeep=*=mpi_mpich_*  # MEEP (parallel)
   - pip
   - pip:
-      - diskcache  # for MATLAB
-      - k-Wave-python  # k-Wave python
-      - macromax  # macromax
-      - matplotlib
-      - numpy
-      - nvidia-ml-py  # for GPU memory usage
-      - psutil
-      - pytest
-      - scikit-image  # MEEP
-      - scipy
-      - vispy  # MEEP
-      - --extra-index-url https://download.pytorch.org/whl/cu126  # macromax
-      - torch  # macromax
-      # - --editable ../wavesim_py  # wavesim_old (will be removed eventually)
-      # - --editable ../wavesim_py_dev_no_dispatch  # wavesim (will be pypi version later)
-      - git+https://github.com/IvoVellekoop/wavesim_py_dev@simplifying-dispatch
-      - --editable .  # current package (wavesim_compare)
+      - --editable=.[benchmark]  # current package and non-Meep benchmark backends

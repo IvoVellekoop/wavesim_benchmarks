@@ -157,6 +157,7 @@ def builder_inited(app):
 
 
 def build_finished(app, exception):
+    """Copy generated Markdown or remove the empty LaTeX author field."""
     if exception:
         return
 

@@ -1,16 +1,19 @@
 import os
 import gc
 import psutil
-import cupy as cp
 from multiprocessing import Process, Queue
-from pynvml import nvmlInit, nvmlDeviceGetHandleByIndex, nvmlDeviceGetMemoryInfo, nvmlShutdown
-from torch.cuda import empty_cache, max_memory_allocated, mem_get_info, reset_peak_memory_stats
 
 
 def memory_comparison_settings():
+    """Configure GPU memory measurement and return the relevant memory pools.
+
+    Returns:
+        A tuple containing available GPU memory in GiB, the CuPy memory pools,
+        and the FFT plan cache.
     """
-    Get memory settings for comparison. This includes the maximum GPU memory, the default memory pool and pinned memory pool for cupy, and the plan cache for cupy FFT.
-    """
+    import cupy as cp
+    from torch.cuda import mem_get_info
+
     os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
     os.environ["CUDA_VISIBLE_DEVICES"] = "0"
     _, max_memory = mem_get_info(device="cuda:0")
@@ -26,14 +29,22 @@ _settings = None
 
 
 def _get_settings():
-    """Applies the memory comparison settings once, on first use (not at import, since they disable the cuFFT plan cache)."""
+    """Apply memory-comparison settings once, on first use."""
     global _settings
     if _settings is None:
         _settings = memory_comparison_settings()
     return _settings
 
 
+def memory_limit_gb(use_gpu: bool) -> float:
+    """Return the currently available GPU VRAM or system RAM in GiB."""
+    if use_gpu:
+        return _get_settings()[0]
+    return psutil.virtual_memory().available / 1024**3
+
+
 def __getattr__(name):
+    """Expose GPU memory settings lazily so importing this module has no side effects."""
     names = ("max_memory", "mempool", "pinned_mempool", "cache")
     if name in names:
         return _get_settings()[names.index(name)]
@@ -41,11 +52,14 @@ def __getattr__(name):
 
 
 def clear_memory(mempool, pinned_mempool):
+    """Release cached CPU and GPU memory before or after a simulation.
+
+    Args:
+        mempool: CuPy device-memory pool to clear.
+        pinned_mempool: CuPy pinned-host-memory pool to clear.
     """
-    Clear CPU and GPU memory. With a debugger, for cupy code, sometimes GPU memory appears to be not fully released,
-    but it does actually get freed. This can be confirmed by running the .py script, and maybe adding a time.sleep()
-    at the end of this function, and checking the GPU memory usage.
-    """
+    from torch.cuda import empty_cache, reset_peak_memory_stats
+
     reset_peak_memory_stats()
     mempool.free_all_blocks()
     pinned_mempool.free_all_blocks()
@@ -54,11 +68,17 @@ def clear_memory(mempool, pinned_mempool):
 
 
 def get_memory_usage(solver, params):
+    """Run one simulation and report its iteration, duration, and peak memory.
+
+    CPU simulations use a child process to isolate their memory measurement.
+
+    Args:
+        solver: Solver class to instantiate.
+        params: Keyword arguments passed to the solver constructor.
+
+    Returns:
+        A tuple of iteration count, simulation time, and peak memory in GiB.
     """
-    Function to run a single simulation and get the peak CPU/GPU memory usage. Creating an independent process for
-    run_iteration on the CPU gives a better measure of the CPU memory used.
-    """
-    _, mempool, pinned_mempool, _ = _get_settings()
     if solver.__name__ == "MeepSolver":
         instance = solver(**params)
         results, peak_memory = instance.simulate_with_memory(
@@ -67,11 +87,13 @@ def get_memory_usage(solver, params):
         )
         return results["iterations"], results["sim_time"], peak_memory
 
-    if params["use_gpu"] or solver.__name__ == "kWaveSolver":
-        # free (GPU) memory before a simulation run, especially needed for PyTorch after an OOM error
+    if params["use_gpu"]:
+        _, mempool, pinned_mempool, _ = _get_settings()
         clear_memory(mempool, pinned_mempool)
 
-        if params["use_gpu"] and solver.__name__ == "kWaveSolver":
+        if solver.__name__ == "kWaveSolver":
+            from pynvml import nvmlDeviceGetHandleByIndex, nvmlDeviceGetMemoryInfo, nvmlInit
+
             nvmlInit()
             handle = nvmlDeviceGetHandleByIndex(0)
             gpu_info = nvmlDeviceGetMemoryInfo(handle)
@@ -79,17 +101,20 @@ def get_memory_usage(solver, params):
 
         iterations, sim_time, peak_memory = run_iteration(solver, params)
 
-        if params["use_gpu"]:
-            if solver.__name__ == "kWaveSolver":
-                handle = nvmlDeviceGetHandleByIndex(0)
-                gpu_info = nvmlDeviceGetMemoryInfo(handle)
-                used_vram = int(gpu_info.used) / (1024**3)  # in GB
-                nvmlShutdown()
-                peak_memory = used_vram - used_vram_before  # in GB
-            elif solver.__name__ == "MacroMaxSolver":  # PyTorch
-                peak_memory = max_memory_allocated() / 1024**3  # in GB
-            elif solver.__name__ == "WaveSimSolver":  # CuPy
-                peak_memory = mempool.total_bytes() / (1024**3)  # in GB
+        if solver.__name__ == "kWaveSolver":
+            from pynvml import nvmlDeviceGetHandleByIndex, nvmlDeviceGetMemoryInfo, nvmlShutdown
+
+            handle = nvmlDeviceGetHandleByIndex(0)
+            gpu_info = nvmlDeviceGetMemoryInfo(handle)
+            used_vram = int(gpu_info.used) / (1024**3)  # in GB
+            nvmlShutdown()
+            peak_memory = used_vram - used_vram_before  # in GB
+        elif solver.__name__ == "MacroMaxSolver":  # PyTorch
+            from torch.cuda import max_memory_allocated
+
+            peak_memory = max_memory_allocated() / 1024**3  # in GB
+        elif solver.__name__ == "WaveSimSolver":  # CuPy
+            peak_memory = mempool.total_bytes() / (1024**3)  # in GB
 
         clear_memory(mempool, pinned_mempool)
     else:
@@ -103,7 +128,14 @@ def get_memory_usage(solver, params):
 
 
 def _process_tree_memory_gb(pid):
-    """Return aggregate process-tree memory in GB, preferring PSS to avoid double-counting shared pages."""
+    """Return process-tree memory in GiB, preferring PSS to avoid shared-page duplication.
+
+    Args:
+        pid: Root process ID.
+
+    Returns:
+        Total process-tree memory in GiB, or zero if the process no longer exists.
+    """
     try:
         root = psutil.Process(pid)
         processes = [root, *root.children(recursive=True)]
@@ -128,16 +160,25 @@ def _process_tree_memory_gb(pid):
 
 
 def target(solver, params, queue):
-    """
-    Function for `target` argument of multiprocessing.Process(), which creates an independent process for
-    run_iteration on the CPU and gives a better measure of the CPU memory used.
+    """Run one CPU memory measurement in a child process.
+
+    Args:
+        solver: Solver class to instantiate.
+        params: Keyword arguments passed to the solver constructor.
+        queue: Multiprocessing queue receiving the result tuple.
     """
     queue.put((run_iteration(solver, params)))
 
 
 def run_iteration(solver, params):
-    """
-    Function to run a single simulation and get the peak CPU memory usage.
+    """Run one simulation and measure its process's resident memory.
+
+    Args:
+        solver: Solver class to instantiate.
+        params: Keyword arguments passed to the solver constructor.
+
+    Returns:
+        A tuple of iteration count, simulation time, and resident memory in GiB.
     """
     process = psutil.Process(os.getpid())
     s = solver(**params)

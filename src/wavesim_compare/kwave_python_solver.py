@@ -20,7 +20,7 @@ from .utilities import um, results_dict
 
 
 class kWavePythonSolver(Solver):
-    """k-Wave (python) solver class"""
+    """Run 2D or 3D simulations with the k-Wave Python interface."""
 
     def __init__(
         self,
@@ -41,6 +41,29 @@ class kWavePythonSolver(Solver):
         filename: Optional[str] = "kwave_python",
         **kwargs,
     ):
+        """Configure a k-Wave Python simulation.
+
+        Args:
+            sim_size: Physical domain dimensions in micrometers.
+            wavelength: Wavelength in micrometers.
+            pixel_size: Grid spacing in micrometers.
+            source: Source specification.
+            boundary_width: Absorbing-boundary width in micrometers.
+            medium: Medium preset or ``"custom"``.
+            refractive_index_medium1: Background refractive index.
+            refractive_index_medium2: Optional foreground refractive index.
+            permittivity: Optional custom permittivity array.
+            pseudo_propagation_distance: Distance used to derive run length.
+            periodic: Periodicity along the three spatial axes.
+            use_gpu: Whether to use the k-Wave GPU binary.
+            c_ref: Reference wave speed in meters per second.
+            filename: Base name for the generated input/output directory.
+            **kwargs: Additional solver-specific attributes.
+
+        Raises:
+            ValueError: If no propagation distance is supplied or the
+                simulation is not 2D or 3D.
+        """
         self.name = "kWavePython"
         print(f"Setting up {self.name}...")
         if pseudo_propagation_distance is None:
@@ -95,6 +118,7 @@ class kWavePythonSolver(Solver):
         self.setup_simulation()
 
     def setup_simulation(self):
+        """Construct k-Wave grids, source signals, and input files."""
         position = tuple(
             float(coordinate) if index < self.source.vectorial else float(coordinate) * um
             for index, coordinate in enumerate(self.source.position)
@@ -186,6 +210,21 @@ class kWavePythonSolver(Solver):
     def simulate(
         self, max_iterations: Optional[int] = None, threshold: float = 1.0e-16, crop_boundaries: bool = True, **kwargs
     ) -> dict[str, Optional[Union[np.ndarray, int, float]]]:
+        """Run the prepared k-Wave simulation.
+
+        Args:
+            max_iterations: Accepted for interface compatibility; the number
+                of time steps is determined during setup.
+            threshold: Accepted for interface compatibility; k-Wave does not
+                use this convergence threshold.
+            crop_boundaries: Accepted for interface compatibility; output
+                retains the complete sensor grid.
+            **kwargs: Additional compatibility options.
+
+        Returns:
+            A mapping containing the field (or ``None`` for timing-only runs),
+            iteration count, and simulation time.
+        """
         print(f"Running {self.name}...")
 
         binary_name = "kspaceFirstOrder-CUDA" if self.use_gpu else "kspaceFirstOrder-OMP"

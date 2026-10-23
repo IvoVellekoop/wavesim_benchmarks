@@ -9,7 +9,17 @@ classifiers = [
     "Programming Language :: Python :: 3",
     "Operating System :: OS Independent",
 ]
-requires-python = ">=3.9, <3.13"
+requires-python = ">=3.10, <3.13"
+dependencies = [
+    "matplotlib",
+    "numpy",
+    "psutil",
+    "scipy<=1.15.3",
+    "wavesim @ git+https://github.com/IvoVellekoop/wavesim_py_dev@simplifying-dispatch",
+]
+
+[project.scripts]
+wavesim-compare = "wavesim_compare.benchmark_cli:main"
 
 [project.urls]
 repository = "https://github.com/swapnilsmache/wavesim_compare"
@@ -22,10 +32,34 @@ build-backend = "setuptools.build_meta"
 [tool.black]
 line-length = 120
 
+# Select torch backend automatically
+[tool.uv.pip]
+torch-backend = "auto"
+
 [project.optional-dependencies]
+benchmark = [
+    "h5py",
+    "k-Wave-python",
+    "macromax",
+]
+gpu = [
+    "cupy-cuda12x[ctk]",
+    "nvidia-ml-py",
+    "torch",
+]
+matlab = [
+    "diskcache",
+    "matlabengine==25.2.2",
+]
+octave = [
+    "diskcache",
+    "oct2py<6",
+]
+wavesimpro = [
+    "wavesimpro==1.6.5",
+]
 dev = [
     "pytest>=8.2.2",
-    "matplotlib>=3.0",
 ]
 docs = [
     "sphinx>=4.1.2",

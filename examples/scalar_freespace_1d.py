@@ -5,18 +5,28 @@ Compare the performance (accuracy and time, or memory) of Meep, k-Wave, MacroMax
 """
 
 import numpy as np
-from itertools import chain, product
 
-from wavesim_compare import import_optional_solver, Source
+from wavesim_compare import Source
 from wavesim_compare.utilities import save_log
+from benchmark_utils import (
+    accuracy_log_line,
+    benchmark_memory_mode,
+    benchmark_ppw_range,
+    build_run_configs,
+    describe_memory_limits,
+    device_name,
+    load_solver_infos,
+    run_memory_benchmark,
+    run_solver_benchmark,
+    scale_to_reference,
+)
 
 filename = "logs/scalar_freespace_1D"  # for saving logs
-compare_memory_usage = False  # set to True to compare memory usage, False to compare accuracy and time
+compare_memory_usage = benchmark_memory_mode()  # set True to compare memory instead of accuracy and time
 if compare_memory_usage:
-    from wavesim_compare.utilities import get_memory_usage, max_memory
+    from wavesim_compare.utilities import get_memory_usage, memory_limit_gb
 
     print("Comparing memory usage...")
-    print(f"GPU VRAM (used as memory threshold): {max_memory:.2f} GB")
 else:
     from wavesim_compare.utilities import (
         analytical_solution,
@@ -30,8 +40,8 @@ else:
 # Parameters
 sim_size = 50  # size of simulation domain in x direction in micrometer (μm)
 wavelength = 1  # wavelength in micrometer (μm)
-ppw_range = np.concatenate(
-    (np.arange(3, 11), np.arange(12, 51, 2), np.arange(55, 101, 5))
+ppw_range = benchmark_ppw_range(
+    np.concatenate((np.arange(3, 11), np.arange(12, 51, 2), np.arange(55, 101, 5)))
 )  # points per wavelength to loop over
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * np.max(sim_size) / wavelength
@@ -55,24 +65,14 @@ params_cpu = dict(
     }
 )
 
-params_gpu = params_cpu.copy()
-params_gpu.update(use_gpu=True)
-
 solver_names = ["Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro"]
-solvers_names_errors = [
-    solver_info for name in solver_names if (solver_info := import_optional_solver(name))[0] is not None
-]  # filter out solvers that are not installed
-
-runs_cpu = product([params_cpu], solvers_names_errors)
-runs_gpu = product(
-    [params_gpu], [f for f in solvers_names_errors if f[1] != "Meep"]
-)  # Meep does not support GPU, so we only include it in CPU runs
-run_configs = list(chain(runs_cpu, runs_gpu))
+solver_infos = load_solver_infos(solver_names)
+run_configs = build_run_configs(solver_infos, params_cpu, gpu_exclusions=("Meep",))
 
 if compare_memory_usage:
-    # create empty lists for all solvers. Usually 7 (Meep on CPU. k-Wave, MacroMax, and WaveSim on CPU and GPU)
     skip_solver = [False] * len(run_configs)
-    data_mem: list = [None] * len(run_configs)
+    memory_limits = [memory_limit_gb(bool(params["use_gpu"])) for params, _ in run_configs]
+    print(f"Memory limits: {describe_memory_limits(run_configs, memory_limits)}")
 
 # Loop over params dict-solver combinations over ppw_range
 for ppw in ppw_range:
@@ -88,88 +88,38 @@ for ppw in ppw_range:
         u_ref = analytical_solution(c, wavelength)
 
     for i, (params, (solver, name, error)) in enumerate(run_configs):
-        if not params["use_gpu"] or name == "Meep":
-            device_used = "CPU"
-        else:
-            device_used = "GPU"
+        device_used = device_name(params, name)
 
         if compare_memory_usage:
-            if skip_solver[i]:
-                print(f"not running {name} {device_used} [{i}]")
-                continue
-
-            try:
-                params["pixel_size"] = pixel_size
-                sim_time_list = []
-                peak_memory_list = []
-                for _ in range(5):
-                    iterations, sim_time, peak_memory = get_memory_usage(solver, params)
-                    if peak_memory < 0.01:
-                        save_formatting = ".2e"
-                        peak_memory_list.append(peak_memory)
-                    else:
-                        save_formatting = ".2f"
-                        peak_memory_list.append(round(peak_memory, 4))
-                    sim_time_list.append(round(sim_time, 4))
-
-                peak_memory_avg = np.average(sorted(peak_memory_list)[:3])
-                sim_time = np.average(sorted(sim_time_list)[:3])
-
-                stats = (
-                    f"Time {sim_time:2.2f} s; Iterations {iterations}; peak memory {peak_memory:{save_formatting}} GB"
-                )
-                print(f"{stats} ({device_used})")
-
-                if peak_memory_avg >= max_memory:
-                    print(f"No OOM, but peak memory higher than max memory. {peak_memory_avg} > {max_memory}")
-                    raise error
-
-                # Save log
-                data_mem[i] = (
-                    f"Solver {name} {device_used}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; "
-                    + stats
-                    + f"; max memory {max_memory:.2f} GB; peak memory list {peak_memory_list} \n"
-                )
-                save_log(f"{filename}_memory_{name}_{device_used}", data_mem[i])
-            except error:
-                print(f"sim size {sim_size} @ ppw {ppw} too large for {name} ({device_used})")
-                skip_solver[i] = True
+            skip_solver[i] = run_memory_benchmark(
+                (solver, name, error),
+                [params],
+                sim_size=sim_size,
+                ppw=ppw,
+                pixel_size=pixel_size,
+                filename=filename,
+                max_memory=memory_limits[i],
+                skipped=skip_solver[i],
+                memory_runner=get_memory_usage,
+                log_writer=save_log,
+            )
         else:
-            s = solver(pixel_size=pixel_size, **params)
-
-            sim_time_list = []
-            for _ in range(8):
-                results_dict = s.simulate()
-                u = results_dict["u"]
-                iterations = results_dict["iterations"]
-                sim_time = results_dict["sim_time"]
-                sim_time_list.append(round(sim_time, 4))
-            if name == "Meep":
-                s.close()
-            sim_time = np.average(sorted(sim_time_list)[:3])
-
-            # Normalize u to minimize ||s.u - u_ref||^2
-            # Optimal scaling factor: s = <u, u_ref> / <u, u>
             assert u_ref is not None
-            u64 = np.asarray(u, dtype=np.complex128)
-            ref64 = np.asarray(u_ref, dtype=np.complex128)
-            scale_factor = np.vdot(u64, ref64) / np.vdot(u64, u64).real
-            u = u64 * scale_factor
+            u, s, iterations, sim_time, sim_time_list = run_solver_benchmark(
+                solver, params, pixel_size, repeats=8
+            )
+            u = scale_to_reference(u, u_ref)
 
-            # Compute maximum absolute error and relative error with respect to the analytical solution
             mae = max_abs_error(u, u_ref)
             re = relative_error(u, u_ref)
 
             stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; MAE {mae:.2e}; RE {re:.2e}"
             print(f"{stats} ({device_used})")
 
-            # Save log
-            data_time = (
-                f"Solver {s.name} {device_used}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; "
-                + stats
-                + f"; Times {sim_time_list}\n"
+            save_log(
+                filename,
+                accuracy_log_line(s.name, device_used, sim_size, ppw, pixel_size, sim_time, iterations, mae, re, sim_time_list),
             )
-            save_log(filename, data_time)
 
             figname = filename
             figname = figname + f"_{int(sim_size)}"

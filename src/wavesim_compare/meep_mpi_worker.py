@@ -12,6 +12,7 @@ from wavesim_compare.meep_solver import MeepSolver
 
 
 def main() -> None:
+    """Run Meep as a one-shot worker or a persistent MPI service."""
     if len(sys.argv) == 3:
         input_path, output_path = map(Path, sys.argv[1:3])
         with input_path.open("rb") as input_file:

@@ -267,7 +267,29 @@ cm_data = [
 parula_map = LinearSegmentedColormap.from_list("parula", cm_data)
 
 
+def _finalize_plot(show, save, filename):
+    """Save, display, and close the current plot."""
+    if save:
+        plt.savefig(f"{filename}.png", bbox_inches="tight", pad_inches=0.03, dpi=300)
+        plt.savefig(f"{filename}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300)
+    if show:
+        plt.show()
+    plt.close("all")
+
+
 def plot_computed(u, pixel_size, normalize_u=True, cmap="inferno", log=False, show=True, save=False, filename=None):
+    """Plot a computed complex field.
+
+    Args:
+        u: One-, two-, three-, or four-dimensional computed field.
+        pixel_size: Grid spacing in micrometers.
+        normalize_u: Whether to normalize the displayed field magnitude.
+        cmap: Matplotlib colormap for magnitude plots.
+        log: Whether to use a logarithmic magnitude scale.
+        show: Whether to display the figure.
+        save: Whether to save PNG and PDF copies.
+        filename: Optional output path without a file extension.
+    """
     date_time = strftime("%Y%m%d_%H%M%S", localtime())
     if u.ndim == 1:
         u_range = np.arange(u.shape[0]) * pixel_size
@@ -306,28 +328,36 @@ def plot_computed(u, pixel_size, normalize_u=True, cmap="inferno", log=False, sh
         im = ax.imshow(u.T, cmap=cmap, extent=extent, norm=colors.LogNorm() if log else None)
         ax.set_xlabel(r"$x~(\mu m)$")
         ax.set_ylabel(r"$y~(\mu m)$")
-        cax = fig.add_axes([ax.get_position().x1 + 0.01, ax.get_position().y0, 0.02, ax.get_position().height])
+        cax = fig.add_axes((ax.get_position().x1 + 0.01, ax.get_position().y0, 0.02, ax.get_position().height))
         cbar = plt.colorbar(im, cax=cax)
         cbar.ax.set_title(r"$|E|$")
 
         if filename is None:
             filename = f"logs/fig2d_{date_time}"
 
-    plt.savefig(f"{filename}.png", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
-    plt.savefig(f"{filename}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
-    plt.show() if show else None
-    plt.close("all")
+    _finalize_plot(show, save, filename)
 
 
 def plot_computed_and_reference(
     u, u_ref, pixel_size, re=None, normalize_u=True, cmap=parula_map, log=False, show=True, save=False, filename=None
 ):
-    """Plot the computed field u and the reference field u_ref.
-    If u and u_ref are 1D arrays, the real and imaginary parts are plotted separately.
-    If u and u_ref are 2D arrays, the absolute values are plotted.
-    If u and u_ref are 3D arrays, the central slice is plotted.
-    If normalize_u is True, the values are normalized to the same range.
-    The relative error is (computed, if needed, and) displayed.
+    """Compare computed and reference fields in a plot.
+
+    One-dimensional fields show their real and imaginary parts; higher
+    dimensional fields show magnitude slices. When normalization is enabled,
+    both fields use the same display range.
+
+    Args:
+        u: Computed field.
+        u_ref: Reference field.
+        pixel_size: Grid spacing in micrometers.
+        re: Optional precomputed relative error.
+        normalize_u: Whether to normalize both fields to the same range.
+        cmap: Matplotlib colormap for magnitude plots.
+        log: Whether to use a logarithmic magnitude scale.
+        show: Whether to display the figure.
+        save: Whether to save PNG and PDF copies.
+        filename: Optional output path without a file extension.
     """
 
     re = relative_error(u, u_ref) if re is None else re
@@ -413,13 +443,17 @@ def plot_computed_and_reference(
         if filename is None:
             filename = f"logs/fig2d_{date_time}"
 
-    plt.savefig(f"{filename}.png", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
-    plt.savefig(f"{filename}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300) if save else None
-    plt.show() if show else None
-    plt.close("all")
+    _finalize_plot(show, save, filename)
 
 
 def plot_waveguide_subfigs(u, pixel_size, cmap=parula_map):
+    """Plot average-intensity projections for two waveguide polarizations.
+
+    Args:
+        u: Vector field with polarization as its first dimension.
+        pixel_size: Grid spacing in micrometers.
+        cmap: Matplotlib colormap for the projections.
+    """
     u = (np.conj(u) * u).astype(np.float64)
 
     dimx, dimy, dimz = u[0, ...].shape

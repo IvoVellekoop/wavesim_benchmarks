@@ -3,24 +3,26 @@ import shutil
 import warnings
 from pathlib import Path
 
+
 def read_wavesim_pro_log(log_file: str) -> dict:
-    """
-    Read a WaveSimPro log file and return a dictionary containing the parsed data.
+    """Parse simulation parameters and results from a WaveSimPro log.
 
     Args:
-        log_file (str): Path to the WaveSimPro log file.
+        log_file: Path to the WaveSimPro log file.
 
     Returns:
-        dict: A dictionary containing the parsed log data.
+        A dictionary containing solver, device, geometry, and run metrics.
+
+    Raises:
+        ValueError: If the log does not contain a simulation summary.
     """
-    with open(log_file, "r", encoding="utf-8") as f:
+    with open(log_file, encoding="utf-8") as f:
         lines = f.readlines()
-
-
     use_gpu = int(lines[2].split("use_gpu=")[1][0])
     device_used = "GPU" if use_gpu else "CPU"
 
-    shape = eval(lines[1].split("shape=")[1].strip().split(")")[0] + ")")
+    shape_text = lines[1].split("shape=", 1)[1].split(")", 1)[0] + ")"
+    shape = ast.literal_eval(shape_text)
     wavelength = float(lines[1].split("wavelength=")[1].strip().split()[0])
     pixel_size = round(float(lines[1].split("pixel_size=")[1].strip().split()[0]), 3)
     ppw = int(wavelength / pixel_size)
@@ -39,8 +41,6 @@ def read_wavesim_pro_log(log_file: str) -> dict:
     sim_time = round(float(summary_line.split("total_s=", 1)[1].strip()), 4)
     iterations = int(summary_line.split("iterations=", 1)[1].strip().split()[0])
 
-    stats = f"Time {sim_time} s; Iterations {iterations}"
-
     log_data = {
         "solver": "WaveSimPro",
         "device": device_used,
@@ -48,40 +48,35 @@ def read_wavesim_pro_log(log_file: str) -> dict:
         "ppw": ppw,
         "pixel_size": pixel_size,
         "time": sim_time,
-        "iterations": iterations
+        "iterations": iterations,
     }
 
     return log_data
 
 
-# Load log_data from multiple WaveSimPro log files in the logs directory and average the simulation time. Ensure that the log_data from multiple files contains dictionaries with the same simulation parameters (sim_size, ppw, pixel_size, iterations) before averaging.
-def average_log_data(log_files: list) -> str:
-    """
-    Average the log data from multiple WaveSimPro log files.
+def average_log_data(log_files: list[str]) -> str:
+    """Average run times for WaveSimPro logs with matching simulation parameters.
 
     Args:
-        log_files (list): List of paths to the WaveSimPro log files.
+        log_files: Paths to the WaveSimPro log files.
+
     Returns:
-        str: A string containing the averaged log data in the same format as the original log files.
+        Averaged log data in the format used by the comparison logs.
+
+    Raises:
+        ValueError: If no logs are given or their simulation parameters differ.
     """
+    if not log_files:
+        raise ValueError("At least one WaveSimPro log file is required.")
+
     log_data_list = [read_wavesim_pro_log(log_file) for log_file in log_files]
 
-    # Ensure that all log_data dictionaries have the same simulation parameters
-    sim_params = [(log_data["sim_size"], log_data["ppw"], log_data["pixel_size"], log_data["iterations"]) for log_data in log_data_list]
+    sim_params = [
+        (log_data["sim_size"], log_data["ppw"], log_data["pixel_size"], log_data["iterations"])
+        for log_data in log_data_list
+    ]
     if len(set(sim_params)) > 1:
         raise ValueError("Log files contain different simulation parameters. Cannot average.")
-
-    # Format the averaged log data as a string in the same format as the original log files
-    # Example format:
-    # "Solver WaveSimPro GPU; sim size (50.0, 10.0); ppw 3; pixel size 0.333; Time 10.25 s; Iterations 448; MAE 1.32e-03; RE 1.95e-04; Times [10.253, 10.247, 10.251, 10.249, 10.252] \n"
-    # stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; MAE {mae:.2e}; RE {re:.2e}"
-    # log_data = (
-    #             f"Solver WaveSimPro {device_used}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; " 
-    #             + stats
-    #             + f"; Times {sim_time_list} \n"
-    #         )
-
-    # the MAE and RE values are not available in the WaveSimPro log files, so they will not be included in the averaged log data. They will be included in the original log files, so they will be extracted from the first log file in the list and included in the averaged log data.
 
     device_used = log_data_list[0]["device"]
     sim_size = log_data_list[0]["sim_size"]
@@ -93,18 +88,30 @@ def average_log_data(log_files: list) -> str:
     iterations = log_data_list[0]["iterations"]
     sim_time_list = [log_data["time"] for log_data in log_data_list]
 
-    # For formatting avg_time, if avg_time < 0.01, use scientific notation with 2 decimal places, otherwise use fixed-point notation with 2 decimal places.
-    if avg_time < 0.01:
-        save_formatting = ".2e"
-    else:
-        save_formatting = ".2f"
-    averaged_log_data = f"Solver WaveSimPro {device_used}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; Time {avg_time:{save_formatting}} s; Iterations {iterations}; Times {sim_time_list} \n"
+    formatted_avg_time = f"{avg_time:.2e}" if avg_time < 0.01 else f"{avg_time:.2f}"
+    averaged_log_data = (
+        f"Solver WaveSimPro {device_used}; sim size {sim_size}; ppw {ppw}; "
+        f"pixel size {pixel_size:.3f}; Time {formatted_avg_time} s; "
+        f"Iterations {iterations}; Times {sim_time_list} \n"
+    )
 
     return averaged_log_data
 
 
 def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
-    """Average WaveSimPro logs by simulation parameters and update every matching row."""
+    """Replace matching result rows with averages of WaveSimPro log files.
+
+    Matching rows retain their original ``MAE`` and ``RE`` values. A backup of
+    the original file is created before any changes are written.
+
+    Args:
+        wavesimpro_log: Paths to WaveSimPro log files to aggregate.
+        original_log_file: Comparison log file to update.
+
+    Raises:
+        ValueError: If no input logs are provided or a matching row lacks
+            required error metrics.
+    """
     if not wavesimpro_log:
         raise ValueError("At least one WaveSimPro log file is required.")
 
