@@ -1,4 +1,4 @@
-Comparing Wavesim to open-source tools
+Comparing WaveSim to open-source tools
 ==========================================================
 
 .. toctree::

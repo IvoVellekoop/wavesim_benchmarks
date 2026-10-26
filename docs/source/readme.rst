@@ -1,5 +1,6 @@
 .. _root_label:
 
+=====================================
 WaveSim Comparison
 =====================================
 
@@ -36,7 +37,7 @@ First, clone the repository and navigate to the directory:
 
 Python dependencies and optional integrations are declared in ``pyproject.toml``. Meep is only available through the Conda workflow. Choose one of these three installation methods:
 
-1. Guided installer (recommended)
+Guided installer (recommended)
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 The guided installer sets up either a Conda environment with Meep or a Python virtual environment without Meep, then offers optional GPU, MATLAB Engine, or Octave support. Run it from the repository root:
@@ -52,7 +53,7 @@ For a non-interactive installation, specify the choices directly:
     python install.py --meep --gpu --engine matlab
     python install.py --python-only --cpu-only --engine octave
 
-2. Conda environment with Meep
+Conda environment with Meep
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 This method requires `Conda <https://www.anaconda.com/docs/getting-started/getting-started>`_ (Miniconda is a lightweight option). The YAML creates the ``wavesim_compare`` environment with Meep and the benchmark backends. Then activate it and add the desired optional extras from TOML:
@@ -73,7 +74,7 @@ GPU packages are optional; omit the ``gpu`` extra for a CPU-only setup. The extr
 
 Combine extras when needed, for example ``python -m pip install -e ".[gpu,octave]"``. Install Octave separately before selecting the ``octave`` extra. The Octave extra currently uses Oct2Py 5.x to stay compatible with k-Wave's SciPy requirement. MATLAB Engine requires a compatible MATLAB installation and is pinned for MATLAB R2025b; for another MATLAB release, update its version in ``pyproject.toml`` to the matching version listed in the `MATLAB Engine package history <https://pypi.org/project/matlabengine/#history>`_.
 
-3. Python virtual environment without Meep
+Python virtual environment without Meep
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 This option offers some more freedom in terms of the operating system, but means that Meep is not installed (and TDMS is recommended to be installed on a linux system). Create and activate a virtual environment, then install the benchmark extra. Add ``gpu`` and either ``matlab`` or ``octave`` as desired:
@@ -88,7 +89,7 @@ This option offers some more freedom in terms of the operating system, but means
 
 For uv, use ``uv sync --extra benchmark`` and add optional extras with additional ``--extra`` flags, such as ``uv sync --extra benchmark --extra gpu --extra octave``. For Poetry, use ``poetry install --extras "benchmark gpu octave"``. Install Octave separately before adding its Python integration. GPU benchmark configurations are only used when a usable CUDA device is detected.
 
-Running benchmarks
+Running the benchmarks
 ----------------------------------------------
 
 The benchmark scripts write logs, plots, and (for benchmarks with large simulations) field data under ``logs/`` relative to the current working directory. Run the selected scenario with the command-line tool:
@@ -131,14 +132,14 @@ Specific/additional installation instructions for each tool are provided below.
 
 .. _wavesim_py:
 
-1. WaveSim
+WaveSim
 ^^^^^^^^^^^^^^^^^^
 
 WaveSim is installed using pip (already part of the conda environment creation using environment.yml). It is a Python package that provides a framework for simulating wave propagation in complex, inhomogeneous structures. WaveSim is based on the modified Born series (MBS) method and can be used to simulate acoustic, electromagnetic, and elastic waves.
 
 .. _wavesimpro:
 
-2. WaveSimPro
+WaveSimPro
 ^^^^^^^^^^^^^^^^^^
 
 WaveSimPro is an optional solver dependency. To install it in the currently active environment, select the ``wavesimpro`` extra:
@@ -151,20 +152,20 @@ The guided installer can install it with ``python install.py --wavesimpro`` or b
 
 .. _macromax:
 
-3. MacroMax
+MacroMax
 ^^^^^^^^^^^^^^^^^^
 
 MacroMax is installed using pip (already part of the conda environment creation using environment.yml). We use the Python version of MacroMax with PyTorch for CPU and GPU acceleration. The GPU version of PyTorch requires a CUDA-enabled GPU and the appropriate drivers. The CPU version is available for all platforms.
 
 .. _meep:
 
-4. Meep
+Meep
 ^^^^^^^^^^^^^^^^^^
 
 Meep is installed using conda, available in the conda-forge channel. The Meep conda packages only work with Linux and MacOS, and only for 64-bit architectures. For Windows, they only work with the Windows Subsystem for Linux (WSL). Meep has serial and parallel versions. We use the latter, which requires MPI and the mpi4py package.
 
 Parallel benchmark settings
-----------------------------------------------
+"""""""""""""""""""""""""""
 
 The shared worker count is defined as ``NUM_WORKERS`` in ``src/wavesim_compare/parallel.py`` (default: 1). It configures CPU threads for k-Wave and TDMS and MPI ranks for Meep. Change this single value to compare the solvers with the same requested CPU worker count. k-Wave GPU runs remain fixed at one thread.
 
@@ -174,7 +175,7 @@ Only Meep's MPI master rank writes the simulation result. The regular benchmark 
 
 .. _kwave:
 
-5. k-Wave
+k-Wave
 ^^^^^^^^^^^^^^^^^^
 
 Install the k-Wave toolbox in MATLAB (there are some posts in the k-Wave forum about installing it in Octave `here <https://www.k-wave.org/forum/forum/octave>`_), and if you would like to use the C++ simulation codes (CPU and GPU), `download the binaries <https://www.k-wave.org/download.php>`_ (for Linux) and place them in the "binaries" directory within the k-Wave toolbox.
@@ -183,7 +184,7 @@ The option ``NUM_WORKERS`` in ``src/wavesim_compare/parallel.py`` (default: 1) c
 
 .. _kwave-python:
 
-6. k-Wave-python
+k-Wave-python
 ^^^^^^^^^^^^^^^^^^
 
 If it is not possible to install MATLAB and k-Wave does not work with Octave, you can use the k-Wave-python package, which is a Python implementation of the k-Wave toolbox. It is installed using pip (already part of the conda environment creation using environment.yml).
@@ -192,7 +193,7 @@ The option ``NUM_WORKERS`` in ``src/wavesim_compare/parallel.py`` (default: 1) c
 
 .. _tdms:
 
-7. TDMS
+TDMS
 ^^^^^^^^^^^^^^^^^^
 
 TDMS needs to be compiled (`link <https://github-pages.ucl.ac.uk/TDMS/>`_), and needs FFTW and MATLAB. Once compiled, it can be used with MATLAB or Octave (the latter after modifications to the TDMS code).

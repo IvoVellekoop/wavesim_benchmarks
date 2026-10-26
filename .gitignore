@@ -184,3 +184,4 @@ cachedir
 auto_examples
 sg_execution_times.rst
 /poetry.lock
+uv.lock

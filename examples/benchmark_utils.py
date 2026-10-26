@@ -1,4 +1,8 @@
-"""Shared helpers for the solver comparison benchmark scripts."""
+"""
+Shared helpers for the solver comparison benchmark scripts
+==========================================================
+Functions for loading solvers, building benchmark configurations, running simulations, and logging results. These are used by the benchmark scripts in ``examples/``.
+"""
 
 from collections.abc import Callable, Sequence
 import importlib.util
@@ -20,11 +24,7 @@ def load_solver_infos(solver_names: Sequence[str]):
         if invalid_names:
             raise ValueError(f"Unsupported solver selection for this benchmark: {', '.join(sorted(invalid_names))}")
 
-    return [
-        solver_info
-        for name in selected_names
-        if (solver_info := import_optional_solver(name))[0] is not None
-    ]
+    return [solver_info for name in selected_names if (solver_info := import_optional_solver(name))[0] is not None]
 
 
 def benchmark_memory_mode(default: bool = False) -> bool:
@@ -90,9 +90,7 @@ def build_run_configs(
     if not cuda_available():
         return run_configs
     gpu_params = {**cpu_params, "use_gpu": True}
-    run_configs.extend(
-        (gpu_params.copy(), info) for info in solver_infos if info[1] not in gpu_exclusions
-    )
+    run_configs.extend((gpu_params.copy(), info) for info in solver_infos if info[1] not in gpu_exclusions)
     return run_configs
 
 
@@ -140,10 +138,7 @@ def run_memory_benchmark(
         peaks = []
         iterations = 0
         for _ in range(repeats):
-            run_results = [
-                memory_runner(solver, {**params, "pixel_size": pixel_size})
-                for params in parameter_sets
-            ]
+            run_results = [memory_runner(solver, {**params, "pixel_size": pixel_size}) for params in parameter_sets]
             iterations = run_results[0][0]
             times.append(round(sum(result[1] for result in run_results), 4))
             peaks.append(round(max(result[2] for result in run_results), 4))
@@ -151,10 +146,7 @@ def run_memory_benchmark(
         peak_memory_avg = float(np.average(sorted(peaks)[:3]))
         sim_time = float(np.average(sorted(times)[:3]))
         peak_format = ".2e" if peak_memory_avg < 0.01 else ".2f"
-        stats = (
-            f"Time {sim_time:2.2f} s; Iterations {iterations}; "
-            f"peak memory {peak_memory_avg:{peak_format}} GB"
-        )
+        stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; " f"peak memory {peak_memory_avg:{peak_format}} GB"
         print(f"{stats} ({device})")
 
         if peak_memory_avg >= max_memory:

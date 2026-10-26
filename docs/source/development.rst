@@ -63,7 +63,9 @@ After creating the conda environment with the `environment.yml` file as in the a
 
 .. code-block:: shell
 
-    uv pip install -r requirements.txt
+    uv pip install -e .[benchmark,gpu,matlab,octave,wavesimpro,dev,docs]
+
+Choose/omit the extras acccording to your needs and what is possible to install. The `docs` extra is required for building the documentation.
 
 Note that for building the pdf version of the documentation, you need to have `xelatex` installed, which comes with the MiKTeX distribution of LaTeX :cite:`MiKTeX`. Then, run the following commands to build the html and pdf versions of the documentation, and to auto-generate `README.md`.
 

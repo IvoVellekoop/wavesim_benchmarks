@@ -1,3 +1,9 @@
+"""
+Plot the results of the vector examples
+=======================================
+Plot the results of the vector examples, showing relative error vs time/memory for different solvers.
+"""
+
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams
@@ -13,6 +19,7 @@ class PlotParams(TypedDict):
     nrows: int
     ncols: int
     gridspec_kw: dict[str, float]
+
 
 font = {"family": "sans-serif", "serif": ["Arial"], "size": 8}
 rc("font", **font)

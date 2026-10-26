@@ -1,3 +1,11 @@
+"""
+Plot results for two simulation sizes
+=====================================
+Plot the results of the scalar freespace 2D example, showing relative error vs time for different solvers and simulation sizes.
+The first subplot shows the results for a simulation size of 50x10 λ, and the second subplot shows the results for a simulation size of 200x100 λ.
+The relative error is plotted on the x-axis and the simulation time (in seconds) is plotted on the y-axis.
+"""
+
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams
@@ -14,21 +22,22 @@ class PlotParams(TypedDict):
     ncols: int
     gridspec_kw: dict[str, float]
 
+
 font = {"family": "sans-serif", "serif": ["Arial"], "size": 8}
 rc("font", **font)
 rcParams["mathtext.fontset"] = "cm"
 
 # List of filenames to plot
 filenames = [
-    "logs/scalar_freespace_2d_50x10",
-    "logs/scalar_freespace_2d_200x100",
+    "logs/scalar_freespace_2D_50x10",
+    "logs/scalar_freespace_2D_200x100",
 ]
 
 idxs = 0  # index of the example to plot (0 for 50x10, 1 for 200x100)
 
 # Define parameters for each example
 params: PlotParams = {
-    "example": "scalar_freespace_2d",
+    "example": "scalar_freespace_2D",
     "figsize": (10, 4),
     "nrows": 1,
     "ncols": 2,
@@ -244,7 +253,7 @@ legend2 = fig.legend(
 )
 legend2.get_title().set_multialignment("center")
 
-figname = f"logs/scalar_freespace_2d_time"
+figname = f"logs/scalar_freespace_2D_time"
 
 plt.savefig(f"{figname}.png", bbox_inches="tight", pad_inches=0.05, dpi=300)
 plt.savefig(f"{figname}.pdf", bbox_inches="tight", pad_inches=0.05, dpi=300)

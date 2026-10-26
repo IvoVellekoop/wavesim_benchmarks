@@ -1,3 +1,9 @@
+"""
+Plot the results of the scalar examples
+=======================================
+Plot the results of the scalar examples, showing relative error vs time/memory for different solvers.
+"""
+
 import numpy as np
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams
@@ -14,6 +20,7 @@ class PlotParams(TypedDict):
     ncols: int
     gridspec_kw: dict[str, float]
 
+
 font = {"family": "sans-serif", "serif": ["Arial"], "size": 8}
 rc("font", **font)
 rcParams["mathtext.fontset"] = "cm"
@@ -23,24 +30,24 @@ plot_memory = False
 
 # List of filenames to plot
 filenames = [
-    "logs/scalar_freespace_1d",
-    "logs/scalar_freespace_2d",
-    "logs/scalar_mie",
+    "logs/scalar_freespace_1D",
+    "logs/scalar_freespace_2D",
+    "logs/scalar_cylinder",
 ]
 idxs = 1  # Index/indices of the example(s) to plot
 
 # Define parameters for each example
 params_freespace_1d: PlotParams = {
-    "example": "scalar_freespace_1d",
+    "example": "scalar_freespace_1D",
     "figsize": (5, 4),
     "nrows": 1,
     "ncols": 1,
     "gridspec_kw": {"hspace": 0.0, "wspace": 0.2},
 }
-params_freespace_2d: PlotParams = {**params_freespace_1d, "example": "scalar_freespace_2d"}
-params_scalar_mie: PlotParams = {**params_freespace_1d, "example": "scalar_mie"}
+params_freespace_2d: PlotParams = {**params_freespace_1d, "example": "scalar_freespace_2D"}
+params_scalar_cylinder: PlotParams = {**params_freespace_1d, "example": "scalar_cylinder"}
 
-params_list: list[PlotParams] = [params_freespace_1d, params_freespace_2d, params_scalar_mie]
+params_list: list[PlotParams] = [params_freespace_1d, params_freespace_2d, params_scalar_cylinder]
 
 for params, filename in zip([params_list[idxs]], [filenames[idxs]]):
     data = np.loadtxt(f"{filename}.txt", dtype=str, delimiter=";")
