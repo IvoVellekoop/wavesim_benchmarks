@@ -171,7 +171,9 @@ The shared worker count is defined as ``NUM_WORKERS`` in ``src/wavesim_compare/p
 
 Meep runs in a separate MPI worker subprocess, so the regular benchmark script can still run all selected solvers in one invocation. Set ``MPIEXEC`` to the desired ``mpirun`` or ``mpiexec`` executable if it is not the default on ``PATH``. The selected launcher must match the MPI implementation used by the installed Meep package.
 
-Only Meep's MPI master rank writes the simulation result. The regular benchmark process writes benchmark logs and plots. Meep memory benchmarking samples the MPI launcher and its rank processes, reporting one aggregate peak-memory value in GB (using proportional set size where available).
+Pass ``single_process=True`` to ``MeepSolver`` to initialize and run simulations in the current Python process instead of launching the persistent worker. This is useful when the MPI subprocess cannot start reliably; the solver still uses the installed Meep library. Memory monitoring also runs locally in this mode.
+
+Only Meep's MPI master rank writes the simulation result. The regular benchmark process writes benchmark logs and plots. By default, Meep memory benchmarking samples the MPI launcher and its rank processes, reporting one aggregate peak-memory value in GB (using proportional set size where available). With ``single_process=True``, it samples the local Python process instead.
 
 .. _kwave:
 

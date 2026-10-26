@@ -8,6 +8,7 @@ import pickle
 import shutil
 import tempfile
 import subprocess
+import threading
 from pathlib import Path
 from typing import Any, Callable, Sequence, cast
 
@@ -25,7 +26,7 @@ mp.verbosity(0)
 
 
 class MeepSolver(Solver):
-    """Run simulations with Meep, optionally through a persistent MPI worker."""
+    """Run simulations with Meep, through an MPI worker or in this process."""
 
     def __init__(
         self,
@@ -41,6 +42,7 @@ class MeepSolver(Solver):
         permittivity: np.ndarray | None = None,
         pseudo_propagation_distance: float | None = None,
         periodic: tuple[bool, bool, bool] | None = None,
+        single_process: bool = True,
         _mpi_worker: bool = False,
         **kwargs,
     ):
@@ -59,10 +61,12 @@ class MeepSolver(Solver):
             permittivity: Optional custom permittivity array.
             pseudo_propagation_distance: Optional iteration-limit distance.
             periodic: Periodicity along the three spatial axes.
+            single_process: Run in the current process instead of launching an MPI worker.
             _mpi_worker: Whether this instance runs inside the MPI worker.
             **kwargs: Additional solver-specific attributes.
         """
         periodic = (False, False, False) if periodic is None else periodic
+        self.single_process = single_process
         self._mpi_worker = _mpi_worker
         self._mpi_process: subprocess.Popen | None = None
         self._mpi_tempdir: tempfile.TemporaryDirectory | None = None
@@ -84,7 +88,7 @@ class MeepSolver(Solver):
         self.geometry: list = [None]
 
         self.name = "Meep"
-        if _mpi_worker and mp.am_master():
+        if (_mpi_worker or single_process) and mp.am_master():
             print(f"Setting up {self.name}...", flush=True)
         for key, value in kwargs.items():
             setattr(self, key, value)
@@ -103,7 +107,7 @@ class MeepSolver(Solver):
             source=source,
         )
 
-        if not _mpi_worker:
+        if not (_mpi_worker or single_process):
             return
 
         self.resolution = self.wavelength / self.pixel_size
@@ -271,8 +275,14 @@ class MeepSolver(Solver):
         """
         if not self._mpi_worker:
             print(f"Running {self.name}...", flush=True)
+
+        if not self._mpi_worker and not self.single_process:
             return self._simulate_persistent_mpi(max_iterations)
 
+        return self._simulate_local(max_iterations)
+
+    def _simulate_local(self, max_iterations: int | None) -> dict[str, np.ndarray | int | float | None]:
+        """Run the simulation using this process's Meep instance."""
         self.sim.restart_fields()
         self.sim.clear_dft_monitors()
 
@@ -430,7 +440,40 @@ class MeepSolver(Solver):
         """
         if self._mpi_worker:
             raise RuntimeError("Memory-monitored MPI launch must be initiated outside the Meep MPI worker")
+        if self.single_process:
+            return self._simulate_local_with_memory(max_iterations, memory_monitor)
         return self._launch_mpi(max_iterations, memory_monitor)
+
+    def _simulate_local_with_memory(
+        self, max_iterations: int | None, memory_monitor: Callable[[int], float]
+    ) -> tuple[dict[str, np.ndarray | int | float | None], float]:
+        """Run locally while sampling this process's memory usage."""
+        stop_monitoring = threading.Event()
+        peak_memory = 0.0
+        monitor_errors: list[Exception] = []
+        pid = os.getpid()
+
+        def monitor_memory() -> None:
+            nonlocal peak_memory
+            try:
+                while not stop_monitoring.is_set():
+                    peak_memory = max(peak_memory, memory_monitor(pid))
+                    stop_monitoring.wait(0.01)
+                peak_memory = max(peak_memory, memory_monitor(pid))
+            except Exception as exc:
+                monitor_errors.append(exc)
+
+        monitor_thread = threading.Thread(target=monitor_memory)
+        monitor_thread.start()
+        try:
+            result = self.simulate(max_iterations=max_iterations)
+        finally:
+            stop_monitoring.set()
+            monitor_thread.join()
+
+        if monitor_errors:
+            raise monitor_errors[0]
+        return result, peak_memory
 
     def _launch_mpi(
         self, max_iterations: int | None, memory_monitor: Callable[[int], float] | None = None
