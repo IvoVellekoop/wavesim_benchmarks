@@ -17,18 +17,29 @@ else:
     cache = Cache("cachedir")
 
 matlab_engine: Any = None
-try:
-    matlab_engine = importlib.import_module("matlab.engine")
-except ModuleNotFoundError:
-    # oct2py starts an Octave session as soon as it is imported, so it is only imported when needed
-    if importlib.util.find_spec("oct2py") is not None:
-        use_engine = "octave"
-    # If both are not available, set use_engine to None, print a warning to the user, and skip the get_matscat_solution functions
+use_engine: str | None = None
+_engine_checked = False
+
+
+def _initialize_engine() -> None:
+    """Select MATLAB or Octave only when an analytical solution is requested."""
+    global _engine_checked, matlab_engine, use_engine
+    if _engine_checked:
+        return
+
+    try:
+        matlab_engine = importlib.import_module("matlab.engine")
+    except ModuleNotFoundError:
+        # oct2py starts an Octave session as soon as it is imported, so only detect it here.
+        if importlib.util.find_spec("oct2py") is not None:
+            use_engine = "octave"
+        else:
+            use_engine = None
+            print("Warning: Neither MATLAB nor Octave is available. The get_matscat_solution function will not work.")
     else:
-        use_engine = None
-        print("Warning: Neither MATLAB nor Octave is available. The get_matscat_solution function will not work.")
-else:
-    use_engine = "matlab"
+        use_engine = "matlab"
+
+    _engine_checked = True
 
 ## Mie sphere
 def _coordinate_ranges(
@@ -377,6 +388,7 @@ def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r,
     Returns:
         analytical solution for scattered field from Mie theory
     """
+    _initialize_engine()
     x_r, y_r, z_r = np.meshgrid(x_r.astype(np.float64), y_r.astype(np.float64), z_r.astype(np.float64), indexing="ij")
     n_size = np.array(x_r.shape)
 
