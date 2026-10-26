@@ -9,6 +9,7 @@ import shutil
 import tempfile
 import subprocess
 import threading
+import warnings
 from pathlib import Path
 from typing import Any, Callable, Sequence, cast
 
@@ -23,6 +24,34 @@ from .source import Source
 from .utilities import results_dict
 
 mp.verbosity(0)
+
+
+def _find_mpi_launcher() -> str:
+    """Find an MPI launcher, falling back to PATH if MPIEXEC is stale."""
+    configured_launcher = os.environ.get("MPIEXEC", "").strip()
+    if configured_launcher:
+        launcher = shutil.which(configured_launcher)
+        if launcher is not None:
+            return launcher
+        warnings.warn(
+            f"MPIEXEC={configured_launcher!r} does not point to an executable; "
+            "falling back to mpirun or mpiexec on PATH.",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+    launcher = shutil.which("mpirun") or shutil.which("mpiexec")
+    if launcher is None:
+        configured_hint = (
+            f" MPIEXEC is set to {configured_launcher!r}, but that executable was not found."
+            if configured_launcher
+            else ""
+        )
+        raise RuntimeError(
+            "Meep MPI run requested, but neither mpirun nor mpiexec was found on PATH."
+            f"{configured_hint} Set MPIEXEC to a valid MPI launcher."
+        )
+    return launcher
 
 
 class MeepSolver(Solver):
@@ -362,9 +391,7 @@ class MeepSolver(Solver):
                 raise RuntimeError(f"Meep MPI worker exited with code {self._mpi_process.returncode}")
             return
 
-        launcher = os.environ.get("MPIEXEC") or shutil.which("mpirun") or shutil.which("mpiexec")
-        if launcher is None:
-            raise RuntimeError("Meep MPI run requested, but neither mpirun nor mpiexec was found on PATH")
+        launcher = _find_mpi_launcher()
 
         self._mpi_tempdir = tempfile.TemporaryDirectory(prefix="wavesim-meep-mpi-")
         worker_path = Path(__file__).with_name("meep_mpi_worker.py")
@@ -479,9 +506,7 @@ class MeepSolver(Solver):
         self, max_iterations: int | None, memory_monitor: Callable[[int], float] | None = None
     ) -> tuple[dict[str, np.ndarray | int | float | None], float]:
         """Launch a one-shot MPI worker and optionally monitor its memory."""
-        launcher = os.environ.get("MPIEXEC") or shutil.which("mpirun") or shutil.which("mpiexec")
-        if launcher is None:
-            raise RuntimeError("Meep MPI run requested, but neither mpirun nor mpiexec was found on PATH")
+        launcher = _find_mpi_launcher()
 
         worker_path = Path(__file__).with_name("meep_mpi_worker.py")
         with tempfile.TemporaryDirectory(prefix="wavesim-meep-mpi-") as temp_dir:

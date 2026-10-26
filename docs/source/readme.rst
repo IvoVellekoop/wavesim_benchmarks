@@ -169,7 +169,7 @@ Parallel benchmark settings
 
 The shared worker count is defined as ``NUM_WORKERS`` in ``src/wavesim_compare/parallel.py`` (default: 1). It configures CPU threads for k-Wave and TDMS and MPI ranks for Meep. Change this single value to compare the solvers with the same requested CPU worker count. k-Wave GPU runs remain fixed at one thread.
 
-Meep runs in a separate MPI worker subprocess, so the regular benchmark script can still run all selected solvers in one invocation. Set ``MPIEXEC`` to the desired ``mpirun`` or ``mpiexec`` executable if it is not the default on ``PATH``. The selected launcher must match the MPI implementation used by the installed Meep package.
+Meep runs in a separate MPI worker subprocess, so the regular benchmark script can still run all selected solvers in one invocation. Set ``MPIEXEC`` to the desired ``mpirun`` or ``mpiexec`` executable if it is not the default on ``PATH``. The selected launcher must match the MPI implementation used by the installed Meep package. If ``MPIEXEC`` points to a missing executable (for example, one in a removed environment), Meep warns and falls back to a launcher found on the active ``PATH``.
 
 The MATLAB Engine is imported only when the MatScat analytical solution is requested, so starting a Meep worker does not initialize MATLAB.
 
