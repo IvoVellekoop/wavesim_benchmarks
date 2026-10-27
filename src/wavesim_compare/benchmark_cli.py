@@ -1,15 +1,11 @@
 """Command-line launcher for the repository's comparison benchmarks."""
 
 import argparse
-from contextlib import redirect_stdout
-import io
+from functools import lru_cache
 import os
 from pathlib import Path
 import subprocess
 import sys
-
-from . import import_optional_solver
-
 
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = {
@@ -30,14 +26,36 @@ SCENARIOS = {
 }
 
 
+@lru_cache(maxsize=None)
+def _solver_available(solver_name: str) -> bool:
+    """Check optional backend imports outside this process to contain native crashes."""
+    import_code = (
+        "import sys; "
+        "from wavesim_compare import import_optional_solver; "
+        "raise SystemExit(0 if import_optional_solver(sys.argv[1])[0] is not None else 1)"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", import_code, solver_name],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if result.returncode == 0:
+        return True
+
+    print(
+        f"Warning: {solver_name} backend import failed in an isolated process "
+        f"(exit status {result.returncode}); treating it as unavailable.",
+        file=sys.stderr,
+    )
+    details = result.stderr.strip() or result.stdout.strip()
+    if details:
+        print(details, file=sys.stderr)
+    return False
+
+
 def _available_solvers(solver_names: tuple[str, ...]) -> list[str]:
-    available = []
-    for name in solver_names:
-        with redirect_stdout(io.StringIO()):
-            solver, _, _ = import_optional_solver(name)
-        if solver is not None:
-            available.append(name)
-    return available
+    return [name for name in solver_names if _solver_available(name)]
 
 
 def _positive_integer(value: str) -> int:
