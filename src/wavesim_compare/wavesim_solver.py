@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import numpy as np
 from timeit import default_timer
 from typing import Callable, Optional, Sequence, cast
@@ -73,6 +74,8 @@ class WaveSimSolver(Solver):
             pseudo_propagation_distance=pseudo_propagation_distance,
             source=source,
         )
+
+        os.environ["VMC_FFT_WORKERS"] = str(self.vmc_fft_workers)
 
         self.periodic = periodic
         self.backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)

@@ -8,7 +8,7 @@ from wavesim.engine import Medium
 from wavesim.engine.index_utils import shape_like
 from ._array_utils import append_singleton_axes, pad_shape
 from .source import Source
-from .parallel import MPI_RANKS, NUM_THREADS
+from .parallel import MPI_RANKS, NUM_THREADS, VMC_FFT_WORKERS
 
 
 class Solver(metaclass=ABCMeta):
@@ -56,6 +56,7 @@ class Solver(metaclass=ABCMeta):
         """
         self.num_threads = NUM_THREADS
         self.mpi_ranks = MPI_RANKS
+        self.vmc_fft_workers = VMC_FFT_WORKERS
         self.periodic = periodic
         self.medium = medium
         self.sim_size = sim_size
