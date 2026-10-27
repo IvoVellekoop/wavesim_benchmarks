@@ -2,6 +2,7 @@
 
 import argparse
 from functools import lru_cache
+import json
 import os
 from pathlib import Path
 import subprocess
@@ -30,12 +31,13 @@ SCENARIOS = {
 def _solver_available(solver_name: str) -> bool:
     """Check optional backend imports outside this process to contain native crashes."""
     import_code = (
-        "import sys; "
+        "import json, sys; "
+        "sys.path[:] = json.loads(sys.argv[1]); "
         "from wavesim_compare import import_optional_solver; "
-        "raise SystemExit(0 if import_optional_solver(sys.argv[1])[0] is not None else 1)"
+        "raise SystemExit(0 if import_optional_solver(sys.argv[2])[0] is not None else 1)"
     )
     result = subprocess.run(
-        [sys.executable, "-c", import_code, solver_name],
+        [sys.executable, "-c", import_code, json.dumps(sys.path), solver_name],
         capture_output=True,
         text=True,
         check=False,
