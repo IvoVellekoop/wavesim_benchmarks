@@ -171,7 +171,7 @@ The shared worker count is defined as ``NUM_WORKERS`` in ``src/wavesim_compare/p
 
 By default, Meep runs in the current Python process. Pass ``single_process=False`` to run it in a separate MPI worker subprocess, so the regular benchmark script can run all selected solvers in one invocation. Set ``MPIEXEC`` to the desired ``mpirun`` or ``mpiexec`` executable if it is not the default on ``PATH``. The selected launcher must match the MPI implementation used by the installed Meep package. If ``MPIEXEC`` points to a missing executable (for example, one in a removed environment), Meep warns and falls back to a launcher found on the active ``PATH``.
 
-The MATLAB Engine is imported only when the MatScat analytical solution is requested, so starting a Meep worker does not initialize MATLAB.
+The MATLAB Engine is imported in an isolated subprocess only when the MatScat analytical solution is requested, so starting a Meep worker does not initialize MATLAB or load its native libraries into the main process.
 
 Pass ``single_process=False`` to ``MeepSolver`` to launch the persistent MPI worker. This is useful for parallel runs; the solver still uses the installed Meep library. Memory monitoring also aggregates the MPI launcher and its rank processes in this mode.
 
