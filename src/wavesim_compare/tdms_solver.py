@@ -128,9 +128,7 @@ class TDMSSolver(Solver):
         self.output_filename = f"examples/{filename}_output"
 
         # TDMS requires a positive PML size; zero-size PMLs fail during setup.
-        self.PMLSize = np.array(
-            [10.0 for _ in self.periodic]
-        )
+        self.PMLSize = np.array([10.0 for _ in self.periodic])
 
         super().set_permittivity()
         if self.permittivity is None:

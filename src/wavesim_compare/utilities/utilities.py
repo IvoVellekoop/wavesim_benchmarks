@@ -41,6 +41,7 @@ def _initialize_engine() -> None:
 
     _engine_checked = True
 
+
 ## Mie sphere
 def _coordinate_ranges(
     n_size: Sequence[int],
@@ -182,16 +183,9 @@ def analytical_solution(x: Sequence[float], wavelength: float):
             h
             / (4 * np.pi * k)
             * (
-                np.exp(1.0j * phi)
-                * (
-                    exp1(1.0j * (k - np.pi / h) * x_values)
-                    - exp1(1.0j * (k + np.pi / h) * x_values)
-                )
+                np.exp(1.0j * phi) * (exp1(1.0j * (k - np.pi / h) * x_values) - exp1(1.0j * (k + np.pi / h) * x_values))
                 - np.exp(-1.0j * phi)
-                * (
-                    -exp1(-1.0j * (k - np.pi / h) * x_values)
-                    + exp1(-1.0j * (k + np.pi / h) * x_values)
-                )
+                * (-exp1(-1.0j * (k - np.pi / h) * x_values) + exp1(-1.0j * (k + np.pi / h) * x_values))
             )
         )  # diffracted wave due to the finite pixel size, which can be expressed in terms of exponential integral functions
     small = np.abs(k * x_values) < 1.0e-10  # special case for values close to 0
@@ -226,12 +220,7 @@ def analytical_solution_2d(x: Sequence[float], y: Sequence[float], wavelength: f
         * np.expand_dims(np.ones_like(y_values), axis=0)
     )  # plane wave solution (with prefactor to account for pixel size)
     small = (
-        np.abs(
-            k
-            * np.expand_dims(x_values, axis=1)
-            * np.expand_dims(np.ones_like(y_values), axis=0)
-        )
-        < 1.0e-10
+        np.abs(k * np.expand_dims(x_values, axis=1) * np.expand_dims(np.ones_like(y_values), axis=0)) < 1.0e-10
     )  # special case for values close to 0
     u_theory[small] = 1.0j * hx / (2 * k) * (1 + 2j * np.arctanh(hx * k / np.pi) / np.pi)  # exact value at 0
     return u_theory.astype(np.complex64)
@@ -275,17 +264,10 @@ def analytical_solution_vector(
     prefactor = 1.0j * hx / (2 * k)  # prefactor to account for pixel size
 
     if z is None:  # 2D: (nx, ny, 3)
-        phase = np.exp(1.0j * k * np.expand_dims(x_values, axis=1)) * np.expand_dims(
-            np.ones_like(y_values), axis=0
-        )
+        phase = np.exp(1.0j * k * np.expand_dims(x_values, axis=1)) * np.expand_dims(np.ones_like(y_values), axis=0)
         u_theory = (prefactor * phase)[:, :, None] * vec[None, None, :]
         small = (
-            np.abs(
-                k
-                * np.expand_dims(x_values, axis=1)
-                * np.expand_dims(np.ones_like(y_values), axis=0)
-            )
-            < 1.0e-10
+            np.abs(k * np.expand_dims(x_values, axis=1) * np.expand_dims(np.ones_like(y_values), axis=0)) < 1.0e-10
         )  # special case for values close to 0
         if np.any(small):
             exact_val = prefactor * (1 + 2j * np.arctanh(hx * k / np.pi) / np.pi)

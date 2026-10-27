@@ -9,7 +9,6 @@ import sys
 from typing import Optional
 import venv
 
-
 ROOT = Path(__file__).resolve().parent
 CONDA_ENV_NAME = "wavesim_compare"
 

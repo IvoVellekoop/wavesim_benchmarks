@@ -169,13 +169,13 @@ Parallel benchmark settings
 
 The shared worker count is defined as ``NUM_WORKERS`` in ``src/wavesim_compare/parallel.py`` (default: 1). It configures CPU threads for k-Wave and TDMS and MPI ranks for Meep. Change this single value to compare the solvers with the same requested CPU worker count. k-Wave GPU runs remain fixed at one thread.
 
-By default, Meep runs in the current Python process. Pass ``single_process=False`` to run it in a separate MPI worker subprocess, so the regular benchmark script can run all selected solvers in one invocation. Set ``MPIEXEC`` to the desired ``mpirun`` or ``mpiexec`` executable if it is not the default on ``PATH``. The selected launcher must match the MPI implementation used by the installed Meep package. If ``MPIEXEC`` points to a missing executable (for example, one in a removed environment), Meep warns and falls back to a launcher found on the active ``PATH``.
+Meep runs in a separate MPI worker subprocess, so the regular benchmark script can still run all selected solvers in one invocation. Set ``MPIEXEC`` to the desired ``mpirun`` or ``mpiexec`` executable if it is not the default on ``PATH``. The selected launcher must match the MPI implementation used by the installed Meep package.
 
 The MATLAB Engine is imported only when the MatScat analytical solution is requested, so starting a Meep worker does not initialize MATLAB.
 
-Pass ``single_process=False`` to ``MeepSolver`` to launch the persistent MPI worker. This is useful for parallel runs; the solver still uses the installed Meep library. Memory monitoring also aggregates the MPI launcher and its rank processes in this mode.
+Pass ``single_process=True`` to ``MeepSolver`` to initialize and run simulations in the current Python process instead of launching the persistent worker. This is useful when the MPI subprocess cannot start reliably; the solver still uses the installed Meep library. Memory monitoring also runs locally in this mode.
 
-Only Meep's MPI master rank writes the simulation result in MPI mode. The regular benchmark process writes benchmark logs and plots. By default, Meep memory benchmarking samples the local Python process. With ``single_process=False``, it samples the MPI launcher and its rank processes, reporting one aggregate peak-memory value in GB (using proportional set size where available).
+Only Meep's MPI master rank writes the simulation result. The regular benchmark process writes benchmark logs and plots. By default, Meep memory benchmarking samples the MPI launcher and its rank processes, reporting one aggregate peak-memory value in GB (using proportional set size where available). With ``single_process=True``, it samples the local Python process instead.
 
 .. _kwave:
 

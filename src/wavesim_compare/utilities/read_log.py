@@ -34,9 +34,7 @@ def read_wavesim_pro_log(log_file: str) -> dict:
         None,
     )
     if summary_line is None:
-        raise ValueError(
-            f"Could not find a simulation summary with total_s= and iterations= in {log_file}"
-        )
+        raise ValueError(f"Could not find a simulation summary with total_s= and iterations= in {log_file}")
 
     sim_time = round(float(summary_line.split("total_s=", 1)[1].strip()), 4)
     iterations = int(summary_line.split("iterations=", 1)[1].strip().split()[0])
@@ -143,17 +141,13 @@ def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
             if not fields or fields[0] != expected_solver_field:
                 continue
 
-            sim_size_field = next(
-                (field for field in fields if field.startswith("sim size ")), None
-            )
+            sim_size_field = next((field for field in fields if field.startswith("sim size ")), None)
             if sim_size_field is None:
                 continue
             parsed_sim_size = ast.literal_eval(sim_size_field.removeprefix("sim size ").strip())
             if not isinstance(parsed_sim_size, (tuple, list)):
                 continue
-            if tuple(float(value) for value in parsed_sim_size) != tuple(
-                float(value) for value in sim_size
-            ):
+            if tuple(float(value) for value in parsed_sim_size) != tuple(float(value) for value in sim_size):
                 continue
             if f"ppw {ppw}" not in fields:
                 continue
@@ -179,17 +173,11 @@ def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
         mae = next((field for field in original_fields if field.startswith("MAE ")), None)
         re = next((field for field in original_fields if field.startswith("RE ")), None)
         if mae is None or re is None:
-            raise ValueError(
-                f"Matching row in {original_log_file} must contain both MAE and RE values."
-            )
+            raise ValueError(f"Matching row in {original_log_file} must contain both MAE and RE values.")
 
         averaged_log_data = average_log_data(group_log_files).strip()
-        averaged_log_data = averaged_log_data.replace(
-            f"sim size {sim_size}", original_sim_size_field, 1
-        )
-        averaged_log_data = averaged_log_data.replace(
-            "; Times ", f"; {mae}; {re}; Times ", 1
-        )
+        averaged_log_data = averaged_log_data.replace(f"sim size {sim_size}", original_sim_size_field, 1)
+        averaged_log_data = averaged_log_data.replace("; Times ", f"; {mae}; {re}; Times ", 1)
         lines[matching_index] = averaged_log_data + "\n"
         updated_rows = True
 
@@ -200,9 +188,7 @@ def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
     backup_path = source_path.with_name(f"{source_path.stem}_backup{source_path.suffix}")
     backup_index = 1
     while backup_path.exists():
-        backup_path = source_path.with_name(
-            f"{source_path.stem}_backup_{backup_index}{source_path.suffix}"
-        )
+        backup_path = source_path.with_name(f"{source_path.stem}_backup_{backup_index}{source_path.suffix}")
         backup_index += 1
     shutil.copy2(source_path, backup_path)
 

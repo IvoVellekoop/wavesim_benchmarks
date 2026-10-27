@@ -10,7 +10,6 @@ import sys
 
 from . import import_optional_solver
 
-
 ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = {
     "scalar-1d": (

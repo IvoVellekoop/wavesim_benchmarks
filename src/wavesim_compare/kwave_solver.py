@@ -284,8 +284,7 @@ class kWaveSolver(Solver):
             )
             if completed.returncode != 0:
                 raise RuntimeError(
-                    f"{binary_name} exited with code {completed.returncode}\n"
-                    f"stderr:\n{completed.stderr}"
+                    f"{binary_name} exited with code {completed.returncode}\n" f"stderr:\n{completed.stderr}"
                 )
             sim_time = default_timer() - start
 
@@ -312,9 +311,7 @@ class kWaveSolver(Solver):
                 with h5py.File(f"{self.output_filename}", "r") as output:
                     pressure_output = cast(h5py.Dataset, output["p"])
                     dt_output = cast(h5py.Dataset, output["dt"])
-                    u_time_steady = cp.asarray(
-                        pressure_output[0, -self.iterations_extra :, :].squeeze().transpose()
-                    )
+                    u_time_steady = cp.asarray(pressure_output[0, -self.iterations_extra :, :].squeeze().transpose())
                     dt = float(dt_output[:].squeeze())
                 try:
                     os.remove(self.output_filename)  # clean up output file

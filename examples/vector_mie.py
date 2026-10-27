@@ -42,9 +42,7 @@ else:
 # Parameters
 sim_size = (24, 24, 24)  # size of simulation domain in x direction in micrometer (μm)
 wavelength = 1  # wavelength in micrometer (μm)
-ppw_range = benchmark_ppw_range(
-    np.concatenate((np.arange(3, 11), np.arange(12, 51, 2), np.arange(55, 101, 5)))
-)  # points per wavelength to loop over
+ppw_range = benchmark_ppw_range(np.arange(3, 20))  # points per wavelength to loop over
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * np.max(sim_size) / wavelength
 )  # pseudo-propagation distance in wavelengths
@@ -143,7 +141,9 @@ for ppw in ppw_range:
 
             save_log(
                 filename,
-                accuracy_log_line(s.name, device_used, sim_size, ppw, pixel_size, sim_time, iterations, mae, re, sim_time_list),
+                accuracy_log_line(
+                    s.name, device_used, sim_size, ppw, pixel_size, sim_time, iterations, mae, re, sim_time_list
+                ),
             )
 
             figname = filename + f"_pxl{pixel_size:.3f}_{s.name}"

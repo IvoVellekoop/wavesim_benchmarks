@@ -41,7 +41,7 @@ else:
 sim_size = (50.0, 10.0)  # size of simulation domain in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
 ppw_range = benchmark_ppw_range(
-    np.concatenate((np.arange(3, 11), np.arange(12, 51, 2), np.arange(55, 101, 5)))
+    np.concatenate((np.arange(3, 11), np.arange(12, 51, 2)))  # , np.arange(55, 101, 5)))
 )  # points per wavelength to loop over
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * np.max(sim_size) / wavelength
@@ -114,9 +114,7 @@ for ppw in ppw_range:
             )
         else:
             assert u_ref is not None
-            u, s, iterations, sim_time, sim_time_list = run_solver_benchmark(
-                solver, params, pixel_size, repeats=5
-            )
+            u, s, iterations, sim_time, sim_time_list = run_solver_benchmark(solver, params, pixel_size, repeats=5)
 
             figname = filename
             for i in range(len(sim_size)):
@@ -134,7 +132,9 @@ for ppw in ppw_range:
 
             save_log(
                 filename,
-                accuracy_log_line(s.name, device_used, sim_size, ppw, pixel_size, sim_time, iterations, mae, re, sim_time_list),
+                accuracy_log_line(
+                    s.name, device_used, sim_size, ppw, pixel_size, sim_time, iterations, mae, re, sim_time_list
+                ),
             )
 
             # Plot and save the results

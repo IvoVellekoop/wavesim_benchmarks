@@ -105,9 +105,7 @@ for ppw in ppw_range:
             )
         else:
             assert u_ref is not None
-            u, s, iterations, sim_time, sim_time_list = run_solver_benchmark(
-                solver, params, pixel_size, repeats=8
-            )
+            u, s, iterations, sim_time, sim_time_list = run_solver_benchmark(solver, params, pixel_size, repeats=8)
             u = scale_to_reference(u, u_ref)
 
             mae = max_abs_error(u, u_ref)
@@ -118,7 +116,9 @@ for ppw in ppw_range:
 
             save_log(
                 filename,
-                accuracy_log_line(s.name, device_used, sim_size, ppw, pixel_size, sim_time, iterations, mae, re, sim_time_list),
+                accuracy_log_line(
+                    s.name, device_used, sim_size, ppw, pixel_size, sim_time, iterations, mae, re, sim_time_list
+                ),
             )
 
             figname = filename
