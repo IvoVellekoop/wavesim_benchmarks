@@ -71,7 +71,7 @@ class MeepSolver(Solver):
         permittivity: np.ndarray | None = None,
         pseudo_propagation_distance: float | None = None,
         periodic: tuple[bool, bool, bool] | None = None,
-        single_process: bool = False,
+        single_process: bool = True,
         _mpi_worker: bool = False,
         **kwargs,
     ):
