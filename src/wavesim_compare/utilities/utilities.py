@@ -3,13 +3,8 @@ from __future__ import annotations
 import numpy as np
 import importlib
 import importlib.util
-import json
 import os
 import shutil
-import subprocess
-import sys
-import tempfile
-from pathlib import Path
 from typing import Any, Callable, Sequence
 from scipy.special import exp1
 from scipy.signal.windows import tukey
@@ -21,78 +16,30 @@ except ModuleNotFoundError:
 else:
     cache = Cache("cachedir")
 
+matlab_engine: Any = None
 use_engine: str | None = None
 _engine_checked = False
 
 
 def _initialize_engine() -> None:
-    """Select an installed engine without loading MATLAB's native modules here."""
-    global _engine_checked, use_engine
+    """Select MATLAB or Octave only when an analytical solution is requested."""
+    global _engine_checked, matlab_engine, use_engine
     if _engine_checked:
         return
 
     try:
-        matlab_engine_spec = importlib.util.find_spec("matlab.engine")
+        matlab_engine = importlib.import_module("matlab.engine")
     except ModuleNotFoundError:
-        matlab_engine_spec = None
-
-    if matlab_engine_spec is not None:
-        use_engine = "matlab"
-    else:
         # oct2py starts an Octave session as soon as it is imported, so only detect it here.
-        use_engine = "octave" if importlib.util.find_spec("oct2py") is not None else None
-        if use_engine is None:
+        if importlib.util.find_spec("oct2py") is not None:
+            use_engine = "octave"
+        else:
+            use_engine = None
             print("Warning: Neither MATLAB nor Octave is available. The get_matscat_solution function will not work.")
+    else:
+        use_engine = "matlab"
 
     _engine_checked = True
-
-
-def _run_matlab_matscat(
-    radius: float,
-    n_material: float,
-    n_background: float,
-    wavelength: float,
-    x_r: np.ndarray,
-    y_r: np.ndarray,
-    z_r: np.ndarray,
-    sphere: bool,
-) -> np.ndarray:
-    """Run MATLAB Engine in a fresh process to isolate its native libraries."""
-    worker_path = Path(__file__).with_name("matlab_matscat_worker.py")
-    with tempfile.TemporaryDirectory(prefix="wavesim-matscat-") as temp_dir:
-        temp_path = Path(temp_dir)
-        coordinates_path = temp_path / "coordinates.npz"
-        result_path = temp_path / "result.npy"
-        np.savez(coordinates_path, x=x_r, y=y_r, z=z_r)
-        request = json.dumps(
-            {
-                "radius": float(radius),
-                "n_material": float(n_material),
-                "n_background": float(n_background),
-                "wavelength": float(wavelength),
-                "sphere": sphere,
-            }
-        )
-        result = subprocess.run(
-            [
-                sys.executable,
-                str(worker_path),
-                request,
-                json.dumps(sys.path),
-                str(coordinates_path),
-                str(result_path),
-            ],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if result.returncode != 0:
-            details = result.stderr.strip() or result.stdout.strip()
-            message = f"MATLAB MatScat worker exited with status {result.returncode}."
-            if details:
-                message = f"{message}\n{details}"
-            raise RuntimeError(message)
-        return np.load(result_path, allow_pickle=False)
 
 ## Mie sphere
 def _coordinate_ranges(
@@ -446,16 +393,9 @@ def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r,
     n_size = np.array(x_r.shape)
 
     if use_engine == "matlab":
-        u_ref = _run_matlab_matscat(
-            radius,
-            n_material,
-            n_background,
-            wavelength,
-            x_r,
-            y_r,
-            z_r,
-            sphere,
-        )
+        if matlab_engine is None:
+            raise RuntimeError("MATLAB engine is unavailable")
+        eng: Any = matlab_engine.start_matlab()
     elif use_engine == "octave":
         if not os.environ.get("OCTAVE_EXECUTABLE"):
             octave_cli = shutil.which("octave-cli")
@@ -482,18 +422,21 @@ def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r,
             else:
                 os.environ["LD_LIBRARY_PATH"] = original_library_path
         eng = octave
-
-        eng.addpath(eng.genpath("MatScat/"))
-        if sphere:
-            u_ref = np.array(
-                eng.calcmie_nf(float(radius), float(n_material), float(n_background), float(wavelength), x_r, y_r, z_r)
-            )
-        else:
-            u_ref = np.array(
-                eng.calccyl_nf(float(radius), float(n_material), float(n_background), float(wavelength), x_r, y_r, z_r)
-            )
     else:
         raise ValueError("Invalid use_engine. Should be 'matlab' or 'octave'")
+
+    eng.addpath(eng.genpath("MatScat/"))
+    if sphere:
+        u_ref = np.array(
+            eng.calcmie_nf(float(radius), float(n_material), float(n_background), float(wavelength), x_r, y_r, z_r)
+        )
+    else:
+        u_ref = np.array(
+            eng.calccyl_nf(float(radius), float(n_material), float(n_background), float(wavelength), x_r, y_r, z_r)
+        )
+
+    if use_engine == "matlab":
+        eng.quit()
 
     u_ref = np.moveaxis(u_ref, (0, -1), (2, 0))  # change MATLAB [y, x, z, pol] to [pol, x, y, z]
     u_ref = u_ref[(1, 0, 2), ...]  # x and y polarization are switched in MATLAB

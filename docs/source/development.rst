@@ -47,8 +47,6 @@ The five scenarios are listed by ``wavesim-compare --list``. Benchmarks
 default to accuracy and timing comparisons; pass ``--mode memory`` to measure
 memory instead. See the installation section of the README for details about
 optional solvers and reference-solution dependencies.
-Optional backend availability checks run in isolated processes, so a native
-crash while importing one backend does not terminate the listing command.
 
 Building the documentation
 --------------------------------------------------
