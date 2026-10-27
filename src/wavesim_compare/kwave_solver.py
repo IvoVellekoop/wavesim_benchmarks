@@ -17,6 +17,7 @@ from .utilities import um, results_dict
 
 # k-Wave's MATLAB solver is unavailable unless the MATLAB Engine for Python is installed.
 try:
+    matlab = importlib.import_module("matlab")
     matlab_engine = importlib.import_module("matlab.engine")
 except ModuleNotFoundError as error:
     raise ImportError("MATLAB Engine for Python is required to import the k-Wave solver") from error
@@ -144,7 +145,7 @@ class kWaveSolver(Solver):
         if isinstance(value, np.ndarray):
             value = value.tolist()
         if isinstance(value, (list, tuple)):
-            return matlab_engine.double(value)
+            return matlab.double(value)
         if isinstance(value, np.integer):
             return int(value)
         if isinstance(value, np.floating):
@@ -178,7 +179,7 @@ class kWaveSolver(Solver):
             )
             .gather()
             .squeeze()
-            .astype(np.float32)
+            .real.astype(np.float32)
         )
 
         try:
