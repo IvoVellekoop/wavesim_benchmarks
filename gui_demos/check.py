@@ -1,5 +1,5 @@
 import time, cupy
-from gui_demos.common import RealtimeSim, PIXEL_SIZE
+from common import RealtimeSim, PIXEL_SIZE
 
 sim = RealtimeSim(True, 256)
 sim.circles = [[sim.size / 2, sim.size / 2]]

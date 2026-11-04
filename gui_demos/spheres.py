@@ -1,4 +1,4 @@
-﻿﻿"""
+﻿"""
 Real-time 2D scattering demo
 ============================
 Interactive GUI: a point source and circles (2D 'spheres') of a different refractive index can be dragged
@@ -220,7 +220,8 @@ def run_gui():
         def create_sim(self):
             use_gpu = self.backend_box.currentIndex() == 1
             self.sim = None
-            sim = RealtimeSim(use_gpu, 256 if use_gpu else 128)
+            # sim = RealtimeSim(use_gpu, 256 if use_gpu else 128)  # use_gpu, n_pixels
+            sim = RealtimeSim(use_gpu, 10 if use_gpu else 5)  # use_gpu, sim_size [trial]
             sim.n_sphere = self.s_sphere._get()
             sim.n_bg = self.s_bg._get()
             sim.radius = self.s_radius._get()

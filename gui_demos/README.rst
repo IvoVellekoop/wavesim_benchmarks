@@ -37,4 +37,3 @@ Remote - WSL terminal.
 * Time for Meep similar as above. Confirm what it is now first
 * Meep takes SUBSTANTIALLY longer to simulate. Implement suggestion about instead simulating just a small part of the domain that WaveSim is simulating and showing that box in the WaveSim plot (which should be allowed to be moved as well, similar to the source).
 * Code needs to be cleaned-up. The current version is really hard to track and understand. Needs to and can be simplified.
-* running `python gui_demos/spheres.py` gives an error: `SyntaxError: invalid non-printable character U+FEFF`. Some problem with the file encoding, or a BOM character(?). Need to fix.
