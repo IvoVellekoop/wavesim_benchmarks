@@ -24,135 +24,18 @@ import numpy as np
 from meep_sim import MEEP_PROCESSES, MeepClient, meep_grid_size, meep_parameters
 from common import (
     RealtimeSim,
-    WAVESIM_TARGET_PPW,
     choice_box,
     gpu_available,
-    wavelength_axis,
-    wavelength_colormap,
 )
 
 WL_LO, WL_HI, WL_STEPS = 0.4, 1.0, 1000  # wavelength slider range (um) and number of steps
-# CONVERGED = 1e-4  # relative residual below which WaveSim counts as converged
 SOURCE_GRAB = 0.15  # um, distance from the source within which a press grabs it
 
 
 def run_gui(use_meep: bool = True):
-    import os
-
-    # silence a harmless Qt warning triggered internally by pyqtgraph/PySide6
-    os.environ.setdefault("QT_LOGGING_RULES", "qt.core.qobject.connect=false")
-    from PySide6 import QtCore, QtGui, QtWidgets
-    import pyqtgraph as pg
-
-    pg.setConfigOptions(imageAxisOrder="col-major", antialias=True)
-
-    class View(pg.GraphicsLayoutWidget):
-        """Plot area that translates mouse events to simulation-pixel coordinates."""
-
-        def __init__(self, window, title):
-            super().__init__()
-            self.window = window
-            self.setMouseTracking(True)
-            self.axes = {side: wavelength_axis(pg, side, self._wavelength) for side in ("bottom", "left")}
-            self.plot = self.addPlot(enableMenu=False, axisItems=self.axes)
-            self.plot.hideButtons()
-            self.vb = self.plot.getViewBox()
-            self.vb.setAspectLocked(True)
-            self.vb.setMouseEnabled(False, False)
-            label_style = {"font-size": "13pt", "color": "#969696"}
-            self.plot.setTitle(title, size="16pt")
-            self.plot.setLabel("bottom", "x (wavelengths)", **label_style)
-            self.plot.setLabel("left", "y (wavelengths)", **label_style)
-            font = QtGui.QFont()
-            font.setPointSize(11)
-            for axis in self.axes.values():
-                axis.setTickFont(font)
-
-        def _wavelength(self):
-            sim = getattr(self.window, "sim", None)
-            return sim.wavelength if sim is not None else 0.5
-
-        def resizeEvent(self, ev):
-            super().resizeEvent(ev)
-            if not hasattr(self, "plot"):  # resize events can arrive during construction
-                return
-            self.plot.setMaximumSize(16777215, 16777215)
-            QtCore.QTimer.singleShot(0, self._fit_square)
-
-        def _fit_square(self, tries=3):
-            """Shrinks the plot until its view box is square, so the axes span exactly the image."""
-            self.ci.layout.activate()
-            w, h = self.vb.width(), self.vb.height()
-            if w > h:
-                self.plot.setMaximumWidth(self.plot.width() - (w - h))
-            elif h > w:
-                self.plot.setMaximumHeight(self.plot.height() - (h - w))
-            self.ci.layout.setAlignment(self.plot, QtCore.Qt.AlignCenter)
-            self.vb.setRange(xRange=self.vb.targetRange()[0], yRange=self.vb.targetRange()[1], padding=0)
-            if tries > 1 and abs(w - h) > 0.5:  # the first layout pass may not have settled yet
-                QtCore.QTimer.singleShot(50, lambda: self._fit_square(tries - 1))
-
-        def _pos(self, ev) -> tuple[float, float]:  # in micrometers
-            p = self.vb.mapSceneToView(self.mapToScene(ev.position().toPoint()))
-            return p.x(), p.y()
-
-        def mousePressEvent(self, ev):
-            if ev.button() == QtCore.Qt.LeftButton:
-                self.window.on_press(*self._pos(ev))
-
-        def mouseMoveEvent(self, ev):
-            self.window.on_move(*self._pos(ev))
-
-        def mouseReleaseEvent(self, ev):
-            self.window.on_release()
-
-    class FieldPanel:
-        """A field view with its colorbar and the cylinder/source overlay."""
-
-        def __init__(self, window, title):
-            self.view = View(window, title)
-            self.image = pg.ImageItem()
-            self.colormap_key = None
-            self.level = 0.0  # 0 means: take the color scale from the next frame
-            self.colorbar = pg.ColorBarItem(values=(0, 1), interactive=False, width=15)
-            self.outline = pg.PlotDataItem(pen=pg.mkPen("w", width=2))
-            self.marker = pg.ScatterPlotItem(size=12, pen=pg.mkPen("k"), symbol="x")
-            for item in (self.image, self.outline, self.marker):
-                self.view.vb.addItem(item)
-            self.colorbar.setImageItem(self.image, insert_in=self.view.plot)
-
-        def show(self, u, mode, phase, sim):
-            if mode == 0:
-                img = np.abs(u)
-            else:
-                img = (u * np.exp(-1j * phase)).real
-            peak = float(np.percentile(np.abs(img), 99.5)) + 1e-30
-            self.level = max(0.98 * self.level, peak) if self.level > 1e-20 else peak
-            lo = (
-                -1.0 if mode == 1 else 0.0
-            )  # the field is normalized to the color scale, so the colorbar spans 0..1 (-1..1)
-            img = np.clip(img / self.level, lo, 1.0)
-            key = (round(sim.wavelength, 3), mode == 1)
-            if key != self.colormap_key:  # the colors follow the wavelength
-                self.colormap_key = key
-                self.colorbar.setColorMap(wavelength_colormap(pg, sim.wavelength, signed=mode == 1))
-            rect = QtCore.QRectF(0, 0, sim.size, sim.size)  # the view is in micrometers
-            self.image.setImage(img.astype(np.float32), levels=(lo, 1.0), autoLevels=False, rect=rect)
-            self.colorbar.setLevels(values=(lo, 1.0))
-            for axis in self.view.axes.values():
-                axis.refresh()
-
-        def update_overlay(self, sim, pixel_size):
-            t = np.linspace(0, 2 * np.pi, 128)
-            cx, cy = sim.circles[0]
-            self.outline.setData(cx + sim.radius * np.cos(t), cy + sim.radius * np.sin(t))
-            sx, sy = sim.source_pixel
-            self.marker.setData([(sx + 0.5) * pixel_size], [(sy + 0.5) * pixel_size], brush=pg.mkBrush("r"))
-
-        def reset_view(self, sim):
-            self.view.vb.setRange(xRange=(0, sim.size), yRange=(0, sim.size), padding=0)
-            self.view.vb.disableAutoRange()
-            self.level = 0.0
+    # imported here so that Qt is only loaded when the GUI starts
+    from PySide6 import QtCore, QtWidgets
+    from gui_widgets import FieldPanel
 
     class Window(QtWidgets.QMainWindow):
         def __init__(self, use_meep):
@@ -298,9 +181,6 @@ def run_gui(use_meep: bool = True):
                 self.meep.reset_view(sim)
                 self.meep_stale = True
 
-        def inside_image(self, px, py):
-            return self.sim is not None and 0 <= px < self.sim.size and 0 <= py < self.sim.size
-
         def on_press(self, px, py):
             if self.sim is None:
                 return
@@ -350,10 +230,10 @@ def run_gui(use_meep: bool = True):
             if self.converged_time is None:
                 self.solve_time += elapsed
                 if sim.iterations >= sim.target_iterations:
-                    # if residual < CONVERGED:
                     self.converged_time = self.solve_time
-            title = "WaveSim: solving..." if self.converged_time is None else f"WaveSim: solved in {self.converged_time:.2f} s"
             if self.meep is not None:
+                solved = self.converged_time is not None
+                title = f"WaveSim: solved in {self.converged_time:.2f} s" if solved else "WaveSim: solving..."
                 self.wave.view.plot.setTitle(title, size="16pt")
             self.iters = int(np.clip(0.025 / max(per_iter, 1e-6), 1, 200))
 
@@ -361,7 +241,7 @@ def run_gui(use_meep: bool = True):
             if mode == 1:
                 self.phase = (self.phase + 0.15) % (2 * np.pi)
             self.wave.show(u, mode, self.phase, sim)
-            self.wave.update_overlay(sim, pixel_size=sim.pixel_size)
+            self.wave.update_overlay(sim)
             if self.meep is not None:
                 self.update_meep(sim, mode)
 
@@ -376,7 +256,7 @@ def run_gui(use_meep: bool = True):
             n_meep = meep_grid_size(sim)
             if self.meep_field is not None and self.meep_field.shape == (n_meep, n_meep):
                 self.meep.show(self.meep_field, mode, self.phase, sim)
-            self.meep.update_overlay(sim, pixel_size=sim.pixel_size)
+            self.meep.update_overlay(sim)
             if client.busy:
                 text = "Meep: solving..."
             elif self.meep_seconds is not None:

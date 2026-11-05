@@ -159,7 +159,7 @@ class RealtimeSim:
         self.source_pixel = (int(round(self.n / 4)), int(round(self.n / 2)))
         self.solver = None
         self.iterations = 0
-        self.ppd = 0.1 * self.size / self.wavelength
+        self.ppd = 2 * self.size / self.wavelength
         self.rebuild()
 
     def clamp(self, x: float, y: float) -> tuple[float, float]:

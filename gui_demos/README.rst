@@ -39,4 +39,4 @@ Remote - WSL terminal.
 * Time for WaveSim based on iterations required for ppd = twice through max size of domain. But this is probably not enough for this kind of a simulation. Need to modify.
 * Time for Meep similar as above. Confirm what it is now first
 * Meep takes SUBSTANTIALLY longer to simulate. Implement suggestion about instead simulating just a small part of the domain that WaveSim is simulating and showing that box in the WaveSim plot (which should be allowed to be moved as well, similar to the source).
-* Code needs to be cleaned-up. The current version is really hard to track and understand. Needs to and can be simplified.
+* Code clean-up: the field view and its colorbar/overlay (``View``, ``FieldPanel``) now live in ``gui_widgets.py`` and are used by ``cavity_simple.py``. ``cavity.py`` and ``spheres.py`` still contain their own copies and could be moved over as well.
