@@ -17,6 +17,7 @@ import wavesim_compare  # noqa: F401  (sets up the package before the solver imp
 from wavesim_compare.meep_solver import MeepSolver
 from wavesim_compare.source import Source
 
+
 def grid_size(p: dict) -> int:
     return int(round(p["size"] / p["pixel_size"]))
 
@@ -51,7 +52,6 @@ def solve(p: dict) -> np.ndarray:
         refractive_index_medium2=p["n_sphere"] + 1j * p["sphere_loss"],
         permittivity=permittivity(p),
         pseudo_propagation_distance=p["ppd"],
-        # pseudo_propagation_distance=0.2 * np.sqrt(2) * n * px / wl,  # twice the domain diagonal, in wavelengths
         periodic=(False, False, True),
         component=mp.Ez,  # the scalar Helmholtz equation corresponds to the TM polarization
     )

@@ -168,8 +168,6 @@ def run_gui(use_meep: bool = True):
             self.sliders = []
             self.phase = 0.0
             self.iters = 5
-            self.fps = 0.0
-            self.last_tick = time.perf_counter()
             self.solve_time = 0.0  # compute time since the last parameter change
             self.converged_time = None
 
@@ -180,9 +178,6 @@ def run_gui(use_meep: bool = True):
             self.meep_seconds = None
             self.meep_stale = True
             if use_meep:
-                self.meep_fps = 0.0
-                self.meep_last_tick = time.perf_counter()
-
                 self.meep = FieldPanel(self, "Meep (FDTD)")
                 self.meep_client = MeepClient(MEEP_PROCESSES)
 
@@ -357,12 +352,7 @@ def run_gui(use_meep: bool = True):
                 if sim.iterations >= sim.target_iterations:
                     # if residual < CONVERGED:
                     self.converged_time = self.solve_time
-            title = "WaveSim: solving..." if self.converged_time is None else f"WaveSim: {self.converged_time:.2f} s"
-            # title = "WaveSim"
-            # now = time.perf_counter()
-            # self.fps = 0.9 * self.fps + 0.1 / max(now - self.last_tick, 1e-6)
-            # self.last_tick = now
-            # title = f"WaveSim ({self.fps:.0f} FPS)"
+            title = "WaveSim: solving..." if self.converged_time is None else f"WaveSim: solved in {self.converged_time:.2f} s"
             if self.meep is not None:
                 self.wave.view.plot.setTitle(title, size="16pt")
             self.iters = int(np.clip(0.025 / max(per_iter, 1e-6), 1, 200))
@@ -389,20 +379,10 @@ def run_gui(use_meep: bool = True):
             self.meep.update_overlay(sim, pixel_size=sim.pixel_size)
             if client.busy:
                 text = "Meep: solving..."
+            elif self.meep_seconds is not None:
+                text = f"Meep: solved in {self.meep_seconds:.2f} s"
             else:
-                text = f"Meep: {self.meep_seconds:.2f} s" if self.meep_seconds is not None else "Meep"
-            #     # text = f"Meep: {self.meep_seconds:.2f} s" if self.meep_seconds is not None else "Meep"
-            #     # text = "Meep"
-
-            # if client.busy:
-            #     text = "Meep: solving..."
-            # else:
-
-            # now = time.perf_counter()
-            # self.meep_fps = 0.9 * self.meep_fps + 0.1 / max(now - self.meep_last_tick, 1e-6)
-            # self.meep_last_tick = now
-            # text = f"Meep (FDTD) ({self.meep_fps:.0f} FPS)"
-
+                text = "Meep"
             self.meep.view.plot.setTitle(text, size="16pt")
 
         def closeEvent(self, ev):

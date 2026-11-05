@@ -36,7 +36,6 @@ available and that ``DISPLAY`` or ``WAYLAND_DISPLAY`` is set in the VS Code
 Remote - WSL terminal.
 
 #TODO
-* Tried implementing FPS earlier but very low values for Meep. Need to debug and then add. For now, including time for simulation instead.
 * Time for WaveSim based on iterations required for ppd = twice through max size of domain. But this is probably not enough for this kind of a simulation. Need to modify.
 * Time for Meep similar as above. Confirm what it is now first
 * Meep takes SUBSTANTIALLY longer to simulate. Implement suggestion about instead simulating just a small part of the domain that WaveSim is simulating and showing that box in the WaveSim plot (which should be allowed to be moved as well, similar to the source).
