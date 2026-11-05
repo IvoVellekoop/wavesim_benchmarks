@@ -20,6 +20,7 @@ Then run either example from the repository root:
    python gui_demos/cavity.py
    python gui_demos/cavity_simple.py
    python gui_demos/cavity_simple.py --meep   # Meep side by side (needs meep, mpi4py and mpirun)
+   python gui_demos/cavity_inset.py           # WaveSim on the whole domain, Meep only on a movable box
 
 The examples select the CuPy backend automatically when a compatible CUDA
 installation is available and otherwise use the CPU backend.
@@ -35,8 +36,4 @@ not embedded in VS Code. If the window does not appear, check that WSLg is
 available and that ``DISPLAY`` or ``WAYLAND_DISPLAY`` is set in the VS Code
 Remote - WSL terminal.
 
-#TODO
-* Time for WaveSim based on iterations required for ppd = twice through max size of domain. But this is probably not enough for this kind of a simulation. Need to modify.
-* Time for Meep similar as above. Confirm what it is now first
-* Meep takes SUBSTANTIALLY longer to simulate. Implement suggestion about instead simulating just a small part of the domain that WaveSim is simulating and showing that box in the WaveSim plot (which should be allowed to be moved as well, similar to the source).
-* Code clean-up: the field view and its colorbar/overlay (``View``, ``FieldPanel``) now live in ``gui_widgets.py`` and are used by ``cavity_simple.py``. ``cavity.py`` and ``spheres.py`` still contain their own copies and could be moved over as well.
+Meep takes SUBSTANTIALLY longer to simulate. ``cavity_inset.py`` now solves only a square box with Meep (drawn as a draggable, resizable box in the WaveSim plot; minimum side ``MIN_BOX_WAVELENGTHS`` wavelengths, the pseudo-propagation distance scales with the box). The box must contain the source.

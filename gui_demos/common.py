@@ -195,7 +195,7 @@ class RealtimeSim:
         self.source_pixel = tuple(
             int(np.clip(round(position / self.pixel_size - 0.5), 0, self.n - 1)) for position in source_position
         )
-        self.ppd = 0.1 * self.size / self.wavelength
+        self.ppd = 2 * self.size / self.wavelength
         resolution_changed = previous_pixel_size != self.pixel_size
 
         self.circles = [list(self.clamp(*c)) for c in self.circles]

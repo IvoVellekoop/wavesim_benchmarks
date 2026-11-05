@@ -18,11 +18,16 @@ pg.setConfigOptions(imageAxisOrder="col-major", antialias=True)
 
 
 class View(pg.GraphicsLayoutWidget):
-    """Plot area that translates mouse events to simulation coordinates (micrometers)."""
+    """Plot area that translates mouse events to simulation coordinates (micrometers).
 
-    def __init__(self, window, title):
+    With ``forward_events`` the events that the window does not use (``window.on_press`` returned a falsy value)
+    also reach the graphics items, e.g. an ROI added to the view box.
+    """
+
+    def __init__(self, window, title, forward_events=False):
         super().__init__()
         self.window = window
+        self.forward_events = forward_events
         self.setMouseTracking(True)
         self.axes = {side: wavelength_axis(pg, side, self._wavelength) for side in ("bottom", "left")}
         self.plot = self.addPlot(enableMenu=False, axisItems=self.axes)
@@ -68,14 +73,19 @@ class View(pg.GraphicsLayoutWidget):
         return p.x(), p.y()
 
     def mousePressEvent(self, ev):
-        if ev.button() == QtCore.Qt.LeftButton:
-            self.window.on_press(*self._pos(ev))
+        used = ev.button() == QtCore.Qt.LeftButton and self.window.on_press(*self._pos(ev))
+        if self.forward_events and not used:
+            super().mousePressEvent(ev)
 
     def mouseMoveEvent(self, ev):
         self.window.on_move(*self._pos(ev))
+        if self.forward_events:
+            super().mouseMoveEvent(ev)
 
     def mouseReleaseEvent(self, ev):
         self.window.on_release()
+        if self.forward_events:
+            super().mouseReleaseEvent(ev)
 
 
 class FieldPanel:
@@ -84,8 +94,8 @@ class FieldPanel:
     ``rect`` is the shown square ``(x0, y0, side)`` in micrometers; it defaults to the whole simulation domain.
     """
 
-    def __init__(self, window, title):
-        self.view = View(window, title)
+    def __init__(self, window, title, forward_events=False):
+        self.view = View(window, title, forward_events)
         self.image = pg.ImageItem()
         self.colormap_key = None
         self.level = 0.0  # 0 means: take the color scale from the next frame

@@ -32,8 +32,8 @@ WL_LO, WL_HI, WL_STEPS = 0.4, 1.0, 1000  # wavelength slider range (um) and numb
 SOURCE_GRAB = 0.15  # um, distance from the source within which a press grabs it
 
 
-def run_gui(use_meep: bool = True):
-    # imported here so that Qt is only loaded when the GUI starts
+def make_window_class():
+    """Builds the main window class. Qt is imported here so that it is only loaded when the GUI starts."""
     from PySide6 import QtCore, QtWidgets
     from gui_widgets import FieldPanel
 
@@ -188,6 +188,7 @@ def run_gui(use_meep: bool = True):
             pixel_size = self.sim.pixel_size
             if (px - (sx + 0.5) * pixel_size) ** 2 + (py - (sy + 0.5) * pixel_size) ** 2 <= SOURCE_GRAB**2:
                 self.dragging = True
+                return True
 
         def on_release(self):
             # attenuate field to some % of its previous value to avoid a large initial residual when the source is moved
@@ -195,14 +196,15 @@ def run_gui(use_meep: bool = True):
                 self.sim.x = self.sim.domain.allocate(0.4 * self.sim.x.gather())
             self.dragging = False
 
+        def clamp_source(self, ix, iy):
+            """Limits a source pixel to the places where the source may be."""
+            n = self.sim.n
+            return min(max(ix, 0), n - 1), min(max(iy, 0), n - 1)
+
         def on_move(self, px, py):
             if self.dragging:
-                n = self.sim.n
                 pixel_size = self.sim.pixel_size
-                self.sim.source_pixel = (
-                    min(max(int(px / pixel_size), 0), n - 1),
-                    min(max(int(py / pixel_size), 0), n - 1),
-                )
+                self.sim.source_pixel = self.clamp_source(int(px / pixel_size), int(py / pixel_size))
                 self.pending.add("source")
 
         def apply_pending(self):
@@ -270,6 +272,13 @@ def run_gui(use_meep: bool = True):
                 self.meep_client.close()
             super().closeEvent(ev)
 
+    return Window
+
+
+def run_gui(use_meep: bool = True, make_class=make_window_class):
+    from PySide6 import QtCore, QtWidgets
+
+    Window = make_class()
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     window = Window(use_meep)
     window.show()
