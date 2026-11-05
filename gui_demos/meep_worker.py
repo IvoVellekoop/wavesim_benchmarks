@@ -17,15 +17,15 @@ import wavesim_compare  # noqa: F401  (sets up the package before the solver imp
 from wavesim_compare.meep_solver import MeepSolver
 from wavesim_compare.source import Source
 
-MEEP_PIXEL_SIZE = 0.04
-BOUNDARY_PIXELS = 32
+def grid_size(p: dict) -> int:
+    return int(round(p["size"] / p["pixel_size"]))
 
 
 def permittivity(p: dict) -> np.ndarray:
-    n = p["n"]
-    xs = (np.arange(n) + 0.5) * MEEP_PIXEL_SIZE
+    n = grid_size(p)
+    px = p["pixel_size"]
+    xs = (np.arange(n) + 0.5) * px
     # xs = np.arange(p["size"] + 0.1)
-    # n = int(round(p["size"] / MEEP_PIXEL_SIZE))
     gx, gy = np.meshgrid(xs, xs, indexing="ij")
     eps = np.full((n, n), p["n_bg"] ** 2, dtype=np.complex64)
     sphere_eps = (p["n_sphere"] + 1j * p["sphere_loss"]) ** 2
@@ -35,24 +35,23 @@ def permittivity(p: dict) -> np.ndarray:
 
 
 def solve(p: dict) -> np.ndarray:
-    ix, iy = p["source_pixel"]
     wl = p["wavelength"]  # MeepSolver expects lengths in units of the wavelength (resolution = wavelength / pixel_size)
-    px = MEEP_PIXEL_SIZE
-    print(f"Solving with Meep: n={p['n']}, wl={wl}, px={px}, source_pixel=({ix},{iy})", flush=True)
+    px = p["pixel_size"]
+    n = grid_size(p)
+    size = n * px
+    sx, sy = p["source_position"]
+    print(f"Solving with Meep: n={n}, wl={wl}, px={px}, source_position=({sx},{sy})", flush=True)
     solver = MeepSolver(
-        sim_size=(p["n"] * px,) * 2,
+        sim_size=(size,) * 2,
         wavelength=1.0,
         pixel_size=px,
-        source=Source(
-            type="point_source", position=[(p["n"] - ix) * px, (p["n"] - iy) * px, 0.0]
-        ),  # MeepSolver mirrors the position
-        # boundary_width=BOUNDARY_PIXELS * px,
+        source=Source(type="point_source", position=[size - sx, size - sy, 0.0]),  # MeepSolver mirrors the position
         medium="custom",
         refractive_index_medium1=p["n_bg"],
         refractive_index_medium2=p["n_sphere"] + 1j * p["sphere_loss"],
         permittivity=permittivity(p),
         pseudo_propagation_distance=p["ppd"],
-        # pseudo_propagation_distance=0.2 * np.sqrt(2) * p["n"] * MEEP_PIXEL_SIZE / wl,  # twice the domain diagonal, in wavelengths
+        # pseudo_propagation_distance=0.2 * np.sqrt(2) * n * px / wl,  # twice the domain diagonal, in wavelengths
         periodic=(False, False, True),
         component=mp.Ez,  # the scalar Helmholtz equation corresponds to the TM polarization
     )

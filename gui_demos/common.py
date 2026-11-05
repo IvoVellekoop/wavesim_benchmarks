@@ -24,8 +24,19 @@ class _HideGpuCopyWarning(logging.Filter):
 
 logging.getLogger("wavesim.engine.cupyarray").addFilter(_HideGpuCopyWarning())
 
-PIXEL_SIZE = 0.04  # um
-ALPHA = 0.9
+WAVESIM_TARGET_PPW = 6  # points per wavelength in the highest-index material
+
+
+def pixel_size_for_ppw(wavelength: float, target_ppw: float, n_bg: complex, n_sphere: complex) -> float:
+    """Returns the spacing needed for target_ppw points per wavelength in the highest-index material."""
+    max_index = max(abs(complex(n_bg)), abs(complex(n_sphere)))
+    if not np.isfinite(wavelength) or wavelength <= 0:
+        raise ValueError("wavelength must be finite and positive")
+    if not np.isfinite(target_ppw) or target_ppw <= 0:
+        raise ValueError("target_ppw must be finite and positive")
+    if not np.isfinite(max_index) or max_index <= 0:
+        raise ValueError("the refractive indices must have a finite, nonzero magnitude")
+    return wavelength / (target_ppw * max_index)
 
 
 def wavelength_rgb(wavelength_um: float) -> tuple[int, int, int]:
@@ -129,37 +140,37 @@ def gpu_available() -> bool:
 class RealtimeSim:
     """Continuously iterated 2D Helmholtz problem with circles in a homogeneous background.
 
-    Positions and radii are in um. The field is kept between edits, so the iteration restarts from the previous result.
+    Positions and radii are in um. The field is reused between edits when the grid spacing is unchanged.
     """
 
-    # def __init__(self, use_gpu: bool, n_pixels: int):
     def __init__(self, use_gpu: bool, size: float):
         self.use_gpu = use_gpu
-        # self.n = n_pixels
-        # self.size = n_pixels * PIXEL_SIZE
         self.size = size
-        self.n = int(round(self.size / PIXEL_SIZE))
         self.wavelength = 0.5
         self.n_bg = 1.0
         self.n_sphere = 1.5
         self.sphere_loss = 0.0  # imaginary part of the circle's refractive index
+        self.pixel_size = pixel_size_for_ppw(
+            self.wavelength, WAVESIM_TARGET_PPW, self.n_bg, complex(self.n_sphere, self.sphere_loss)
+        )
+        self.n = int(round(self.size / self.pixel_size))
         self.radius = 0.5
         self.circles: list[list[float]] = [[0.5 * self.size, 0.5 * self.size]]
-        # self.source_pixel = (n_pixels // 4, n_pixels // 2)
         self.source_pixel = (int(round(self.n / 4)), int(round(self.n / 2)))
         self.solver = None
         self.iterations = 0
-        self.ppd = 2 * np.sqrt(2) * self.size / self.wavelength
+        self.ppd = 0.1 * self.size / self.wavelength
         self.rebuild()
 
     def clamp(self, x: float, y: float) -> tuple[float, float]:
         """Keeps a circle away from the absorbing boundary (whose profile depends on the edge values)."""
-        lo = self.radius + 2 * PIXEL_SIZE
+        lo = self.radius + 2 * self.pixel_size
         hi = self.size - lo
         return float(np.clip(x, lo, hi)), float(np.clip(y, lo, hi))
 
     def _permittivity(self) -> np.ndarray:
-        xs = (np.arange(self.n) + 0.5) * PIXEL_SIZE
+        """Returns the permittivity of the domain."""
+        xs = (np.arange(self.n) + 0.5) * self.pixel_size
         gx, gy = np.meshgrid(xs, xs, indexing="ij")
         eps = np.full((self.n, self.n, 1), self.n_bg**2, dtype=np.complex64)
         sphere_eps = (self.n_sphere + 1j * self.sphere_loss) ** 2
@@ -172,14 +183,27 @@ class RealtimeSim:
         previous = None
         if self.solver is not None:
             previous = self.x.gather() * self.domain.post_scale
+        source_position = (
+            (self.source_pixel[0] + 0.5) * self.pixel_size,
+            (self.source_pixel[1] + 0.5) * self.pixel_size,
+        )
+        previous_pixel_size = self.pixel_size
+        self.pixel_size = pixel_size_for_ppw(
+            self.wavelength, WAVESIM_TARGET_PPW, self.n_bg, complex(self.n_sphere, self.sphere_loss)
+        )
+        self.n = int(round(self.size / self.pixel_size))
+        self.source_pixel = tuple(
+            int(np.clip(round(position / self.pixel_size - 0.5), 0, self.n - 1)) for position in source_position
+        )
+        self.ppd = 0.1 * self.size / self.wavelength
+        resolution_changed = previous_pixel_size != self.pixel_size
 
         self.circles = [list(self.clamp(*c)) for c in self.circles]
         source = self._make_source(*self.source_pixel)
-        # ppd = 2 * np.sqrt(2) * self.size / self.wavelength  # same as meep_worker.py
         self.solver = WaveSimSolver(
             sim_size=(self.size, self.size),
             wavelength=self.wavelength,
-            pixel_size=PIXEL_SIZE,
+            pixel_size=self.pixel_size,
             source=source,
             medium="custom",
             permittivity=self._permittivity(),
@@ -191,11 +215,12 @@ class RealtimeSim:
         self.target_iterations = int(np.ceil(self.ppd / self.solver.ppd_per_iter))
         self.domain = self.solver.domain
         self.tmp = self.domain.allocate(None)
-        if previous is not None and previous.shape == self.domain.full_shape:
+        if not resolution_changed and previous is not None and previous.shape == self.domain.full_shape:
             self.x = self.domain.allocate(previous / self.domain.post_scale)
         else:
             self.x = self.domain.allocate(0.0)
         self.source = self.solver.sources
+        self.iterations = 0
         self._update_norm()
 
     def move_circle(self, index: int, x: float, y: float):
@@ -210,7 +235,7 @@ class RealtimeSim:
     def _make_source(self, ix: int, iy: int):
         return Source(
             type="point_source",
-            position=[ix * PIXEL_SIZE, iy * PIXEL_SIZE, 0.0],
+            position=[(ix + 0.5) * self.pixel_size, (iy + 0.5) * self.pixel_size, 0.0],
         )
 
     def set_source(self, ix: int, iy: int):
@@ -220,7 +245,7 @@ class RealtimeSim:
         self.solver.source = source
         self.source = source.generate_source(
             wavelength=self.wavelength,
-            pixel_size=PIXEL_SIZE,
+            pixel_size=self.pixel_size,
             n_size=self.solver.medium.permittivity.shape,
             roi=self.solver.roi,
             backend=self.solver.backend,
@@ -246,7 +271,7 @@ class RealtimeSim:
                 source=self.source,
                 out=self.x,
                 tmp=self.tmp,
-                alpha=ALPHA,
+                alpha=0.9,
                 compute_norm2=(i == n - 1),
             )
         self.iterations += n

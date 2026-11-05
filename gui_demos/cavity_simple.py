@@ -21,15 +21,14 @@ from threading import Thread
 import numpy as np
 
 # shared simulation engine (this directory is on sys.path when run as a script)
-from meep_sim import MEEP_PROCESSES, MeepClient, meep_parameters
-from meep_worker import MEEP_PIXEL_SIZE
+from meep_sim import MEEP_PROCESSES, MeepClient, meep_grid_size, meep_parameters
 from common import (
     RealtimeSim,
+    WAVESIM_TARGET_PPW,
     choice_box,
     gpu_available,
     wavelength_axis,
     wavelength_colormap,
-    PIXEL_SIZE,
 )
 
 WL_LO, WL_HI, WL_STEPS = 0.4, 1.0, 1000  # wavelength slider range (um) and number of steps
@@ -159,7 +158,6 @@ def run_gui(use_meep: bool = True):
         def __init__(self, use_meep):
             super().__init__()
             self.setWindowTitle(
-                # "WaveSim vs Meep (%d MPI processes)" % MEEP_PROCESSES if use_meep else "WaveSim dielectric cylinder resonances"
                 "WaveSim vs Meep: Light scattering by a cylinder"
                 if use_meep
                 else "WaveSim: Light scattering by a cylinder"
@@ -289,8 +287,7 @@ def run_gui(use_meep: bool = True):
         def create_sim(self):
             use_gpu = self.backend_box.currentIndex() == 1
             self.sim = None
-            # sim = RealtimeSim(use_gpu, 257 if use_gpu else 129)  # use_gpu, n_pixels
-            sim = RealtimeSim(use_gpu, 10 if use_gpu else 5)  # use_gpu, sim_size [trial]
+            sim = RealtimeSim(use_gpu, 10 if use_gpu else 5)  # use_gpu, sim_size
             sim.circles = [[sim.size / 2, sim.size / 2]]
             sim.n_bg = 1.0
             sim.n_sphere = self.s_index._get()
@@ -313,18 +310,23 @@ def run_gui(use_meep: bool = True):
             if self.sim is None:
                 return
             sx, sy = self.sim.source_pixel
-            if (px - (sx + 0.5) * PIXEL_SIZE) ** 2 + (py - (sy + 0.5) * PIXEL_SIZE) ** 2 <= SOURCE_GRAB**2:
+            pixel_size = self.sim.pixel_size
+            if (px - (sx + 0.5) * pixel_size) ** 2 + (py - (sy + 0.5) * pixel_size) ** 2 <= SOURCE_GRAB**2:
                 self.dragging = True
 
         def on_release(self):
+            # attenuate field to some % of its previous value to avoid a large initial residual when the source is moved
+            if self.dragging and self.sim is not None:
+                self.sim.x = self.sim.domain.allocate(0.4 * self.sim.x.gather())
             self.dragging = False
 
         def on_move(self, px, py):
             if self.dragging:
                 n = self.sim.n
+                pixel_size = self.sim.pixel_size
                 self.sim.source_pixel = (
-                    min(max(int(px / PIXEL_SIZE), 0), n - 1),
-                    min(max(int(py / PIXEL_SIZE), 0), n - 1),
+                    min(max(int(px / pixel_size), 0), n - 1),
+                    min(max(int(py / pixel_size), 0), n - 1),
                 )
                 self.pending.add("source")
 
@@ -369,7 +371,7 @@ def run_gui(use_meep: bool = True):
             if mode == 1:
                 self.phase = (self.phase + 0.15) % (2 * np.pi)
             self.wave.show(u, mode, self.phase, sim)
-            self.wave.update_overlay(sim, pixel_size=PIXEL_SIZE)
+            self.wave.update_overlay(sim, pixel_size=sim.pixel_size)
             if self.meep is not None:
                 self.update_meep(sim, mode)
 
@@ -381,9 +383,10 @@ def run_gui(use_meep: bool = True):
             result = client.poll()
             if result is not None:
                 self.meep_field, self.meep_seconds = result
-            if self.meep_field is not None and self.meep_field.shape == (sim.n, sim.n):
+            n_meep = meep_grid_size(sim)
+            if self.meep_field is not None and self.meep_field.shape == (n_meep, n_meep):
                 self.meep.show(self.meep_field, mode, self.phase, sim)
-            self.meep.update_overlay(sim, pixel_size=MEEP_PIXEL_SIZE)
+            self.meep.update_overlay(sim, pixel_size=sim.pixel_size)
             if client.busy:
                 text = "Meep: solving..."
             else:

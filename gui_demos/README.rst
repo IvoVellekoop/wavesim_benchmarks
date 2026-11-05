@@ -24,14 +24,18 @@ Then run either example from the repository root:
 The examples select the CuPy backend automatically when a compatible CUDA
 installation is available and otherwise use the CPU backend.
 
+Grid spacing is selected from points per wavelength using the largest absolute
+complex refractive index in the simulation. The targets are configured
+independently with ``WAVESIM_TARGET_PPW`` in ``common.py`` (default 8) and
+``MEEP_TARGET_PPW`` in ``meep_sim.py`` (default 20). Geometry and source
+positions remain in micrometers.
+
 On WSL, the window is opened separately on the Windows desktop via WSLg; it is
 not embedded in VS Code. If the window does not appear, check that WSLg is
 available and that ``DISPLAY`` or ``WAYLAND_DISPLAY`` is set in the VS Code
 Remote - WSL terminal.
 
 #TODO
-* Code only works for the same ppw for both WaveSim and Meep right now. Need to add a way to specify different ppw for each.
-   ** Running trial with input to RealTimeSim the sim_size instead of n_pixels.
 * Tried implementing FPS earlier but very low values for Meep. Need to debug and then add. For now, including time for simulation instead.
 * Time for WaveSim based on iterations required for ppd = twice through max size of domain. But this is probably not enough for this kind of a simulation. Need to modify.
 * Time for Meep similar as above. Confirm what it is now first

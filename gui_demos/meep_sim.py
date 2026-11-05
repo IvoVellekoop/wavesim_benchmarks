@@ -1,29 +1,41 @@
 """Runs the Meep comparison solver in a separate MPI job for the real-time GUIs (see meep_worker.py)."""
 
+import sys
 import json
 import subprocess
-import sys
+import numpy as np
 from pathlib import Path
 from threading import Thread
 
-import numpy as np
+from common import pixel_size_for_ppw
 
-MEEP_PROCESSES = 6
+MEEP_PROCESSES = 4
+MEEP_TARGET_PPW = 20  # points per wavelength in the highest-index material
 WORKER = Path(__file__).with_name("meep_worker.py")
+
+
+def meep_pixel_size(sim) -> float:
+    return pixel_size_for_ppw(sim.wavelength, MEEP_TARGET_PPW, sim.n_bg, complex(sim.n_sphere, sim.sphere_loss))
+
+
+def meep_grid_size(sim) -> int:
+    return int(round(sim.size / meep_pixel_size(sim)))
 
 
 def meep_parameters(sim) -> dict:
     """The problem definition shared with WaveSim, taken from a RealtimeSim."""
+    sx, sy = sim.source_pixel
+    px = meep_pixel_size(sim)
     return {
-        "n": sim.n,
         "size": sim.size,
+        "pixel_size": px,
         "n_bg": sim.n_bg,
         "n_sphere": sim.n_sphere,
         "sphere_loss": sim.sphere_loss,
         "radius": sim.radius,
         "circles": [list(c) for c in sim.circles],
         "wavelength": sim.wavelength,
-        "source_pixel": list(sim.source_pixel),
+        "source_position": [(sx + 0.5) * sim.pixel_size, (sy + 0.5) * sim.pixel_size],
         "ppd": sim.ppd,
     }
 

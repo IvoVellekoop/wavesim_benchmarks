@@ -30,7 +30,6 @@ from common import (
     gpu_available,
     wavelength_axis,
     wavelength_colormap,
-    PIXEL_SIZE,
 )
 
 WL_LO, WL_HI, WL_STEPS = 0.4, 1.0, 1000  # wavelength slider range (um) and number of steps
@@ -308,7 +307,7 @@ def run_gui():
             for slider in self.sliders:  # the slider grid does not contain every default exactly
                 setattr(sim, slider._attr, slider._default)
             self.lock_box.setChecked(False)
-            sim.source_pixel = (sim.n // 2 + int(0.5 * sim.radius / PIXEL_SIZE), sim.n // 2)
+            sim.source_pixel = (sim.n // 2 + int(0.5 * sim.radius / sim.pixel_size), sim.n // 2)
             self.pending.add("rebuild")
 
         def create_sim(self):
@@ -322,7 +321,7 @@ def run_gui():
             sim.sphere_loss = self.s_loss._get()
             sim.radius = self.s_radius._get()
             sim.wavelength = self.s_wl._get()
-            sim.source_pixel = (sim.n // 2 + int(0.5 * sim.radius / PIXEL_SIZE), sim.n // 2)
+            sim.source_pixel = (sim.n // 2 + int(0.5 * sim.radius / sim.pixel_size), sim.n // 2)
             sim.rebuild()
             self.sim = sim
             self.view.vb.setRange(xRange=(0, sim.size), yRange=(0, sim.size), padding=0)
@@ -340,7 +339,8 @@ def run_gui():
             if self.locked or self.sim is None:
                 return
             sx, sy = self.sim.source_pixel
-            if (px - (sx + 0.5) * PIXEL_SIZE) ** 2 + (py - (sy + 0.5) * PIXEL_SIZE) ** 2 <= SOURCE_GRAB**2:
+            pixel_size = self.sim.pixel_size
+            if (px - (sx + 0.5) * pixel_size) ** 2 + (py - (sy + 0.5) * pixel_size) ** 2 <= SOURCE_GRAB**2:
                 self.dragging = True
 
         def on_release(self):
@@ -349,9 +349,10 @@ def run_gui():
         def on_move(self, px, py):
             if self.dragging and not self.locked:
                 n = self.sim.n
+                pixel_size = self.sim.pixel_size
                 self.sim.source_pixel = (
-                    min(max(int(px / PIXEL_SIZE), 0), n - 1),
-                    min(max(int(py / PIXEL_SIZE), 0), n - 1),
+                    min(max(int(px / pixel_size), 0), n - 1),
+                    min(max(int(py / pixel_size), 0), n - 1),
                 )
                 self.pending.add("source")
 
@@ -411,7 +412,7 @@ def run_gui():
         def update_energy(self, u):
             """Field energy inside the cylinder for a unit source; peaks at resonances."""
             sim = self.sim
-            xs = (np.arange(sim.n) + 0.5) * PIXEL_SIZE
+            xs = (np.arange(sim.n) + 0.5) * sim.pixel_size
             gx, gy = np.meshgrid(xs, xs, indexing="ij")
             cx, cy = sim.circles[0]
             inside = (gx - cx) ** 2 + (gy - cy) ** 2 <= sim.radius**2
@@ -426,7 +427,9 @@ def run_gui():
             self.outline.setData(cx + sim.radius * np.cos(t), cy + sim.radius * np.sin(t))
             sx, sy = sim.source_pixel
             self.marker.setData(
-                [(sx + 0.5) * PIXEL_SIZE], [(sy + 0.5) * PIXEL_SIZE], brush=pg.mkBrush("y" if self.locked else "r")
+                [(sx + 0.5) * sim.pixel_size],
+                [(sy + 0.5) * sim.pixel_size],
+                brush=pg.mkBrush("y" if self.locked else "r"),
             )
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)

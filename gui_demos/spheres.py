@@ -26,7 +26,6 @@ from common import (
     gpu_available,
     wavelength_axis,
     wavelength_colormap,
-    PIXEL_SIZE,
 )
 
 SOURCE_GRAB = 0.15  # um, distance from the source within which a press grabs it
@@ -245,7 +244,8 @@ def run_gui():
 
         def hit_source(self, x, y):
             sx, sy = self.sim.source_pixel
-            return (x - (sx + 0.5) * PIXEL_SIZE) ** 2 + (y - (sy + 0.5) * PIXEL_SIZE) ** 2 <= SOURCE_GRAB**2
+            pixel_size = self.sim.pixel_size
+            return (x - (sx + 0.5) * pixel_size) ** 2 + (y - (sy + 0.5) * pixel_size) ** 2 <= SOURCE_GRAB**2
 
         def on_press(self, x, y, button):
             i = self.hit(x, y)
@@ -268,9 +268,10 @@ def run_gui():
                 self.pending.add("move")
             elif self.drag_source:
                 n = self.sim.n
+                pixel_size = self.sim.pixel_size
                 self.sim.source_pixel = (
-                    min(max(int(x / PIXEL_SIZE), 0), n - 1),
-                    min(max(int(y / PIXEL_SIZE), 0), n - 1),
+                    min(max(int(x / pixel_size), 0), n - 1),
+                    min(max(int(y / pixel_size), 0), n - 1),
                 )
                 self.pending.add("source")
 
@@ -337,7 +338,7 @@ def run_gui():
                 ys += list(cy + sim.radius * np.sin(t)) + [np.nan]
             self.outline.setData(np.array(xs), np.array(ys))
             sx, sy = sim.source_pixel
-            self.marker.setData([(sx + 0.5) * PIXEL_SIZE], [(sy + 0.5) * PIXEL_SIZE])
+            self.marker.setData([(sx + 0.5) * sim.pixel_size], [(sy + 0.5) * sim.pixel_size])
 
     app = QtWidgets.QApplication.instance() or QtWidgets.QApplication(sys.argv)
     window = Window()
