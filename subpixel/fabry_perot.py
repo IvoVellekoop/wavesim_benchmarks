@@ -88,11 +88,3 @@ def electric_field_distribution(
     funclist = [_region_1, _region_2, _region_3]
 
     return np.piecewise(x.astype(complex), condlist, funclist), r, t
-
-
-def scale_to_reference(field: np.ndarray, reference: np.ndarray) -> np.ndarray:
-    """Scale a computed field by its least-squares complex coefficient."""
-    field64 = np.asarray(field, dtype=np.complex128)
-    reference64 = np.asarray(reference, dtype=np.complex128)
-    scale = np.vdot(field64, reference64) / np.vdot(field64, field64).real
-    return field64 * scale

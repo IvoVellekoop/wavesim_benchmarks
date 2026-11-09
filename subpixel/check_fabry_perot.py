@@ -6,7 +6,8 @@ Compare Fabry-Perot thin film propagation model with a WaveSim simulation
 import numpy as np
 import matplotlib.pyplot as plt
 
-from fabry_perot import electric_field_distribution, scale_to_reference
+from fabry_perot import electric_field_distribution
+from utilities import computed_r_t, run_wavesim_simulation, scale_to_reference
 from wavesim_compare import Source
 from wavesim_compare.wavesim_solver import WaveSimSolver
 from wavesim_compare.utilities import relative_error
@@ -44,42 +45,13 @@ E_analytical, r_analytical, t_analytical = electric_field_distribution(
 )
 
 # get electric field distribution from the WaveSim simulation
-source = Source(
-    type="point_source",
-    position=[0, 0, 0],  # source top left position in (x, y, z) in micrometer (μm)
-)
-pseudo_propagation_distance = 2 * sim_size / wavelength  # pseudo-propagation distance in wavelengths
-periodic = (False, True, True)  # whether to use periodic boundary conditions in (x, y, z) directions
-
-# get the electric field distribution from the WaveSim simulation for the background medium
-E_bg = WaveSimSolver(
-    sim_size=[sim_size],
+E_bg, E_wavesim = run_wavesim_simulation(
+    sim_size=sim_size,
     wavelength=wavelength,
     pixel_size=pixel_size,
-    source=source,
-    # boundary_width=100 * wavelength,
-    medium="homogeneous",
     refractive_index_medium1=n_bg,
-    pseudo_propagation_distance=pseudo_propagation_distance,
-    periodic=periodic,
-).simulate()["u"]
-
-# get the electric field distribution from the WaveSim simulation
-E_wavesim = WaveSimSolver(
-    sim_size=[sim_size],
-    wavelength=wavelength,
-    pixel_size=pixel_size,
-    source=source,
-    # boundary_width=100 * wavelength,
     permittivity=permittivity,
-    pseudo_propagation_distance=pseudo_propagation_distance,
-    periodic=periodic,
-).simulate()["u"]
-
-# # In WaveSim, the input for the source is the source distribution (S), not the current density (J). They are related by S = i omega mu_0 J. So the output needs to be scaled.
-# omega = 2 * np.pi * 3e8 / (wavelength * 1e6)  # angular frequency in rad/s
-# mu_0 = 4 * np.pi * 1e-7  # permeability of free space in H/m
-# E_wavesim = E_wavesim / (1j * omega * mu_0)  # scale the output to get the electric field distribution
+)
 
 # Normalize E_wavesim to have the same maximum amplitude as E_analytical
 E_wavesim_scaled = scale_to_reference(E_wavesim, E_analytical)
@@ -88,12 +60,7 @@ print(f"Relative error between analytical and WaveSim simulation: {relative_erro
 # Compare the computed r and t with the analytical r and t
 idx_start = 0
 idx_end = -1
-r_computed = (E_wavesim[idx_start] - E_bg[idx_start]) / E_bg[
-    idx_start
-]  # reflection coefficient is the ratio of the reflected field to the incident field
-t_computed = (
-    E_wavesim[idx_end] / E_bg[idx_end]
-)  # transmission coefficient is the ratio of the transmitted field to the incident field
+r_computed, t_computed = computed_r_t(E_bg, E_wavesim_scaled, idx_start=idx_start, idx_end=idx_end)
 
 # computed the analytical r and t with a phase correction factor
 k_bg = 2 * np.pi * n_bg / wavelength  # wavenumber in the background medium
