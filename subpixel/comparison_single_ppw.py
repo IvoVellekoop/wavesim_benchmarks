@@ -17,24 +17,18 @@ from fabry_perot import electric_field_distribution
 from preprocessing import preprocess_permittivity
 from utilities import computed_r_t, run_wavesim_simulation, scale_to_reference
 from wavesim_compare.utilities import relative_error
+from sim_params import (
+    SIM_SIZE,
+    WAVELENGTH,
+    PIXEL_SIZE,
+    N_BG,
+    N_FILM,
+    FILM_START,
+    FILM_END,
+    k_bg,
+)
 
 plot_field = False  # set to True to plot the electric field distribution and the difference between the WaveSim simulation and the analytical solution
-
-# define common simulation parameters
-sim_size = 100  # size of the simulation domain in wavelengths
-wavelength = 0.5  # wavelength of light in vacuum
-n_bg = 1.0  # refractive index of the background medium
-n_film = 1.5  # refractive index of the thin film
-film_start = 40.312
-film_end = 45.587
-film_thickness = film_end - film_start  # thickness of the thin film
-
-ppw = 4
-assert ppw >= 2 * np.max(
-    np.abs([n_bg, n_film])
-), "ppw must be at least 2 times the maximum refractive index to satisfy the Nyquist criterion"
-print(f"ppw: {ppw}")
-pixel_size = wavelength / ppw  # pixel size in wavelengths
 
 # sim_size = 5.0
 # wavelength = 1.0
@@ -44,11 +38,11 @@ pixel_size = wavelength / ppw  # pixel size in wavelengths
 # film_start = 2.125
 # film_end = 3.75
 
-x = np.arange(0, sim_size, pixel_size)  # grid points in wavelengths
+x = np.arange(0, SIM_SIZE, PIXEL_SIZE)  # grid points in wavelengths
 
 # analytical solution
 E_analytical, r_analytical, t_analytical = electric_field_distribution(
-    x, wavelength, n_bg, n_film, film_start, film_end
+    x, WAVELENGTH, N_BG, N_FILM, FILM_START, FILM_END
 )
 
 methods = ["staircase", "subpixel_average", "high_resolution"]
@@ -61,25 +55,25 @@ t_computed = {}
 for method in methods:
     # Preprocess the permittivity
     permittivity, pixel_size_h = preprocess_permittivity(
-        method, sim_size, pixel_size, wavelength, n_bg, n_film, film_start, film_end
+        method, SIM_SIZE, PIXEL_SIZE, WAVELENGTH, N_BG, N_FILM, FILM_START, FILM_END
     )
 
     # For the high resolution method, we need to rerun the analytical solution
-    if pixel_size_h != pixel_size:
-        x_h = np.arange(0, sim_size, pixel_size_h)  # update grid points in wavelengths
+    if pixel_size_h != PIXEL_SIZE:
+        x_h = np.arange(0, SIM_SIZE, pixel_size_h)  # update grid points in wavelengths
         E_analytical_h, r_analytical_h, t_analytical_h = electric_field_distribution(
-            x_h, wavelength, n_bg, n_film, film_start, film_end
+            x_h, WAVELENGTH, N_BG, N_FILM, FILM_START, FILM_END
         )
     if method == "high_resolution":
         pixel_size_to_use = pixel_size_h
     else:
-        pixel_size_to_use = pixel_size
+        pixel_size_to_use = PIXEL_SIZE
 
     print(f"Method: {method}, pixel size: {pixel_size_to_use:.4f}, number of grid points: {len(permittivity)}")
 
     # Run the WaveSim simulation
     E_bg, E_film = run_wavesim_simulation(
-        sim_size, wavelength, pixel_size_to_use, refractive_index_medium1=n_bg, permittivity=permittivity
+        SIM_SIZE, WAVELENGTH, pixel_size_to_use, refractive_index_medium1=N_BG, permittivity=permittivity
     )
 
     E_simulations[method] = (E_bg, E_film)
@@ -88,16 +82,12 @@ for method in methods:
     r_computed[method], t_computed[method] = computed_r_t(E_bg, E_film, idx_start, idx_end)
     print("-" * 100)
 
-# compute the analytical r and t with a phase correction factor
-k_bg = 2 * np.pi * n_bg / wavelength  # wavenumber in the background medium
-k_film = 2 * np.pi * n_film / wavelength  # wavenumber in the thin film
-
-r_analytical *= np.exp(-2j * k_bg * (x[idx_start] - film_start))  # phase correction for the reflected wave
-t_analytical *= np.exp(-1j * k_bg * (film_end - x[idx_end]))  # phase correction for the transmitted wave
+r_analytical *= np.exp(-2j * k_bg * (x[idx_start] - FILM_START))  # phase correction for the reflected wave
+t_analytical *= np.exp(-1j * k_bg * (FILM_END - x[idx_end]))  # phase correction for the transmitted wave
 
 if "high_resolution" in methods:
-    r_analytical_h *= np.exp(-2j * k_bg * (x_h[idx_start] - film_start))  # phase correction for the reflected wave
-    t_analytical_h *= np.exp(-1j * k_bg * (film_end - x_h[idx_end]))  # phase correction for the transmitted wave
+    r_analytical_h *= np.exp(-2j * k_bg * (x_h[idx_start] - FILM_START))  # phase correction for the reflected wave
+    t_analytical_h *= np.exp(-1j * k_bg * (FILM_END - x_h[idx_end]))  # phase correction for the transmitted wave
 
 # Compare the analytical solution(s) with the WaveSim simulations and plot
 

@@ -87,6 +87,10 @@ def preprocess_permittivity(
             pixel_size = wavelength / ppw
             num_voxels = int(np.ceil(sim_size / pixel_size))
             x_left = np.arange(num_voxels) * pixel_size  # left edge of each voxel
+        # ppw *= 10  # over sample the permittivity
+        # ppw = 200
+        pixel_size = wavelength / ppw
+        num_voxels = int(np.ceil(sim_size / pixel_size))
         x = (np.arange(num_voxels) + 0.5) * pixel_size  # voxel centres in micrometers
         x_left = x - pixel_size / 2  # left edge of each voxel
         method = "staircase"  # use the staircase method for the high resolution permittivity
