@@ -95,18 +95,35 @@ for ppw in ppw_range:
     t_ref *= np.exp(-1j * k_bg * (FILM_END - x[idx_end]))  # phase correction for the transmitted wave
 
     for eps_averaging in meep_eps_averaging:
+        # Preprocess the permittivity
+        permittivity, _ = preprocess_permittivity(
+            "staircase", SIM_SIZE, pixel_size, WAVELENGTH, N_BG, N_FILM, FILM_START, FILM_END
+        )
+
         # Run the Meep simulation
         with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-            E_bg, E_tot = run_meep_simulation(
+            E_bg_meep, E_tot_meep = run_meep_simulation(
                 SIM_SIZE,
                 WAVELENGTH,
                 pixel_size,
-                refractive_index_medium1=N_BG,
-                refractive_index_medium2=N_FILM,
-                film_start=FILM_START,
-                film_end=FILM_END,
-                eps_averaging=eps_averaging,
+                N_BG,
+                N_FILM,
+                permittivity,
+                eps_averaging,
+                FILM_START,
+                FILM_END,
             )
+
+        r_meep, t_meep = computed_r_t(E_bg_meep, E_tot_meep, idx_start, idx_end)
+
+        # Compare the analytical solution(s) with the Meep simulations
+
+        # Normalize the Meep simulation to have the same maximum amplitude as the analytical solution
+        E_tot_meep_scaled = scale_to_reference(E_tot_meep, E_ref)
+        re_meep = relative_error(E_tot_meep_scaled, E_ref)
+
+        log_data = f"eps_averaging {eps_averaging}; ppw {ppw}; relative_error {re_meep:.2e}; r_error {np.abs(r_meep - r_ref):.2e}; t_error {np.abs(t_meep - t_ref):.2e}; r_ref {r_ref:.4f}; r {r_meep:.4f}; t_ref {t_ref:.4f}; t {t_meep:.4f}\n"
+        save_log(f"{FILENAME}_meep_eps_averaging_{eps_averaging}", log_data)
 
     for method in methods:
         # Preprocess the permittivity

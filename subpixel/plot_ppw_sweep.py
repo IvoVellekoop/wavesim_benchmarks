@@ -1,7 +1,7 @@
 """
 Plotting code
 =============
-Load the 4 logs (high resolution, staircase, subpixel average, bruggeman) and plot the relative error as a function of ppw
+Load 6 logs (meep with and without subpixel smoothing, high resolution, staircase, subpixel average, bruggeman) and plot the relative error as a function of ppw
 """
 
 import matplotlib.pyplot as plt
@@ -12,11 +12,25 @@ font = {"family": "sans-serif", "serif": ["Arial"], "size": 8}
 rc("font", **font)
 rcParams["mathtext.fontset"] = "cm"
 
+methods = [
+    "meep_eps_averaging_True",
+    "meep_eps_averaging_False",
+    "staircase",
+    "subpixel_average",
+    "bruggeman",
+    "high_resolution",
+]
+labels = [
+    "Meep (subpixel smoothing)",
+    "Meep (no subpixel smoothing)",
+    "Staircase",
+    "Subpixel Average",
+    "Bruggeman",
+    "High Resolution",
+]
 
-methods = ["staircase", "subpixel_average", "bruggeman", "high_resolution"]
-labels = ["Staircase", "Subpixel Average", "Bruggeman", "High Resolution"]
-colors = ["#4477AA", "#AA3377", "#228833", "#EE6677"]
-markers = ["s", "*", "o", "X"]
+colors = ["#332288", "#44AA99", "#CC6677", "#AA4499", "#882255", "#DDCC77"]
+markers = ["v", "^", "+", "x", ".", "*"]
 
 logs = []
 for method in methods:
@@ -46,7 +60,7 @@ for i, (method, log) in enumerate(zip(methods, logs)):
 
 plt.xlabel("Points per wavelength")
 plt.ylabel("Relative Error")
-plt.legend()
+plt.legend(framealpha=0.5)
 plt.grid(axis="x", which="major", linestyle="--", linewidth=0.5)
 plt.grid(axis="x", which="minor", linestyle=":", linewidth=0.3)
 plt.grid(axis="y", which="major", linestyle="--", linewidth=0.5)

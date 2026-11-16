@@ -8,10 +8,24 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams
 
-methods = ["staircase", "subpixel_average", "bruggeman", "high_resolution"]
-labels = ["Staircase", "Subpixel Average", "Bruggeman", "High Resolution"]
-colors = ["#4477AA", "#AA3377", "#228833", "#EE6677"]
-markers = ["s", "*", "o", "X"]
+methods = [
+    "meep_eps_averaging_True",
+    "meep_eps_averaging_False",
+    "staircase",
+    "subpixel_average",
+    "bruggeman",
+    "high_resolution",
+]
+labels = [
+    "Meep (subpixel smoothing)",
+    "Meep (no subpixel smoothing)",
+    "Staircase",
+    "Subpixel Average",
+    "Bruggeman",
+    "High Resolution",
+]
+colors = ["#332288", "#44AA99", "#CC6677", "#AA4499", "#882255", "#DDCC77"]
+markers = ["v", "^", "+", "x", ".", "*"]
 logs_dir = Path(__file__).resolve().parent.parent / "logs"
 
 files_by_configuration = defaultdict(dict)

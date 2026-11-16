@@ -14,7 +14,7 @@ Preprocess the permittivity array using 3 different strategies that we want to c
 1, 5 and 6 already implemented. 4 will be implemented at a later stage. 2 and 3 are the main focus of this project and will be implemented in this file.
 
 2 also implemented now.
-#TODO: Implement 3
+3 implemented (Bruggeman's model). Maxwell-Garnett is only valid when the volume fraction of the inclusion is small.
 """
 
 import numpy as np
