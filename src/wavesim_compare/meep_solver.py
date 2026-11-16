@@ -72,6 +72,7 @@ class MeepSolver(Solver):
         pseudo_propagation_distance: float | None = None,
         periodic: tuple[bool, bool, bool] | None = None,
         single_process: bool = False,
+        eps_averaging: bool = True,
         _mpi_worker: bool = False,
         **kwargs,
     ):
@@ -112,6 +113,7 @@ class MeepSolver(Solver):
             "permittivity": permittivity,
             "pseudo_propagation_distance": pseudo_propagation_distance,
             "periodic": periodic,
+            "eps_averaging": eps_averaging,
             **kwargs,
         }
         self.geometry: list = [None]
@@ -141,6 +143,7 @@ class MeepSolver(Solver):
 
         self.resolution = self.wavelength / self.pixel_size
         self.periodic = periodic
+        self.eps_averaging = eps_averaging
         self.k_point = (
             False  # default k-point for non-periodic simulations; will be updated if periodicity is specified
         )
@@ -268,6 +271,19 @@ class MeepSolver(Solver):
                         ),
                     )
                 ]
+            elif self.medium == "fabry_perot":
+                assert self.dimensions == 1, "Fabry-Perot medium is only implemented for 1D simulations"
+                assert (
+                    self.film_start is not None and self.film_end is not None
+                ), "For a Fabry-Perot medium, input the start and end positions of the thin film (film_start and film_end)"
+                thickness = self.film_end - self.film_start
+                self.geometry = [
+                    mp.Block(
+                        size=(mp.inf, mp.inf, thickness),
+                        center=mp.Vector3(z=(-self.sim_size / 2 + self.film_start + thickness / 2)),
+                        material=mp.Medium(index=self.refractive_index_medium2),
+                    )
+                ]
 
     def setup_simulation(self):
         """Create the Meep simulation and its source objects."""
@@ -284,6 +300,7 @@ class MeepSolver(Solver):
             resolution=self.resolution,
             geometry=self.geometry,
             sources=sources,
+            eps_averaging=self.eps_averaging,
             dimensions=self.dimensions,
             boundary_layers=self.boundary_layers,
             force_complex_fields=True,
