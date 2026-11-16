@@ -67,21 +67,13 @@ def run_meep_simulation(
     refractive_index_medium2,
     permittivity=None,
     eps_averaging=True,
+    film_start=None,
+    film_end=None,
 ) -> tuple[np.ndarray, np.ndarray]:
     """Run two Meep simulations: one for the background medium and one for the thin film structure."""
     from wavesim_compare.meep_solver import MeepSolver
-    import meep as mp
 
     pseudo_propagation_distance = 2 * sim_size / wavelength  # pseudo-propagation distance in wavelengths
-
-    # def material_function(x):
-    #     """Define the material function for the thin film structure."""
-    #     if film_start <= x <= film_end:
-    #         return mp.Medium(epsilon=refractive_index_medium2**2)
-    #     else:
-    #         return mp.Medium(epsilon=refractive_index_medium1**2)
-
-    # material_function.do_averaging = eps_averaging  # set the averaging attribute for subpixel smoothing
 
     # Run the Meep simulation for the background medium
     E_bg = MeepSolver(
@@ -103,15 +95,15 @@ def run_meep_simulation(
         wavelength=wavelength,
         pixel_size=pixel_size,
         source=source,
-        # medium="material_function",
-        # material_function=material_function,
+        medium="fabry_perot",
         refractive_index_medium1=refractive_index_medium1,
         refractive_index_medium2=refractive_index_medium2,
         permittivity=permittivity,
         pseudo_propagation_distance=pseudo_propagation_distance,
         periodic=periodic,
-        # single_process=True,  # set to True to avoid issues with multiprocessing in Meep
         eps_averaging=eps_averaging,
+        film_start=film_start,
+        film_end=film_end,
     ).simulate()["u"]
 
     return E_bg, E_tot
