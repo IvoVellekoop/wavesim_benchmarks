@@ -568,6 +568,24 @@ class MeepSolver(Solver):
                 result = pickle.load(output_file)
             return result, peak_memory
 
+    def get_meep_epsilon(self):
+        """Return the 1D non-PML coordinates and Meep's scalar dielectric."""
+        if not (self.single_process or self._mpi_worker):
+            raise RuntimeError("get_meep_epsilon requires single_process=True")
+        if self.dimensions != 1:
+            raise ValueError("This method currently supports only 1D simulations")
+
+        if self.sim.fields is None:
+            self.sim.init_sim()
+
+        eps = np.asarray(self.sim.get_array(vol=self.nonpml_vol, component=mp.Dielectric)).reshape(-1)
+        _, _, z, _ = self.sim.get_array_metadata(vol=self.nonpml_vol)
+        x = np.asarray(z).reshape(-1) + self.sim_size / 2
+
+        if x.size != eps.size:
+            raise RuntimeError("Meep dielectric and coordinate lengths differ")
+        return x, eps
+
 
 def generate_source_meep(
     source: Source,
