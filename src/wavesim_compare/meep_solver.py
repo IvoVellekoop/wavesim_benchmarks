@@ -239,11 +239,18 @@ class MeepSolver(Solver):
                     permittivity[np.where(permittivity == medium2)] = 1
                 permittivity = permittivity.real
 
+                if self.dimensions == 1:
+                    size = (0, 0, self.sim_size)
+                    grid_size = (0, 0, self.n_size[0])
+                elif self.dimensions == 2 or self.dimensions == 3:
+                    size = self.sim_size
+                    grid_size = tuple(self.n_size)
+
                 self.geometry = [
                     mp.Block(
-                        size=self.sim_size,
+                        size=size,
                         material=mp.MaterialGrid(
-                            grid_size=tuple(self.n_size),
+                            grid_size=grid_size,
                             medium1=mp.Medium(
                                 epsilon=medium1.real,
                                 D_conductivity=2
@@ -598,7 +605,7 @@ def generate_source_meep(
             mp.Source(
                 mp.GaussianSource(frequency=1 / wavelength, width=1),  # frequency in micrometer^{-1} (μm^{-1})
                 component=component,  # electric field component
-                center=mp.Vector3(*(sim_size / 2 - position_array[: len(sim_size)])),
+                center=mp.Vector3(z=-sim_size / 2 + position_array[0]),
                 amplitude=cast(Any, source.amplitude),
             )
         ], component
