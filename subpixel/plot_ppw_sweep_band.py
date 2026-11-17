@@ -1,9 +1,10 @@
 """
-Plot the mean and min/max range of relative errors across film configurations.
+Plot the mean and 1 standard deviation of relative errors across film configurations. Also plot two other figures with the error in r and t coefficients.
 """
 
-from collections import defaultdict
+import numpy as np
 from pathlib import Path
+from collections import defaultdict
 
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams
@@ -17,10 +18,10 @@ methods = [
     "high_resolution",
 ]
 labels = [
-    "Meep (subpixel smoothing)",
-    "Meep (no subpixel smoothing)",
-    "Staircase",
-    "Subpixel Average",
+    "Subpixel smoothing",
+    "No subpixel smoothing",
+    "Default (Staircase)",
+    "Weighted Average",
     "Bruggeman",
     "High Resolution",
 ]
@@ -46,7 +47,9 @@ font = {"family": "sans-serif", "serif": ["Arial"], "size": 8}
 rc("font", **font)
 rcParams["mathtext.fontset"] = "cm"
 
-errors_by_method_and_ppw = {method: defaultdict(list) for method in methods}
+re_dict = {method: defaultdict(list) for method in methods}
+r_err_dict = {method: defaultdict(list) for method in methods}
+t_err_dict = {method: defaultdict(list) for method in methods}
 for files in files_by_configuration.values():
     for method in methods:
         path = files[method]
@@ -62,52 +65,96 @@ for files in files_by_configuration.values():
                 error_key = "RE" if method == "high_resolution" else "relative_error"
                 try:
                     ppw = float(fields["ppw"])
+                    r_error = float(fields["r_error"])
+                    t_error = float(fields["t_error"])
                     relative_error = float(fields[error_key])
                 except (KeyError, ValueError) as error:
                     raise ValueError(f"Could not parse {path}:{line_number}: {line.rstrip()}") from error
-                errors_by_method_and_ppw[method][ppw].append(relative_error)
+                re_dict[method][ppw].append(relative_error)
+                r_err_dict[method][ppw].append(r_error)
+                t_err_dict[method][ppw].append(t_error)
 
-plt.figure(figsize=(5, 3))
-all_ppw_values = set()
-for i, method in enumerate(methods):
-    grouped_errors = errors_by_method_and_ppw[method]
-    ppw_values = sorted(grouped_errors)
-    means = [sum(grouped_errors[ppw]) / len(grouped_errors[ppw]) for ppw in ppw_values]
-    # minimums = [min(grouped_errors[ppw]) for ppw in ppw_values]
-    # maximums = [max(grouped_errors[ppw]) for ppw in ppw_values]
-    # instead of the maximum and minium, try plotting the standard deviation as a shaded region around the mean
-    minimums = [
-        mean - (sum((x - mean) ** 2 for x in grouped_errors[ppw]) / len(grouped_errors[ppw])) ** 0.5
-        for mean, ppw in zip(means, ppw_values)
-    ]
-    maximums = [
-        mean + (sum((x - mean) ** 2 for x in grouped_errors[ppw]) / len(grouped_errors[ppw])) ** 0.5
-        for mean, ppw in zip(means, ppw_values)
-    ]
-    all_ppw_values.update(ppw_values)
+for idx, figure_name in enumerate(["re"]):  # , "r_error", "t_error"]):
+    plt.figure(figsize=(5, 3))
+    all_ppw_values = set()
+    for i, method in enumerate(methods):
+        if idx == 0:
+            grouped_errors = re_dict[method]
+        elif idx == 1:
+            grouped_errors = r_err_dict[method]
+        else:
+            grouped_errors = t_err_dict[method]
+        ppw_values = sorted(grouped_errors)
+        means = [sum(grouped_errors[ppw]) / len(grouped_errors[ppw]) for ppw in ppw_values]
+        std_min = [
+            mean - (sum((x - mean) ** 2 for x in grouped_errors[ppw]) / len(grouped_errors[ppw])) ** 0.5
+            for mean, ppw in zip(means, ppw_values)
+        ]
+        std_max = [
+            mean + (sum((x - mean) ** 2 for x in grouped_errors[ppw]) / len(grouped_errors[ppw])) ** 0.5
+            for mean, ppw in zip(means, ppw_values)
+        ]
+        all_ppw_values.update(ppw_values)
 
-    plt.plot(
-        ppw_values,
-        means,
-        label=labels[i],
-        marker=markers[i],
-        markersize=3,
-        linewidth=0.5,
-        color=colors[i],
+        plt.plot(
+            ppw_values,
+            means,
+            label=labels[i],
+            marker=markers[i],
+            markersize=3,
+            linewidth=0.5,
+            color=colors[i],
+        )
+        plt.fill_between(ppw_values, std_min, std_max, color=colors[i], alpha=0.2)
+
+    plt.xscale("log")
+    plt.yscale("log")
+    plt.xlabel("Points per wavelength")
+    plt.ylabel("Relative Error")
+
+    # Split into 2 legends: one for Meep and the other for WaveSim (also include the markers in the legend)
+    # First two entries
+    meep_legend = plt.legend(
+        [plt.Line2D([0], [0], color=colors[i], marker=markers[i], markersize=3, linewidth=0.5) for i in range(2)],
+        [labels[0], labels[1]],
+        loc="upper right",
+        title="Meep",
     )
-    plt.fill_between(ppw_values, minimums, maximums, color=colors[i], alpha=0.2)
+    # Remaining entries
+    wave_sim_legend = plt.legend(
+        [
+            plt.Line2D([0], [0], color=colors[i], marker=markers[i], markersize=3, linewidth=0.5)
+            for i in range(2, len(methods))
+        ],
+        [labels[i] for i in range(2, len(methods))],
+        loc="lower left",
+        title="WaveSim",
+    )
+    plt.gca().add_artist(meep_legend)
+    plt.gca().add_artist(wave_sim_legend)
 
-plt.xscale("log")
-plt.yscale("log")
-plt.xlabel("Points per wavelength")
-plt.ylabel("Relative Error")
-plt.legend()
-plt.grid(axis="x", which="major", linestyle="--", linewidth=0.5)
-plt.grid(axis="x", which="minor", linestyle=":", linewidth=0.3)
-plt.grid(axis="y", which="major", linestyle="--", linewidth=0.5)
-unique_ppw_values = sorted(all_ppw_values)
-plt.xticks(unique_ppw_values, labels=[str(int(ppw)) for ppw in unique_ppw_values], rotation=90)
-plt.tight_layout()
-for extension in ("png", "pdf"):
-    plt.savefig(logs_dir / f"paper_relative_error_band.{extension}", dpi=300, bbox_inches="tight")
-plt.close("all")
+    plt.grid(axis="x", which="major", linestyle="--", linewidth=0.5)
+    plt.grid(axis="x", which="minor", linestyle=":", linewidth=0.3)
+    plt.grid(axis="y", which="major", linestyle="--", linewidth=0.5)
+    unique_ppw_values = sorted(all_ppw_values)
+    plt.xticks(unique_ppw_values, labels=[str(int(ppw)) for ppw in unique_ppw_values], rotation=90)
+    # # yticks should be human readable and multiplied by 100 to represent percentage
+    # yticks = plt.yticks()[0]
+    # plt.yticks(yticks, labels=[f"{y:.0e}" if y < 1e-3 else f"{y:.0%}" for y in yticks])
+
+    plt.yticks([1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1], labels=["0.001%", "0.01%", "0.1%", "1%", "10%", "100%"])
+
+    # if idx == 0:
+    #     err = re_dict
+    # elif idx == 1:
+    #     err = r_err_dict
+    # elif idx == 2:
+    #     err = t_err_dict
+    # ymin = min([min(err[method][ppw]) for method in methods for ppw in re_dict[method]])
+    # ymax = max([max(err[method][ppw]) for method in methods for ppw in re_dict[method]])
+    # print(f"Figure {figure_name}: ymin={ymin}, ymax={ymax}")
+    # plt.ylim([6 * ymin, 1.8 * ymax])
+    plt.tight_layout()
+    for extension in ("png", "pdf"):
+        plt.savefig(logs_dir / f"paper_relative_error_band_{figure_name}.{extension}", dpi=300, bbox_inches="tight")
+    plt.close("all")

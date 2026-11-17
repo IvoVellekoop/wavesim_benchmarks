@@ -17,7 +17,14 @@ def electric_field_distribution(
     film_end: float,
 ) -> tuple[np.ndarray, float, float]:
     """
-    Calculate the electric field distribution in the simulation domain.
+    Calculate the electric field distribution, and reflection and transmission coefficients for a Fabry-Perot thin film propagation model. The reflection and transmission coefficients are calculated using the Fresnel equations and the boundary conditions at the interfaces of the thin film as follows:
+    reflection coefficient (r) = (n_bg - n_film) / (n_bg + n_film)
+    transmission coefficient (t) = 2 * n_bg / (n_bg + n_film)
+    The electric field distribution is calculated using the reflection and transmission coefficients and the boundary conditions at the interfaces of the thin film. The electric field distribution is piecewise defined as follows:
+    1. For x < film_start: E(x) = exp(i * k_bg * (x - film_start)) + r * exp(-i * k_bg * (x - film_start))
+    2. For film_start <= x <= film_end: E(x) = A * exp(i * k_film * (x - film_start)) + B * exp(-i * k_film * (x - film_start)), where A and B are the amplitudes of the forward and backward propagating waves in the thin film, respectively, and are calculated using the boundary conditions at the interfaces of the thin film.
+    3. For x > film_end: E(x) = t * exp(i * k_bg * (x - film_end))
+
     Args:
         x: Position along the simulation domain.
         wavelength: Wavelength of light in vacuum in micrometers.
