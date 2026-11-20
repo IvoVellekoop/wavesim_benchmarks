@@ -74,6 +74,53 @@ done
 python subpixel/plot_ppw_sweep_band.py
 
 
+# ---------------------------------------------------------------------------------
+# Scenario 3a
+sim_size=40
+
+fs_start=19.00
+fs_default=19.125
+fs_end=19.25
+
+fe_start=20.25
+fe_default=20.375
+fe_end=20.50
+
+f_increment=0.01
+
+for film_start in $(seq $fs_start $f_increment $fs_end); do
+    export FILENAME="ppt_$(printf "%.0f" "$(echo "$film_start*1000" | bc)")_$(printf "%.0f" "$(echo "$fe_default*1000" | bc)")"
+    export FILM_START="$film_start"
+    export FILM_END="$fe_default"
+    export SIM_SIZE="$sim_size"
+
+    # print the current values of FILM_START, FILM_END, FILENAME, and SIM_SIZE
+    echo "FILM_START: $FILM_START, FILM_END: $FILM_END, FILENAME: $FILENAME, SIM_SIZE: $SIM_SIZE"
+
+    # run the Python scripts with the current values
+    python subpixel/comparison_ppw_sweep.py
+    python subpixel/plot_structure.py
+    python subpixel/plot_ppw_sweep.py
+done
+
+for film_end in $(seq $fe_start $f_increment $fe_end); do
+    export FILENAME="ppt_$(printf "%.0f" "$(echo "$fs_default*1000" | bc)")_$(printf "%.0f" "$(echo "$film_end*1000" | bc)")"
+    export FILM_START="$fs_default"
+    export FILM_END="$film_end"
+    export SIM_SIZE="$sim_size"
+
+    # print the current values of FILM_START, FILM_END, FILENAME, and SIM_SIZE
+    echo "FILM_START: $FILM_START, FILM_END: $FILM_END, FILENAME: $FILENAME, SIM_SIZE: $SIM_SIZE"
+
+    # run the Python scripts with the current values
+    python subpixel/comparison_ppw_sweep.py
+    python subpixel/plot_structure.py
+    python subpixel/plot_ppw_sweep.py
+done
+
+python subpixel/plot_ppw_sweep_band.py
+
+
 # =================================================================================
 # =================================================================================
 # # Scenario 4
