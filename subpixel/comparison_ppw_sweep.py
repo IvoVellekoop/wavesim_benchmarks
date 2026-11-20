@@ -30,36 +30,38 @@ from sim_params import (
     k_bg,
 )
 
-# Run the high resolution simulation separately first. Also gives an idea about the ppw to go to
-method_h = "high_resolution"
-
-# Preprocess the permittivity
-permittivity_h, pixel_size_h = preprocess_permittivity(
-    method_h, SIM_SIZE, PIXEL_SIZE, WAVELENGTH, N_BG, N_FILM, FILM_START, FILM_END
-)
-ppw_h = int(WAVELENGTH / pixel_size_h)  # update ppw for the high resolution simulation
-x_h = np.arange(0, SIM_SIZE, pixel_size_h)  # update grid points in wavelengths
-
-# For the high resolution method, we need to rerun the analytical solution
-E_ref_h, r_ref_h, t_ref_h = electric_field_distribution(x_h, WAVELENGTH, N_BG, N_FILM, FILM_START, FILM_END)
-
-# Run the WaveSim simulation
-with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
-    E_bg_h, E_film_h = run_wavesim_simulation(SIM_SIZE, WAVELENGTH, pixel_size_h, N_BG, permittivity_h)
-
 idx_start = 0
 idx_end = -1
-r_h, t_h = computed_r_t(E_bg_h, E_film_h, idx_start, idx_end)
+ppw_h = 100
 
-r_ref_h *= np.exp(-2j * k_bg * (x_h[idx_start] - FILM_START))  # phase correction for the reflected wave
-t_ref_h *= np.exp(-1j * k_bg * (FILM_END - x_h[idx_end]))  # phase correction for the transmitted wave
+# # Run the high resolution simulation separately first. Also gives an idea about the ppw to go to
+# method_h = "high_resolution"
 
-# Normalize the WaveSim simulation to have the same maximum amplitude as the analytical solution
-E_film_h_scaled = scale_to_reference(E_film_h, E_ref_h)
-re_h = relative_error(E_film_h_scaled, E_ref_h)
+# # Preprocess the permittivity
+# permittivity_h, pixel_size_h = preprocess_permittivity(
+#     method_h, SIM_SIZE, PIXEL_SIZE, WAVELENGTH, N_BG, N_FILM, FILM_START, FILM_END
+# )
+# ppw_h = int(WAVELENGTH / pixel_size_h)  # update ppw for the high resolution simulation
+# x_h = np.arange(0, SIM_SIZE, pixel_size_h)  # update grid points in wavelengths
 
-log_data = f"method {method_h}; ppw {ppw_h}; RE {re_h:.2e}; r_error {np.abs(r_h - r_ref_h):.2e}; t_error {np.abs(t_h - t_ref_h):.2e}; r_ref {r_ref_h:.4f}; r {r_h:.4f}; t_ref {t_ref_h:.4f}; t {t_h:.4f}\n"
-save_log(f"{FILENAME}_{method_h}", log_data)
+# # For the high resolution method, we need to rerun the analytical solution
+# E_ref_h, r_ref_h, t_ref_h = electric_field_distribution(x_h, WAVELENGTH, N_BG, N_FILM, FILM_START, FILM_END)
+
+# # Run the WaveSim simulation
+# with redirect_stdout(StringIO()), redirect_stderr(StringIO()):
+#     E_bg_h, E_film_h = run_wavesim_simulation(SIM_SIZE, WAVELENGTH, pixel_size_h, N_BG, permittivity_h)
+
+# r_h, t_h = computed_r_t(E_bg_h, E_film_h, idx_start, idx_end)
+
+# r_ref_h *= np.exp(-2j * k_bg * (x_h[idx_start] - FILM_START))  # phase correction for the reflected wave
+# t_ref_h *= np.exp(-1j * k_bg * (FILM_END - x_h[idx_end]))  # phase correction for the transmitted wave
+
+# # Normalize the WaveSim simulation to have the same maximum amplitude as the analytical solution
+# E_film_h_scaled = scale_to_reference(E_film_h, E_ref_h)
+# re_h = relative_error(E_film_h_scaled, E_ref_h)
+
+# log_data = f"method {method_h}; ppw {ppw_h}; RE {re_h:.2e}; r_error {np.abs(r_h - r_ref_h):.2e}; t_error {np.abs(t_h - t_ref_h):.2e}; r_ref {r_ref_h:.4f}; r {r_h:.4f}; t_ref {t_ref_h:.4f}; t {t_h:.4f}\n"
+# save_log(f"{FILENAME}_{method_h}", log_data)
 
 # ppw_range = np.concatenate(
 #     (np.arange(4, 11), np.arange(12, 21, 2), np.arange(25, 51, 5), np.arange(60, 101, 10), np.arange(150, 501, 50))
