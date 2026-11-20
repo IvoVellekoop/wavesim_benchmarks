@@ -14,24 +14,27 @@ methods = [
     "meep_eps_averaging_False",
     "staircase",
     "subpixel_average",
-    "bruggeman",
-    "high_resolution",
+    # "bruggeman",
+    # # "high_resolution",
 ]
 labels = [
     "Subpixel smoothing",
     "No subpixel smoothing",
-    "Default (Staircase)",
+    "No subpixel smoothing",
     "Weighted Average",
-    "Bruggeman",
-    "High Resolution",
+    # "Bruggeman",
+    # "High Resolution",
 ]
-colors = ["#332288", "#44AA99", "#CC6677", "#AA4499", "#882255", "#DDCC77"]
+# colors = ["#332288", "#44AA99", "#CC6677", "#AA4499", "#882255", "#DDCC77"]
+colors = ["#AA3377", "#EE6677", "#66CCEE", "#4477AA", "#228833"]
 markers = ["v", "^", "+", "x", ".", "*"]
 logs_dir = Path(__file__).resolve().parent.parent / "logs"
+# logs_dir = Path(__file__).resolve().parent.parent / "logs/paper_scenario_3_final/logs"
 
 files_by_configuration = defaultdict(dict)
 for method in methods:
-    for path in logs_dir.glob(f"paper_*_{method}.txt"):
+    # for path in logs_dir.glob(f"paper_*_{method}.txt"):
+    for path in logs_dir.glob(f"ppt_*_{method}.txt"):
         configuration = path.name[: -len(f"_{method}.txt")]
         files_by_configuration[configuration][method] = path
 
@@ -86,14 +89,14 @@ for idx, figure_name in enumerate(["re"]):  # , "r_error", "t_error"]):
             grouped_errors = t_err_dict[method]
         ppw_values = sorted(grouped_errors)
         means = [sum(grouped_errors[ppw]) / len(grouped_errors[ppw]) for ppw in ppw_values]
-        std_min = [
-            mean - (sum((x - mean) ** 2 for x in grouped_errors[ppw]) / len(grouped_errors[ppw])) ** 0.5
-            for mean, ppw in zip(means, ppw_values)
-        ]
-        std_max = [
-            mean + (sum((x - mean) ** 2 for x in grouped_errors[ppw]) / len(grouped_errors[ppw])) ** 0.5
-            for mean, ppw in zip(means, ppw_values)
-        ]
+        # std_min = [
+        #     mean - (sum((x - mean) ** 2 for x in grouped_errors[ppw]) / len(grouped_errors[ppw])) ** 0.5
+        #     for mean, ppw in zip(means, ppw_values)
+        # ]
+        # std_max = [
+        #     mean + (sum((x - mean) ** 2 for x in grouped_errors[ppw]) / len(grouped_errors[ppw])) ** 0.5
+        #     for mean, ppw in zip(means, ppw_values)
+        # ]
         all_ppw_values.update(ppw_values)
 
         plt.plot(
@@ -105,7 +108,7 @@ for idx, figure_name in enumerate(["re"]):  # , "r_error", "t_error"]):
             linewidth=0.5,
             color=colors[i],
         )
-        plt.fill_between(ppw_values, std_min, std_max, color=colors[i], alpha=0.2)
+        # plt.fill_between(ppw_values, std_min, std_max, color=colors[i], alpha=0.2)
 
     plt.xscale("log")
     plt.yscale("log")
@@ -117,9 +120,11 @@ for idx, figure_name in enumerate(["re"]):  # , "r_error", "t_error"]):
     meep_legend = plt.legend(
         [plt.Line2D([0], [0], color=colors[i], marker=markers[i], markersize=3, linewidth=0.5) for i in range(2)],
         [labels[0], labels[1]],
-        loc="upper right",
+        # loc="upper right",
+        loc="best",
         title="Meep",
     )
+    plt.gca().add_artist(meep_legend)
     # Remaining entries
     wave_sim_legend = plt.legend(
         [
@@ -128,9 +133,10 @@ for idx, figure_name in enumerate(["re"]):  # , "r_error", "t_error"]):
         ],
         [labels[i] for i in range(2, len(methods))],
         loc="lower left",
+        # bbox_to_anchor=(1.0, 0.7),
+        # loc="upper right",
         title="WaveSim",
     )
-    plt.gca().add_artist(meep_legend)
     plt.gca().add_artist(wave_sim_legend)
 
     plt.grid(axis="x", which="major", linestyle="--", linewidth=0.5)
@@ -142,7 +148,11 @@ for idx, figure_name in enumerate(["re"]):  # , "r_error", "t_error"]):
     # yticks = plt.yticks()[0]
     # plt.yticks(yticks, labels=[f"{y:.0e}" if y < 1e-3 else f"{y:.0%}" for y in yticks])
 
-    plt.yticks([1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1], labels=["0.001%", "0.01%", "0.1%", "1%", "10%", "100%"])
+    # plt.yticks([1e-5, 1e-4, 1e-3, 1e-2, 1e-1, 1], labels=["0.001%", "0.01%", "0.1%", "1%", "10%", "100%"])
+
+    plt.yticks([1e-4, 1e-3, 1e-2, 1e-1, 1], labels=["0.01%", "0.1%", "1%", "10%", "100%"])
+    plt.ylim([5e-5, 1.3])
+    plt.xlim([3.8, 105])
 
     # if idx == 0:
     #     err = re_dict
@@ -154,7 +164,32 @@ for idx, figure_name in enumerate(["re"]):  # , "r_error", "t_error"]):
     # ymax = max([max(err[method][ppw]) for method in methods for ppw in re_dict[method]])
     # print(f"Figure {figure_name}: ymin={ymin}, ymax={ymax}")
     # plt.ylim([6 * ymin, 1.8 * ymax])
+
+    # if idx == 0:
+    #     err = re_dict
+    #     ymin = min([min(err[method][ppw]) for method in methods for ppw in re_dict[method]])
+    #     ymax = max([max(err[method][ppw]) for method in methods for ppw in re_dict[method]])
+    #     ymean = np.mean([np.mean(err[method][ppw]) for method in methods for ppw in re_dict[method]])
+    #     print(f"Figure {figure_name}: ymin={ymin}, ymax={ymax}, ymean={ymean}")
+    #     print(f"Variation around mean in percentage: {(ymax - ymin) / ymean * 100:.2f}%")
+    #     print(f"Variation around mean in percentage: {(ymax - ymean) / ymean * 100:.2f}%")
+    #     print(f"Variation around mean in percentage: {(ymean - ymin) / ymean * 100:.2f}%")
+    #     # Variation in % of the mean per method per ppw:
+    #     for method in methods:
+    #         variation = []
+    #         for ppw in re_dict[method]:
+    #             ymean = np.mean(re_dict[method][ppw])
+    #             ymin = min(re_dict[method][ppw])
+    #             ymax = max(re_dict[method][ppw])
+    #             variation.append((ymax - ymin) / ymean * 100)
+    #             # print(
+    #             #     f"Method {method}, ppw {ppw}: Variation around mean in percentage: {(ymax - ymin) / ymean * 100:.2f}%"
+    #             # )
+    #         print(f"Method {method}: Variation around mean in percentage: {np.mean(variation):.2f}%")
+
     plt.tight_layout()
     for extension in ("png", "pdf"):
-        plt.savefig(logs_dir / f"paper_relative_error_band_{figure_name}.{extension}", dpi=300, bbox_inches="tight")
+        # plt.savefig(logs_dir / f"paper_relative_error_band_{figure_name}.{extension}", dpi=300, bbox_inches="tight")
+        # plt.savefig(logs_dir / f"paper_relative_error_band_.{extension}", dpi=300, bbox_inches="tight")
+        plt.savefig(logs_dir / f"ppt_relative_error_band_.{extension}", dpi=300, bbox_inches="tight")
     plt.close("all")
