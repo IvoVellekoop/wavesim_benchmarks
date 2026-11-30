@@ -71,6 +71,9 @@ def get_memory_usage(solver, params):
     """Run one simulation and report its iteration, duration, and peak memory.
 
     CPU simulations use a child process to isolate their memory measurement.
+    GPU simulations use NVML to sample memory used by this process and its
+    descendants, falling back to device-wide usage if process data is
+    unavailable. Both report the increase above pre-simulation usage.
 
     Args:
         solver: Solver class to instantiate.
@@ -88,35 +91,91 @@ def get_memory_usage(solver, params):
         return results["iterations"], results["sim_time"], peak_memory
 
     if params["use_gpu"]:
+        import threading
+        from concurrent.futures import ThreadPoolExecutor
+
+        from pynvml import (
+            NVML_VALUE_NOT_AVAILABLE_ulonglong,
+            nvmlDeviceGetComputeRunningProcesses_v3,
+            nvmlDeviceGetHandleByIndex,
+            nvmlDeviceGetMemoryInfo,
+            nvmlInit,
+            nvmlShutdown,
+        )
+
         _, mempool, pinned_mempool, _ = _get_settings()
         clear_memory(mempool, pinned_mempool)
 
-        if solver.__name__ == "kWaveSolver":
-            from pynvml import nvmlDeviceGetHandleByIndex, nvmlDeviceGetMemoryInfo, nvmlInit
+        def sample_process_peak(handle, stop, started, interval_s=0.005):
+            root_pid = os.getpid()
+            peak_process_bytes = peak_device_bytes = 0
+            sampled_process_memory = False
 
-            nvmlInit()
+            def sample():
+                nonlocal peak_process_bytes, peak_device_bytes, sampled_process_memory
+                try:
+                    pids = {root_pid}
+                    pids.update(child.pid for child in psutil.Process(root_pid).children(recursive=True))
+                except psutil.NoSuchProcess:
+                    pids = {root_pid}
+
+                used_bytes = 0
+                process_memory_available = False
+                for process in nvmlDeviceGetComputeRunningProcesses_v3(handle):
+                    if process.pid not in pids:
+                        continue
+                    used = process.usedGpuMemory
+                    if used is not None and used != NVML_VALUE_NOT_AVAILABLE_ulonglong:
+                        used_bytes += int(used)
+                        process_memory_available = True
+
+                if process_memory_available:
+                    sampled_process_memory = True
+                    peak_process_bytes = max(peak_process_bytes, used_bytes)
+                device_bytes = int(nvmlDeviceGetMemoryInfo(handle).used)
+                peak_device_bytes = max(peak_device_bytes, device_bytes)
+                return used_bytes, device_bytes
+
+            try:
+                baseline_process_bytes, baseline_device_bytes = sample()
+                started.set()
+                while not stop.wait(interval_s):
+                    sample()
+                sample()
+                if sampled_process_memory:
+                    return max(peak_process_bytes - baseline_process_bytes, 0), "process"
+                return max(peak_device_bytes - baseline_device_bytes, 0), "device"
+            finally:
+                started.set()
+
+        nvmlInit()
+        try:
             handle = nvmlDeviceGetHandleByIndex(0)
-            gpu_info = nvmlDeviceGetMemoryInfo(handle)
-            used_vram_before = int(gpu_info.used) / (1024**3)  # in GB
+            stop = threading.Event()
+            started = threading.Event()
 
-        iterations, sim_time, peak_memory = run_iteration(solver, params)
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                monitor = executor.submit(sample_process_peak, handle, stop, started)
+                started.wait()
+                if monitor.done():
+                    monitor.result()
+                try:
+                    result = run_iteration(solver, params, max_iterations=10)
+                finally:
+                    stop.set()
 
-        if solver.__name__ == "kWaveSolver":
-            from pynvml import nvmlDeviceGetHandleByIndex, nvmlDeviceGetMemoryInfo, nvmlShutdown
-
-            handle = nvmlDeviceGetHandleByIndex(0)
-            gpu_info = nvmlDeviceGetMemoryInfo(handle)
-            used_vram = int(gpu_info.used) / (1024**3)  # in GB
+                peak_bytes, measurement_scope = monitor.result()  # Propagates sampling errors.
+        finally:
             nvmlShutdown()
-            peak_memory = used_vram - used_vram_before  # in GB
-        elif solver.__name__ == "MacroMaxSolver":  # PyTorch
-            from torch.cuda import max_memory_allocated
 
-            peak_memory = max_memory_allocated() / 1024**3  # in GB
-        elif solver.__name__ == "WaveSimSolver":  # CuPy
-            peak_memory = mempool.total_bytes() / (1024**3)  # in GB
+        peak_memory = peak_bytes / 1024**3
+        # print(f"Peak GPU memory increase: {peak_memory:.3f} GiB, {peak_memory*1024:.3f} MiB")
+        # if measurement_scope == "device":
+        #     print("NVML did not expose per-process usage; device-wide readings may include other GPU activity.")
 
         clear_memory(mempool, pinned_mempool)
+        iterations, sim_time, _ = result
+        return iterations, sim_time, peak_memory
     else:
         queue = Queue()
         process = Process(target=target, args=(solver, params, queue))
@@ -170,7 +229,7 @@ def target(solver, params, queue):
     queue.put((run_iteration(solver, params)))
 
 
-def run_iteration(solver, params):
+def run_iteration(solver, params, max_iterations=10):
     """Run one simulation and measure its process's resident memory.
 
     Args:
@@ -182,7 +241,7 @@ def run_iteration(solver, params):
     """
     process = psutil.Process(os.getpid())
     s = solver(**params)
-    results_dict = s.simulate(max_iterations=10)
+    results_dict = s.simulate(max_iterations=max_iterations)
     iterations = results_dict["iterations"]
     sim_time = results_dict["sim_time"]
     peak_memory = process.memory_info().rss / (1024**3)  # in GB
