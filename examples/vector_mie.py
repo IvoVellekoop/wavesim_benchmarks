@@ -13,6 +13,7 @@ from benchmark_utils import (
     accuracy_log_line,
     benchmark_memory_mode,
     benchmark_ppw_range,
+    benchmark_repeats,
     build_run_configs,
     describe_memory_limits,
     device_name,
@@ -64,7 +65,7 @@ params_cpu = dict(
     }
 )
 
-solver_names = ["Meep", "TDMS", "MacroMax", "WaveSim", "WaveSimPro"]
+solver_names = ["Meep", "TDMS", "MacroMax", "WaveSim", "WaveSimPro", "WaveSimOld"]
 solver_infos = load_solver_infos(solver_names)
 run_configs = build_run_configs(solver_infos, params_cpu, gpu_exclusions=("Meep", "TDMS"))
 
@@ -120,6 +121,7 @@ for ppw in ppw_range:
                 skipped=skip_solver[i],
                 memory_runner=get_memory_usage,
                 log_writer=save_log,
+                repeats=benchmark_repeats(),
             )
         else:
             assert u_ref is not None
@@ -127,7 +129,7 @@ for ppw in ppw_range:
                 solver,
                 {**params, "permittivity": permittivity, "source": source},
                 pixel_size,
-                repeats=5,
+                repeats=benchmark_repeats(),
                 background_params={**params, "permittivity": permittivity_bg, "source": source},
             )
             u = scale_to_reference(u, u_ref)

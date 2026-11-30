@@ -51,6 +51,20 @@ def benchmark_ppw_range(default: np.ndarray) -> np.ndarray:
     return np.asarray(values)
 
 
+def benchmark_repeats(default: int = 5) -> int:
+    """Read an optional number of repeats for each benchmark run."""
+    value = os.environ.get("WAVESIM_COMPARE_REPEATS")
+    if value is None:
+        return default
+    try:
+        repeats = int(value)
+    except ValueError as error:
+        raise ValueError("WAVESIM_COMPARE_REPEATS must be a positive integer") from error
+    if repeats < 1:
+        raise ValueError("WAVESIM_COMPARE_REPEATS must be a positive integer")
+    return repeats
+
+
 def cuda_available() -> bool:
     """Check whether both supported GPU backends can access a CUDA device."""
     if importlib.util.find_spec("pynvml") is None:
@@ -85,12 +99,39 @@ def build_run_configs(
     cpu_params: dict[str, Any],
     gpu_exclusions: Sequence[str],
 ) -> list[tuple[dict[str, Any], Sequence[Any]]]:
-    """Build CPU and supported GPU configurations for each available solver."""
+    """Build CPU and supported GPU configurations, applying any device selection."""
+    requested_devices = tuple(
+        dict.fromkeys(
+            device.strip().upper()
+            for device in os.environ.get("WAVESIM_COMPARE_DEVICES", "").split(",")
+            if device.strip()
+        )
+    )
+    invalid_devices = set(requested_devices) - {"CPU", "GPU"}
+    if invalid_devices:
+        raise ValueError(f"Unsupported device selection: {', '.join(sorted(invalid_devices))}; choose CPU or GPU")
+
     run_configs = [(cpu_params.copy(), info) for info in solver_infos]
-    if not cuda_available():
+    if requested_devices == ("CPU",):
         return run_configs
-    gpu_params = {**cpu_params, "use_gpu": True}
-    run_configs.extend((gpu_params.copy(), info) for info in solver_infos if info[1] not in gpu_exclusions)
+
+    if not cuda_available():
+        if requested_devices == ("GPU",):
+            raise ValueError("GPU was requested, but no usable CUDA device is available")
+    else:
+        gpu_params = {**cpu_params, "use_gpu": True}
+        run_configs.extend((gpu_params.copy(), info) for info in solver_infos if info[1] not in gpu_exclusions)
+
+    if requested_devices:
+        run_configs = [
+            (params, info)
+            for params, info in run_configs
+            if device_name(params, info[1]) in requested_devices
+        ]
+        if not run_configs:
+            raise ValueError(
+                f"No benchmark configurations are available for the requested device(s): {', '.join(requested_devices)}"
+            )
     return run_configs
 
 

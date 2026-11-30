@@ -65,7 +65,7 @@ params_cpu = dict(
     }
 )
 
-solver_names = ["Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro"]
+solver_names = ["Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro", "WaveSimOld"]
 solver_infos = load_solver_infos(solver_names)
 run_configs = build_run_configs(solver_infos, params_cpu, gpu_exclusions=("Meep",))
 

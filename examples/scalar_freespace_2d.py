@@ -12,6 +12,7 @@ from benchmark_utils import (
     accuracy_log_line,
     benchmark_memory_mode,
     benchmark_ppw_range,
+    benchmark_repeats,
     build_run_configs,
     describe_memory_limits,
     device_name,
@@ -41,7 +42,7 @@ else:
 sim_size = (50.0, 10.0)  # size of simulation domain in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
 ppw_range = benchmark_ppw_range(
-    np.concatenate((np.arange(3, 11), np.arange(12, 51, 2)))  # , np.arange(55, 101, 5)))
+    np.concatenate((np.arange(3, 11), np.arange(12, 51, 2)))
 )  # points per wavelength to loop over
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * np.max(sim_size) / wavelength
@@ -72,7 +73,7 @@ params_cpu = dict(
     }
 )
 
-solver_names = ["Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro"]
+solver_names = ["Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro", "WaveSimOld"]
 solver_infos = load_solver_infos(solver_names)
 run_configs = build_run_configs(solver_infos, params_cpu, gpu_exclusions=("Meep",))
 
@@ -111,10 +112,13 @@ for ppw in ppw_range:
                 skipped=skip_solver[i],
                 memory_runner=get_memory_usage,
                 log_writer=save_log,
+                repeats=benchmark_repeats(),
             )
         else:
             assert u_ref is not None
-            u, s, iterations, sim_time, sim_time_list = run_solver_benchmark(solver, params, pixel_size, repeats=5)
+            u, s, iterations, sim_time, sim_time_list = run_solver_benchmark(
+                solver, params, pixel_size, repeats=benchmark_repeats()
+            )
 
             figname = filename
             for i in range(len(sim_size)):

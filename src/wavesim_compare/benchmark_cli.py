@@ -14,18 +14,18 @@ ROOT = Path(__file__).resolve().parents[2]
 SCENARIOS = {
     "scalar-1d": (
         "examples/scalar_freespace_1d.py",
-        ("Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro"),
+        ("Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro", "WaveSimOld"),
     ),
     "scalar-2d": (
         "examples/scalar_freespace_2d.py",
-        ("Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro"),
+        ("Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro", "WaveSimOld"),
     ),
     "cylinder": (
         "examples/scalar_cylinder.py",
-        ("Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro"),
+        ("Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro", "WaveSimOld"),
     ),
-    "vector-3d": ("examples/vector_freespace.py", ("Meep", "TDMS", "MacroMax", "WaveSim", "WaveSimPro")),
-    "sphere": ("examples/vector_mie.py", ("Meep", "TDMS", "MacroMax", "WaveSim", "WaveSimPro")),
+    "vector-3d": ("examples/vector_freespace.py", ("Meep", "TDMS", "MacroMax", "WaveSim", "WaveSimPro", "WaveSimOld")),
+    "sphere": ("examples/vector_mie.py", ("Meep", "TDMS", "MacroMax", "WaveSim", "WaveSimPro", "WaveSimOld")),
 }
 
 
@@ -72,10 +72,23 @@ def _parser() -> argparse.ArgumentParser:
         help="run only this solver; repeat the option to select multiple solvers",
     )
     parser.add_argument(
+        "--device",
+        action="append",
+        choices=("CPU", "GPU"),
+        metavar="DEVICE",
+        help="run only on this device (CPU or GPU); repeat to select multiple devices",
+    )
+    parser.add_argument(
         "--ppw",
         nargs="+",
         type=_positive_integer,
         help="test only these points-per-wavelength values (for example: --ppw 5 10)",
+    )
+    parser.add_argument(
+        "--repeats",
+        type=_positive_integer,
+        default=5,
+        help="number of times to repeat each benchmark run (default: 5)",
     )
     return parser
 
@@ -112,13 +125,17 @@ def main() -> int:
     environment = os.environ.copy()
     environment["WAVESIM_COMPARE_MEMORY"] = str(args.mode == "memory").lower()
     environment["WAVESIM_COMPARE_SOLVERS"] = ",".join(selected)
+    environment["WAVESIM_COMPARE_DEVICES"] = ",".join(args.device or [])
     if args.ppw:
         environment["WAVESIM_COMPARE_PPWS"] = ",".join(map(str, args.ppw))
     else:
         environment.pop("WAVESIM_COMPARE_PPWS", None)
+    if args.repeats:
+        environment["WAVESIM_COMPARE_REPEATS"] = str(args.repeats)
 
+    device_description = f" on {', '.join(args.device)}" if args.device else ""
     print(
-        f"Running {args.scenario} in {args.mode} mode with: {', '.join(selected)}",
+        f"Running {args.scenario} in {args.mode} mode with: {', '.join(selected)}{device_description}",
         flush=True,
     )
     result = subprocess.run([sys.executable, str(script_path)], cwd=root, env=environment, check=False)

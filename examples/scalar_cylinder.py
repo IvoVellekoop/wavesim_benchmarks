@@ -12,6 +12,7 @@ from benchmark_utils import (
     accuracy_log_line,
     benchmark_memory_mode,
     benchmark_ppw_range,
+    benchmark_repeats,
     build_run_configs,
     describe_memory_limits,
     device_name,
@@ -42,7 +43,7 @@ else:
 sim_size = (24.0, 24.0)  # size of simulation domain in micrometer (μm)
 wavelength = 1.0  # wavelength in micrometer (μm)
 ppw_range = benchmark_ppw_range(
-    np.concatenate((np.arange(3, 11), np.arange(12, 51, 2)))  # , np.arange(55, 101, 5)))
+    np.concatenate((np.arange(3, 11), np.arange(12, 21, 2)))
 )  # points per wavelength to loop over
 pseudo_propagation_distance = (
     0 if compare_memory_usage else 2 * np.max(sim_size) / wavelength
@@ -68,7 +69,7 @@ params_cpu = dict(
     }
 )
 
-solver_names = ["Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro"]
+solver_names = ["Meep", "kWave", "kWavePython", "MacroMax", "WaveSim", "WaveSimPro", "WaveSimOld"]
 solver_infos = load_solver_infos(solver_names)
 run_configs = build_run_configs(solver_infos, params_cpu, gpu_exclusions=("Meep",))
 
@@ -108,10 +109,10 @@ for ppw in ppw_range:
         # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
         s_ = default_timer()
         u_ref = get_matscat_solution(
-            cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r, sphere=False
+            cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r[..., :1], sphere=False
         )[
-            2, ..., 0
-        ]  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
+            2, ...
+        ]  # z polarization component (2) for TE mode
         print(f"MatScat solution in {default_timer() - s_:.2f} s")
 
     for i, (params, (solver, name, error)) in enumerate(run_configs):
@@ -131,6 +132,7 @@ for ppw in ppw_range:
                 skipped=skip_solver[i],
                 memory_runner=get_memory_usage,
                 log_writer=save_log,
+                repeats=benchmark_repeats(),
             )
         else:
             assert u_ref is not None
@@ -138,7 +140,7 @@ for ppw in ppw_range:
                 solver,
                 {**params, "permittivity": permittivity, "source": source},
                 pixel_size,
-                repeats=5,
+                repeats=benchmark_repeats(),
                 background_params={**params, "permittivity": permittivity_bg, "source": source},
             )
             u = scale_to_reference(u, u_ref)
