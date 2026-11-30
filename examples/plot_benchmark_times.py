@@ -16,21 +16,6 @@ def value_after(text, marker):
     return text.split(marker, maxsplit=1)[-1].split(maxsplit=1)[0]
 
 
-# def solver_style(solver):
-#     """Return the display name, color, marker, and GPU status for a solver."""
-#     styles = {
-#         "Meep CPU": ("Meep (CPU)", "#CCBB44", "*", False),
-#         "TDMS CPU": ("TDMS (CPU)", "#AA3377", "s", False),
-#         "kWave CPU": ("k-Wave (CPU)", "#AA3377", "s", False),
-#         "MacroMax CPU": ("MacroMax (CPU)", "#4477AA", "o", False),
-#         "WaveSim CPU": ("WaveSim (CPU)", "#228833", "X", False),
-#         "kWave GPU": ("k-Wave (GPU)", "#AA3377", "s", True),
-#         "MacroMax GPU": ("MacroMax (GPU)", "#4477AA", "o", True),
-#         "WaveSim GPU": ("WaveSim (GPU)", "#228833", "X", True),
-#     }
-#     return styles.get(solver, (solver, "#666666", "o", False))
-
-
 def solver_style(solver):
     """Return the display name, color, marker, and GPU status for a solver."""
     styles = {

@@ -198,6 +198,7 @@ def main():
         memory_scale = 1024 if memory_unit == "MB" else 1
 
         fig, ax = plt.subplots(figsize=(5, 4))
+        yscale_log = False  # Set to True if you want a logarithmic scale for the y-axis
 
         ordered_solvers = [solver for solver in SOLVER_ORDER if solver in runs]
 
@@ -208,11 +209,11 @@ def main():
             min(run[1] for run in plotted_runs) - 1,
             max(run[1] for run in plotted_runs) + 1,
         )
-
-        ymin, ymax = (
-            min(run[2] * memory_scale for run in plotted_runs) / 1.5,
-            max(run[2] * memory_scale for run in plotted_runs) * 1.5,
-        )
+        if yscale_log:
+            ymin, ymax = (
+                min(run[2] * memory_scale for run in plotted_runs) / 1.2,
+                max(run[2] * memory_scale for run in plotted_runs) * 1.2,
+            )
 
         for solver in ordered_solvers:
             points = sorted(
@@ -244,11 +245,11 @@ def main():
                 markeredgecolor=color,
                 label=display_name,
             )
-            ax.set_yscale("log")
             ax.yaxis.set_major_formatter(ScalarFormatter())
             ax.ticklabel_format(axis="y", style="plain")
-            ax.set_yticks([1, 10, 100, 1000])
-            ax.set_yticklabels(["1", "10", "100", "1000"])
+            if yscale_log:
+                ax.set_yticks([1, 10, 100, 1000])
+                ax.set_yticklabels(["1", "10", "100", "1000"])
 
             qualifying = [point for point in points if point[3] < args.threshold]
 
@@ -295,8 +296,8 @@ def main():
                 )
                 plt.text(
                     extrapolated_ppw,
-                    1.4 * extrapolated_memory,
-                    f"Extrapolated",
+                    0.9 * extrapolated_memory if yscale_log else extrapolated_memory - 1,
+                    f"Extrapolated\n({display_name.split()[0]})",
                     fontsize=6,
                     ha="center",
                     va="top",
@@ -306,13 +307,16 @@ def main():
                     min(xmin, min(point[1] for point in points) - 1),
                     max(xmax, extrapolated_ppw + 1),
                 )
-                ymin, ymax = (
-                    min(ymin, min(point[2] * memory_scale for point in points) / 1.5),
-                    max(ymax, extrapolated_memory * 1.5),
-                )
+                if yscale_log:
+                    ymin, ymax = (
+                        min(ymin, min(point[2] * memory_scale for point in points) / 1.2),
+                        max(ymax, extrapolated_memory * 1.2),
+                    )
 
         ax.set_xlim(xmin, xmax)
-        ax.set_ylim(ymin, ymax)
+        if yscale_log:
+            ax.set_yscale("log")
+            ax.set_ylim(ymin, ymax)
         threshold_percent = f"{args.threshold * 100:g}%"
         ax.set_xlabel("Points per wavelength (PPW)")
         ax.xaxis.set_major_locator(MaxNLocator(integer=True))

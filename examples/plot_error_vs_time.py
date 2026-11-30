@@ -295,7 +295,6 @@ for benchmark in benchmarks:
         loc="outside upper center",
         ncol=2,
         columnspacing=1.0,
-        # bbox_to_anchor=(0.5, 1.09),
         bbox_to_anchor=(0.5, bbox_y),
     )
 
