@@ -170,7 +170,13 @@ class Source:
             top_left = [0] + top_left
             shape = (3,) + shape
 
-        data = [backend.allocate(source_values)]
-        # data = [factory(source_values, dtype=np.complex64)]  # with wavesim_old (then also import SparseArray from wavesim_old?)
-        positions = [np.asarray(source_position) + np.asarray(top_left)]
-        return SparseArray(data, at=positions, shape=shape)
+        if solver == "WaveSimOld":
+            import wavesim_old
+
+            data = [backend(source_values, dtype=np.complex64)]
+            positions = [np.asarray(source_position) + np.asarray(top_left)]
+            return wavesim_old.engine.SparseArray(data, at=positions, shape=shape)
+        else:
+            data = [backend.allocate(source_values)]
+            positions = [np.asarray(source_position) + np.asarray(top_left)]
+            return SparseArray(data, at=positions, shape=shape)

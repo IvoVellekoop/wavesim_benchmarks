@@ -73,6 +73,7 @@ class WaveSimOldSolver(Solver):
 
         self.periodic = periodic
         self.backend = CupyBackend(np.float32) if use_gpu else NumpyBackend(np.float32)
+        self.factory = wavesim_old.engine.CupyArray if use_gpu else wavesim_old.engine.NumpyArray
         self.wrapping_correction = wrapping_correction
 
         self.n_size = self._three_dimensional_grid_shape(self.n_size)
@@ -94,7 +95,8 @@ class WaveSimOldSolver(Solver):
             pixel_size=self.pixel_size,
             n_size=self.permittivity.shape,
             roi=self.roi,
-            backend=self.backend,
+            backend=self.factory,
+            solver="WaveSimOld",
         )
 
         if self.source.vectorial:
@@ -107,7 +109,7 @@ class WaveSimOldSolver(Solver):
         self.periodic = [True, True, True] if not self.wrapping_correction else self.periodic
 
         self.domain = domain_(
-            permittivity=self.permittivity,
+            permittivity=self.factory(self.permittivity.gather()),
             pixel_size=self.pixel_size,
             wavelength=self.wavelength,
             periodic=self.periodic,
