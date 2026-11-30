@@ -52,11 +52,12 @@ def read_wavesim_pro_log(log_file: str) -> dict:
     return log_data
 
 
-def average_log_data(log_files: list[str]) -> str:
+def average_log_data(log_files: list[str], background_simulation: bool) -> str:
     """Average run times for WaveSimPro logs with matching simulation parameters.
 
     Args:
         log_files: Paths to the WaveSimPro log files.
+        background_simulation: Whether the logs represent background simulations. In that case, the averaged time is doubled to account for both the main and background simulations.
 
     Returns:
         Averaged log data in the format used by the comparison logs.
@@ -70,7 +71,12 @@ def average_log_data(log_files: list[str]) -> str:
     log_data_list = [read_wavesim_pro_log(log_file) for log_file in log_files]
 
     sim_params = [
-        (log_data["sim_size"], log_data["ppw"], log_data["pixel_size"], log_data["iterations"])
+        (
+            log_data["sim_size"],
+            log_data["ppw"],
+            log_data["pixel_size"],
+            log_data["iterations"] if not background_simulation else None,
+        )
         for log_data in log_data_list
     ]
     if len(set(sim_params)) > 1:
@@ -82,6 +88,8 @@ def average_log_data(log_files: list[str]) -> str:
     pixel_size = log_data_list[0]["pixel_size"]
 
     avg_time = sum(log_data["time"] for log_data in log_data_list) / len(log_data_list)
+    if background_simulation:
+        avg_time *= 2  # if there are background simulations, the time is doubled to account for both the main and background simulations
 
     iterations = log_data_list[0]["iterations"]
     sim_time_list = [log_data["time"] for log_data in log_data_list]
@@ -99,6 +107,10 @@ def average_log_data(log_files: list[str]) -> str:
 def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
     """Replace matching result rows with averages of WaveSimPro log files.
 
+    If the benchmark has a background simulation (e.f. if ' cylinder' or ' mie' is in the original log file name),
+    then the rows match for solver, device, sim_size, ppw, and pixel_size, and most likely have a different number
+    of iterations. The time of these background simulations is averaged and added to the time of the main simulation.
+
     Matching rows retain their original ``MAE`` and ``RE`` values. A backup of
     the original file is created before any changes are written.
 
@@ -113,6 +125,11 @@ def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
     if not wavesimpro_log:
         raise ValueError("At least one WaveSimPro log file is required.")
 
+    if "cylinder" in original_log_file or "mie" in original_log_file:
+        background_simulation = True
+    else:
+        background_simulation = False
+
     grouped_log_files = {}
     for log_file in wavesimpro_log:
         log_data = read_wavesim_pro_log(log_file)
@@ -122,7 +139,7 @@ def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
             log_data["sim_size"],
             log_data["ppw"],
             log_data["pixel_size"],
-            log_data["iterations"],
+            log_data["iterations"] if not background_simulation else None,
         )
         grouped_log_files.setdefault(sim_params, []).append(log_file)
 
@@ -153,8 +170,9 @@ def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
                 continue
             if f"pixel size {pixel_size:.3f}" not in fields:
                 continue
-            if f"Iterations {iterations}" not in fields:
-                continue
+            if not background_simulation:
+                if f"Iterations {iterations}" not in fields:
+                    continue
 
             matching_index = index
             original_sim_size_field = sim_size_field
@@ -172,11 +190,18 @@ def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
         original_fields = [field.strip() for field in lines[matching_index].split(";")]
         mae = next((field for field in original_fields if field.startswith("MAE ")), None)
         re = next((field for field in original_fields if field.startswith("RE ")), None)
+        ppw = next((field for field in original_fields if field.startswith("ppw ")), None)
+        iterations = next((field for field in original_fields if field.startswith("Iterations ")), None)
+        pixel_size = next((field for field in original_fields if field.startswith("pixel size ")), None)
         if mae is None or re is None:
             raise ValueError(f"Matching row in {original_log_file} must contain both MAE and RE values.")
 
-        averaged_log_data = average_log_data(group_log_files).strip()
+        averaged_log_data = average_log_data(group_log_files, background_simulation).strip()
         averaged_log_data = averaged_log_data.replace(f"sim size {sim_size}", original_sim_size_field, 1)
+        averaged_log_data = averaged_log_data.replace(f"ppw {ppw}", ppw, 1)
+        averaged_log_data = averaged_log_data.replace(f"pixel size {pixel_size}", pixel_size, 1)
+        if iterations:
+            averaged_log_data = averaged_log_data.replace(f"Iterations {iterations}", iterations, 1)
         averaged_log_data = averaged_log_data.replace("; Times ", f"; {mae}; {re}; Times ", 1)
         lines[matching_index] = averaged_log_data + "\n"
         updated_rows = True
