@@ -104,6 +104,14 @@ Available scenarios are ``scalar-1d``, ``scalar-2d``, ``cylinder``, ``vector-3d`
 
     wavesim-compare scalar-1d --solver WaveSim --solver MacroMax --ppw 5 10
 
+Use ``--device CPU`` or ``--device GPU`` to select the device; repeat ``--device`` to select both. For example, to run only GPU configurations:
+
+.. code-block:: shell
+    wavesim-compare scalar-1d --device GPU
+
+GPU configurations require a usable CUDA device and are available only for solvers that support GPU execution. With no ``--device`` option, all available CPU and GPU configurations are run.
+
+
 By default, the tool compares solver accuracy and simulation time. Add ``--mode memory`` to measure memory instead. CPU runs use currently available system RAM as their memory threshold; GPU runs use currently free VRAM. CPU-only memory runs do not initialize CUDA. Memory results are written to separate log files with a ``_memory`` suffix. The full point-per-wavelength sweep can take a long time, so use ``--ppw`` to run a smaller test first.
 
 The cylinder and sphere accuracy benchmarks calculate a MatScat reference solution. They require the MatScat files included with the repository and a working MATLAB Engine or Octave integration. The free-space benchmarks use analytical reference solutions.
