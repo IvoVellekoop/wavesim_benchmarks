@@ -1,21 +1,16 @@
 from __future__ import annotations
 
-import numpy as np
-import importlib
-import importlib.util
 import os
 import shutil
-from typing import Any, Callable, Sequence
+import importlib
+import numpy as np
+import importlib.util
+from diskcache import Cache
 from scipy.special import exp1
 from scipy.signal.windows import tukey
+from typing import Any, Callable, Sequence
 
-try:
-    from diskcache import Cache
-except ModuleNotFoundError:
-    cache = None
-else:
-    cache = Cache("cachedir")
-
+cache = Cache("cachedir")
 matlab_engine: Any = None
 use_engine: str | None = None
 _engine_checked = False
@@ -347,13 +342,7 @@ def normalize(
     return normalized_x
 
 
-def _memoize_matscat(function: Callable[..., Any]) -> Callable[..., Any]:
-    if cache is None:
-        return function
-    return cache.memoize(name=f"get_matscat_solution_numpy_{np.__version__}")(function)
-
-
-@_memoize_matscat
+@cache.memoize()
 def get_matscat_solution(radius, n_material, n_background, wavelength, x_r, y_r, z_r, sphere=True):
     """
     Run and get the solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
