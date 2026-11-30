@@ -20,6 +20,7 @@ rcParams["mathtext.fontset"] = "cm"
 
 # Compute the analytical solution and load the saved numerical solutions
 filename = "scalar_cylinder"  # for saving logs and results
+kwavepython = False  # set to True if you want to use results from k-Wave Python, False if you want to use results from k-Wave MATLAB
 
 # Parameters
 sim_size = (24.0, 24.0)  # size of simulation domain in x direction in micrometer (μm)
@@ -31,6 +32,7 @@ cylinder_radius = 6.0  # micrometer (μm)
 ppws = np.array([3, 20])  # point per wavelength (ppw) values for coarse and fine simulations
 
 u_ref_list = []
+wavesimpro_list = []
 wavesim_list = []
 macromax_list = []
 kwave_list = []
@@ -54,26 +56,30 @@ for ppw in ppws:
         # Run and get solution from the MatScat MATLAB package (https://mathworks.com/matlabcentral/fileexchange/36831-matscat)
         s_ = default_timer()
         u_ref = get_matscat_solution(
-            cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r, sphere=False
+            cylinder_radius, n_cylinder, n_background, wavelength, x_r, y_r, z_r[..., :1], sphere=False
         )[
-            2, ..., 0
+            2, ...
         ]  # z polarization component (2) for TE mode, and we take the circle (0) for scalar simulation
         print(f"MatScat solution in {default_timer() - s_:.2f} s")
         np.save(f"logs/{filename}_pxl{pixel_size:.2f}_analytical", u_ref)
     u_ref_list.append(u_ref)
 
-    wavesim_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_WaveSim.npy", mmap_mode="r"))
-    macromax_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_MacroMax.npy", mmap_mode="r"))
-    kwave_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_kWave.npy", mmap_mode="r"))
-    meep_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.2f}_Meep.npy", mmap_mode="r"))
+    wavesimpro_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.3f}_WaveSimPro.npy", mmap_mode="r"))
+    wavesim_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.3f}_WaveSim.npy", mmap_mode="r"))
+    macromax_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.3f}_MacroMax.npy", mmap_mode="r"))
+    if kwavepython:
+        kwave_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.3f}_kWavePython.npy", mmap_mode="r"))
+    else:
+        kwave_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.3f}_kWave.npy", mmap_mode="r"))
+    meep_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.3f}_Meep.npy", mmap_mode="r"))
 
 # print(u_ref_list[0].shape, wavesim_list[0].shape, macromax_list[0].shape, kwave_list[0].shape, meep_list[0].shape)
 
 
 # Plot
 
-fig = plt.figure(figsize=(12, 7), constrained_layout=True)
-subfigs = fig.subfigures(nrows=2, ncols=1, height_ratios=[0.87, 1], hspace=-5)
+fig = plt.figure(figsize=(12, 6), constrained_layout=True)
+subfigs = fig.subfigures(nrows=2, ncols=1, height_ratios=[0.85, 1], hspace=-5)
 
 extent = [-sim_size[0] / 2, sim_size[0] / 2, -sim_size[1] / 2, sim_size[1] / 2]
 
@@ -89,28 +95,31 @@ for row, _ in enumerate(subfigs):
             np.abs(macromax_list[row] - u_ref_list[row]).max(),
             np.abs(wavesim_list[row] - u_ref_list[row]).min(),
             np.abs(wavesim_list[row] - u_ref_list[row]).max(),
+            np.abs(wavesimpro_list[row] - u_ref_list[row]).min(),
+            np.abs(wavesimpro_list[row] - u_ref_list[row]).max(),
         ]
     )
 norm = colors.Normalize(vmin=np.min(diff_list), vmax=np.max(diff_list))
 colorizer_ = colorizer.Colorizer(norm=norm, cmap="hot")
 
-data_list = [None] * 4
-diff_list = [None] * 4
+data_list = [None] * 5
+diff_list = [None] * 5
 for row, subfig in enumerate(subfigs):
     subfig.suptitle(f"Points per wavelength: {ppws[row]}", style="italic", y=0.96 if row == 1 else None)
 
     axs = subfig.subplots(
         nrows=1,
-        ncols=5,
+        ncols=6,
         sharex=True,
         sharey=True,
     )
-    data_list = [meep_list[row], kwave_list[row], macromax_list[row], wavesim_list[row]]
+    data_list = [meep_list[row], kwave_list[row], macromax_list[row], wavesim_list[row], wavesimpro_list[row]]
     diff_list = [
         np.abs(meep_list[row] - u_ref_list[row]),
         np.abs(kwave_list[row] - u_ref_list[row]),
         np.abs(macromax_list[row] - u_ref_list[row]),
         np.abs(wavesim_list[row] - u_ref_list[row]),
+        np.abs(wavesimpro_list[row] - u_ref_list[row]),
     ]
 
     im0 = axs[0].imshow(
@@ -122,7 +131,7 @@ for row, subfig in enumerate(subfigs):
     axs[0].set_ylabel(r"$\lambda$")
     plt.colorbar(im0, ax=axs[0], fraction=0.05, pad=0.04, label=r"|$\boldsymbol{x}_{\mathrm{ref}}$|")
 
-    names = ["Meep", "k-Wave", "MacroMax", "WaveSim"]
+    names = ["Meep", "k-Wave", "MacroMax", "WaveSim", "WaveSimPro"]
     images = []
     for ax, diff, data, name in zip(axs[1:], diff_list, data_list, names):
         images.append(ax.imshow(diff, colorizer=colorizer_, extent=extent))
@@ -136,7 +145,7 @@ for row, subfig in enumerate(subfigs):
         ax.set_xlabel(r"$\lambda$") if row == 1 else None
 
     plt.colorbar(
-        images[0], ax=axs[1:], fraction=0.012, pad=0.01, label=r"|$\boldsymbol{x} - \boldsymbol{x}_{\mathrm{ref}}$|"
+        images[0], ax=axs[1:], fraction=0.0094, pad=0.01, label=r"|$\boldsymbol{x} - \boldsymbol{x}_{\mathrm{ref}}$|"
     )
 
 figname = f"logs/{filename}_grid"
