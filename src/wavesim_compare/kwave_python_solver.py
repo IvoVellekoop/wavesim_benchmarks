@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import h5py
+import cupy as cp
 import numpy as np
 from timeit import default_timer
 from subprocess import run, DEVNULL
@@ -154,21 +155,32 @@ class kWavePythonSolver(Solver):
         ppw = self.wavelength / self.pixel_size  # points per wavelength
         PPP = ppw / 0.3  # points per period (default cfl = 0.3)
         min_speed = float(np.min(self.light_speed))
-        f0 = float(np.max(self.light_speed)) / self.wavelength  # center frequency in Hz
-        dt = 1 / (f0 * PPP)  # time step in seconds (s)
         assert self.pseudo_propagation_distance is not None
         t_end = self.pseudo_propagation_distance / min_speed  # in seconds (s)
+
+        max_speed = float(np.max(self.light_speed))
+        f0 = max_speed / self.wavelength  # center frequency in Hz
+        dt = 1 / (f0 * PPP)  # time step in seconds (s)
         if self.pseudo_propagation_distance == 0:
             t_end = dt
             self.iterations_extra = 0  # no extra time steps to record
+        kgrid.makeTime(c=self.light_speed, t_end=t_end)
+        self.iterations = int(kgrid.Nt)
+        if self.pseudo_propagation_distance > 0:
+            interations_steady = int(kgrid.Nt)  # get the default number of time steps for a steady-state solution
+
+            # extra periods to run after steady state, to Fourier transform and get the frequency domain solution
+            t_extra = num_periods_record * PPP * dt  # in seconds (s)
+            t_end += t_extra  # in seconds (s)
+
             kgrid.makeTime(c=self.light_speed, t_end=t_end)
-            self.iterations = int(kgrid.Nt)
-        else:
-            kgrid.makeTime(c=self.light_speed, t_end=t_end)
-            self.iterations = int(kgrid.Nt)  # time steps until steady state (where the recording starts)
-            t_end += num_periods_record * PPP * dt  # extra time to run for the frequency domain solution
-            kgrid.makeTime(c=self.light_speed, t_end=t_end)
-            self.iterations_extra = int(kgrid.Nt) - self.iterations
+
+            self.iterations_extra = (
+                int(kgrid.Nt) - interations_steady
+            )  # number of extra time steps to run after steady state
+            self.iterations = (
+                int(kgrid.Nt) - self.iterations_extra
+            )  # number of time steps to run until steady state (and where the recording starts)
 
         medium = kWaveMedium(
             sound_speed=self.light_speed,  # in m/s
@@ -183,7 +195,9 @@ class kWavePythonSolver(Solver):
         time_array = cast(np.ndarray, kgrid.t_array)
         setattr(source, "p", source_magnitude[:, None] * np.sin(2 * np.pi * f_source * time_array.reshape(1, -1)))
 
-        sensor = kSensor(mask=np.ones(self.sources.shape, dtype=bool))  # record the pressure in the entire domain
+        sensor = kSensor(
+            mask=np.ones(self.sources.shape, dtype=bool), record=["p"]
+        )  # record the pressure in the entire domain
 
         pml_alpha = tuple(0.0 if p == 0 else 2.0 for p in self.PMLSize)  # 0 for periodic, 2 (k-Wave default) otherwise
 
@@ -264,19 +278,36 @@ class kWavePythonSolver(Solver):
             with h5py.File(self.output_filename, "r") as output:
                 pressure_output = cast(h5py.Dataset, output["p"])
                 dt_output = cast(h5py.Dataset, output["dt"])
-                u_time_steady = pressure_output[0, -self.iterations_extra :, :].astype(np.float32).T
+                u_time_steady = cp.asarray(pressure_output[0, -self.iterations_extra :, :].squeeze().transpose())
                 dt = float(dt_output[:].squeeze())
             try:
                 os.remove(self.output_filename)  # clean up output file
             except OSError:
                 pass  # if files are already removed or cannot be removed, ignore the error
 
-            # Demodulate the steady-state time signal at the source frequency f0 (freq = -f0 bin of the FFT convention)
+            # Demodulate the time-domain signal to get the steady-state field at the reference frequency f0, using the original FFT convention (freq = -f0 bin, i.e. exp(+2*pi*i*f0*t)). This is done by multiplying the time-domain signal with a complex exponential (phasor) and averaging over the number of iterations.
             f0 = self.c_ref / self.wavelength
             n = self.iterations_extra
-            t = np.arange(n, dtype=np.float32) * dt
-            phasor = np.exp(2j * np.pi * f0 * t)
-            u = (u_time_steady @ phasor / n).astype(np.complex64)
-            u = np.reshape(u, self.light_speed.shape, order="F")  # sensor data is in Fortran order
+
+            try:
+                t = (self.iterations + cp.arange(n, dtype=cp.float64)) * float(
+                    dt
+                )  # use the actual start time of the last n samples to avoid phase errors in the demodulation
+                phasor = cp.exp(2j * cp.pi * f0 * t)
+                u = (u_time_steady @ phasor) / n
+                u = u.get().astype(np.complex64)
+            except cp.cuda.memory.OutOfMemoryError:
+                print("Out of GPU memory during demodulation. Switching to CPU...")
+                u_time_steady_cpu = cp.asnumpy(u_time_steady)
+                t_cpu = (self.iterations + np.arange(n, dtype=np.float64)) * float(
+                    dt
+                )  # use the actual start time of the last n samples to avoid phase errors in the demodulation
+                phasor_cpu = np.exp(2j * np.pi * f0 * t_cpu)
+                u = np.tensordot(u_time_steady_cpu, phasor_cpu, axes=([-1], [0])) / n
+                u = u.astype(np.complex64)
+
+            u = np.reshape(
+                u, self.light_speed.shape, order="F"
+            )  # reshape to original permittivity shape, using Fortran order
 
         return results_dict(u, self.iterations, sim_time)

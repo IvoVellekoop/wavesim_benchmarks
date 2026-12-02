@@ -323,14 +323,14 @@ class kWaveSolver(Solver):
             n = self.iterations_extra
 
             try:
-                t = cp.arange(n, dtype=cp.float32) * float(dt)
+                t = (self.iterations + cp.arange(n, dtype=cp.float64)) * float(dt)
                 phasor = cp.exp(2j * cp.pi * f0 * t)
                 u = (u_time_steady @ phasor) / n
                 u = u.get().astype(np.complex64)
             except cp.cuda.memory.OutOfMemoryError:
                 print("Out of GPU memory during demodulation. Switching to CPU...")
                 u_time_steady_cpu = cp.asnumpy(u_time_steady)
-                t_cpu = np.arange(n, dtype=np.float32) * float(dt)
+                t_cpu = (self.iterations + np.arange(n, dtype=np.float64)) * float(dt)
                 phasor_cpu = np.exp(2j * np.pi * f0 * t_cpu)
                 u = np.tensordot(u_time_steady_cpu, phasor_cpu, axes=([-1], [0])) / n
                 u = u.astype(np.complex64)
