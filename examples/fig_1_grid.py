@@ -20,7 +20,7 @@ rcParams["mathtext.fontset"] = "cm"
 
 # Compute the analytical solution and load the saved numerical solutions
 filename = "scalar_cylinder"  # for saving logs and results
-kwavepython = False  # set to True if you want to use results from k-Wave Python, False if you want to use results from k-Wave MATLAB
+kwavepython = True  # set to True if you want to use results from k-Wave Python, False if you want to use results from k-Wave MATLAB
 
 # Parameters
 sim_size = (24.0, 24.0)  # size of simulation domain in x direction in micrometer (μm)

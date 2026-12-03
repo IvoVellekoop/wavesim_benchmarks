@@ -276,14 +276,19 @@ def main():
                 errors = np.array([point[3] for point in points])[-5:]
                 memories = np.array([point[2] * memory_scale for point in points])[-5:]
 
-                # Fit a linear model to the log of the errors vs. time.
-                coeffs = np.polyfit(memories, np.log(errors), 1)
-                # Calculate the time at which the error would reach the threshold.
-                extrapolated_memory = (np.log(args.threshold) - coeffs[1]) / coeffs[0]
                 # Fit a linear model to the log of the errors vs. ppw.
                 coeffs_ppw = np.polyfit(ppws, np.log(errors), 1)
                 # Calculate the ppw at which the error would reach the threshold.
                 extrapolated_ppw = np.ceil((np.log(args.threshold) - coeffs_ppw[1]) / coeffs_ppw[0])
+
+                # Fit a linear model to the log of the ppw vs. memory.
+                coeffs = np.polyfit(memories, np.log(ppws), 1)
+                # Calculate the time at which the error would reach the threshold.
+                extrapolated_memory = (np.log(extrapolated_ppw) - coeffs[1]) / coeffs[0]
+
+                print(
+                    f"Extrapolated memory for {display_name} in {main_path}: {extrapolated_memory:.5g} {memory_unit} at ppw {extrapolated_ppw:.3f}"
+                )
                 ax.scatter(
                     extrapolated_ppw,
                     extrapolated_memory,

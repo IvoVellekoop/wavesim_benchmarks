@@ -152,6 +152,11 @@ for benchmark in benchmarks:
 
     xmin, xmax = 0.8 * min_re, 1.2 * max_re
     ymin, ymax = 0.8 * min_time, 1.5 * max_time
+    if "scalar_freespace" in benchmark:
+        xmin = min(7e-9, 1e-9)  # 1e-9
+        xmax = 1.2
+        ymin = min(1e-2, 6e-2)  # 2e-2
+        ymax = max(5e2, 8e3)  # 8e3
 
     # highlight the region with insufficient accuracy (relative error high) and add text annotation
     # if np.nanmax(res) > 1e-1:
