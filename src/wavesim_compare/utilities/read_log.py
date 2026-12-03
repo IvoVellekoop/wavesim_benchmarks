@@ -1,6 +1,7 @@
 import ast
 import shutil
 import warnings
+import numpy as np
 from pathlib import Path
 
 
@@ -52,12 +53,11 @@ def read_wavesim_pro_log(log_file: str) -> dict:
     return log_data
 
 
-def average_log_data(log_files: list[str], background_simulation: bool) -> str:
+def average_log_data(log_files: list[str]) -> str:
     """Average run times for WaveSimPro logs with matching simulation parameters.
 
     Args:
         log_files: Paths to the WaveSimPro log files.
-        background_simulation: Whether the logs represent background simulations. In that case, the averaged time is doubled to account for both the main and background simulations.
 
     Returns:
         Averaged log data in the format used by the comparison logs.
@@ -75,7 +75,7 @@ def average_log_data(log_files: list[str], background_simulation: bool) -> str:
             log_data["sim_size"],
             log_data["ppw"],
             log_data["pixel_size"],
-            log_data["iterations"] if not background_simulation else None,
+            log_data["iterations"],
         )
         for log_data in log_data_list
     ]
@@ -88,8 +88,6 @@ def average_log_data(log_files: list[str], background_simulation: bool) -> str:
     pixel_size = log_data_list[0]["pixel_size"]
 
     avg_time = sum(log_data["time"] for log_data in log_data_list) / len(log_data_list)
-    if background_simulation:
-        avg_time *= 2  # if there are background simulations, the time is doubled to account for both the main and background simulations
 
     iterations = log_data_list[0]["iterations"]
     sim_time_list = [log_data["time"] for log_data in log_data_list]
@@ -104,11 +102,48 @@ def average_log_data(log_files: list[str], background_simulation: bool) -> str:
     return averaged_log_data
 
 
+def average_times_iters(log_files: list[str]) -> tuple[float, int, np.ndarray]:
+    """Average run times and iterations for WaveSimPro logs with matching simulation parameters.
+
+    Args:
+        log_files: Paths to the WaveSimPro log files.
+
+    Returns:
+        Averaged run time, iterations, and list of simulation times.
+
+    Raises:
+        ValueError: If no logs are given or their simulation parameters differ.
+    """
+    if not log_files:
+        raise ValueError("At least one WaveSimPro log file is required.")
+
+    log_data_list = [read_wavesim_pro_log(log_file) for log_file in log_files]
+
+    sim_params = [
+        (
+            log_data["sim_size"],
+            log_data["ppw"],
+            log_data["pixel_size"],
+            log_data["iterations"],
+        )
+        for log_data in log_data_list
+    ]
+    if len(set(sim_params)) > 1:
+        raise ValueError("Log files contain different simulation parameters. Cannot average.")
+
+    avg_time = sum(log_data["time"] for log_data in log_data_list) / len(log_data_list)
+    iterations = log_data_list[0]["iterations"]
+    assert all(log_data["iterations"] == iterations for log_data in log_data_list), "Iterations differ among logs."
+    sim_times = np.array([log_data["time"] for log_data in log_data_list])
+
+    return avg_time, iterations, sim_times
+
+
 def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
     """Replace matching result rows with averages of WaveSimPro log files.
 
     If the benchmark has a background simulation (e.f. if ' cylinder' or ' mie' is in the original log file name),
-    then the rows match for solver, device, sim_size, ppw, and pixel_size, and most likely have a different number
+    then the rows match for solver, device, sim_size, ppw, and pixel_size, most likely have a different number
     of iterations. The time of these background simulations is averaged and added to the time of the main simulation.
 
     Matching rows retain their original ``MAE`` and ``RE`` values. A backup of
@@ -130,25 +165,49 @@ def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
     else:
         background_simulation = False
 
-    grouped_log_files = {}
-    for log_file in wavesimpro_log:
-        log_data = read_wavesim_pro_log(log_file)
-        sim_params = (
-            log_data["solver"],
-            log_data["device"],
-            log_data["sim_size"],
-            log_data["ppw"],
-            log_data["pixel_size"],
-            log_data["iterations"] if not background_simulation else None,
-        )
-        grouped_log_files.setdefault(sim_params, []).append(log_file)
+    # if background_simulation is true, then first create groups of simulatinos that have the same solver, device, sim_size, ppw, and pixel_size. Then, for each group, create subgroups of simulations that have different iterations, as that splits the main and background simulations. The averaged time of the background simulations is added to the aveaged time of the main simulations.
+    if background_simulation:
+        grouped_log_files = {}
+        for log_file in wavesimpro_log:
+            log_data = read_wavesim_pro_log(log_file)
+            sim_params = (
+                log_data["solver"],
+                log_data["device"],
+                log_data["sim_size"],
+                log_data["ppw"],
+                log_data["pixel_size"],
+            )
+            grouped_log_files.setdefault(sim_params, []).append(log_file)
+
+        # Now, for each group, create subgroups of simulations that have different iterations, as that splits the main and background simulations. The averaged time of the background simulations is added to the aveaged time of the main simulations.
+        for sim_params, group_log_files in grouped_log_files.items():
+            subgroups = {}
+            for log_file in group_log_files:
+                log_data = read_wavesim_pro_log(log_file)
+                iterations = log_data["iterations"]
+                subgroups.setdefault(iterations, []).append(log_file)
+            grouped_log_files[sim_params] = subgroups.values()
+    else:
+        grouped_log_files = {}
+        for log_file in wavesimpro_log:
+            log_data = read_wavesim_pro_log(log_file)
+            sim_params = (
+                log_data["solver"],
+                log_data["device"],
+                log_data["sim_size"],
+                log_data["ppw"],
+                log_data["pixel_size"],
+                log_data["iterations"],
+            )
+            grouped_log_files.setdefault(sim_params, []).append(log_file)
 
     with open(original_log_file, "r", encoding="utf-8") as f:
         lines = f.readlines()
 
     updated_rows = False
     for sim_params, group_log_files in grouped_log_files.items():
-        solver, device, sim_size, ppw, pixel_size, iterations = sim_params
+        # solver, device, sim_size, ppw, pixel_size, iterations = sim_params
+        solver, device, sim_size, ppw, pixel_size = sim_params
 
         expected_solver_field = f"Solver {solver} {device}"
         matching_index = None
@@ -166,13 +225,51 @@ def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
                 continue
             if tuple(float(value) for value in parsed_sim_size) != tuple(float(value) for value in sim_size):
                 continue
+
+            # # different sizes in logs for scalar 2d 50x10
+            # if not (
+            #     tuple(float(value) for value in (50.1, 10.0)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (50.4, 10.1)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (49.3, 9.9)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (49.4, 9.9)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (49.5, 9.9)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (49.6, 9.9)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (49.7, 9.9)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (49.8, 10.0)) != tuple(float(value) for value in sim_size)
+            # ):
+            #     continue
+
+            # # different sizes in logs for scalar 2d 200x10
+            # if not (
+            #     tuple(float(value) for value in (201.6, 10.1)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (197.6, 9.9)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (197.2, 9.9)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (198.0, 9.9)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (198.4, 9.9)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (198.8, 9.9)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (199.2, 10.0)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (199.8, 10.0)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (200.4, 10.0)) != tuple(float(value) for value in sim_size)
+            #     or tuple(float(value) for value in (200.2, 10.0)) != tuple(float(value) for value in sim_size)
+            # ):
+            #     continue
+
+            # different sizes in logs for cylinder 24x24
+            # if tuple(float(value) for value in (23.9, 23.9)) != tuple(float(value) for value in sim_size):
+            # if tuple(float(value) for value in (23.8, 23.8)) != tuple(float(value) for value in sim_size):
+            # if tuple(float(value) for value in (24.2, 24.2)) != tuple(float(value) for value in sim_size):
+            #     continue
+
+            # different sizes in logs for sphere 24x24x24
+            # if tuple(float(value) for value in (23.9, 23.9)) != tuple(float(value) for value in sim_size):
+            # if tuple(float(value) for value in (23.8, 23.8)) != tuple(float(value) for value in sim_size):
+            # if tuple(float(value) for value in (24.2, 24.2)) != tuple(float(value) for value in sim_size):
+            #     continue
+
             if f"ppw {ppw}" not in fields:
                 continue
             if f"pixel size {pixel_size:.3f}" not in fields:
                 continue
-            if not background_simulation:
-                if f"Iterations {iterations}" not in fields:
-                    continue
 
             matching_index = index
             original_sim_size_field = sim_size_field
@@ -196,7 +293,35 @@ def replace_in_log_file(wavesimpro_log: list, original_log_file: str) -> None:
         if mae is None or re is None:
             raise ValueError(f"Matching row in {original_log_file} must contain both MAE and RE values.")
 
-        averaged_log_data = average_log_data(group_log_files, background_simulation).strip()
+        if background_simulation:
+            time_list = []
+            total_sim_times = np.array([0])
+            iters = None
+            for subgroup_log_files in group_log_files:
+                time, iters_new, sim_times = average_times_iters(subgroup_log_files)
+                time_list.append(time)
+                total_sim_times = total_sim_times + sim_times
+                if iters is None or iters < iters_new:
+                    iters = iters_new
+                    averaged_log_data = average_log_data(subgroup_log_files).strip()
+            # replace the averaged time by np.mean(time_list)
+            sum_time = sum(time_list)
+            formatted_sum_time = f"{sum_time:.2e}" if sum_time < 0.01 else f"{sum_time:.2f}"
+            averaged_log_data = averaged_log_data.replace(
+                f"Time {averaged_log_data.split('Time ')[1].strip().split()[0]} s",
+                f"Time {formatted_sum_time} s",
+                1,
+            )
+            # replace the sim_time_list by total_sim_times
+            formatted_total_sim_times = [f"{t:.4e}" if t < 0.01 else f"{t:.4f}" for t in total_sim_times]
+            formatted_total_sim_times = "[" + ", ".join(formatted_total_sim_times) + "]"
+            averaged_log_data = averaged_log_data.replace(
+                f"Times {averaged_log_data.split('Times ')[1].strip()}",
+                f"Times {formatted_total_sim_times}",
+                1,
+            )
+        else:
+            averaged_log_data = average_log_data(group_log_files).strip()
         averaged_log_data = averaged_log_data.replace(f"sim size {sim_size}", original_sim_size_field, 1)
         averaged_log_data = averaged_log_data.replace(f"ppw {ppw}", ppw, 1)
         averaged_log_data = averaged_log_data.replace(f"pixel size {pixel_size}", pixel_size, 1)

@@ -134,7 +134,6 @@ class WaveSimProSolver(Solver):
                 self.wavelength,
                 self.pixel_size,
                 boundary_width=self.boundary_width,
-                boundary_profile="cubic",
                 periodic=self.periodic,
                 use_gpu=self.use_gpu,
                 max_iterations=max_iterations,
