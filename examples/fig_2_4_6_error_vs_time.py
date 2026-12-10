@@ -12,6 +12,7 @@ from collections import defaultdict
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams
 from matplotlib.patches import FancyArrowPatch, Rectangle
+from matplotlib.offsetbox import AnnotationBbox, HPacker, TextArea
 
 font = {"family": "sans-serif", "serif": ["Arial"], "size": 8}
 rc("font", **font)
@@ -106,7 +107,8 @@ for benchmark in benchmarks:
                 re = float(
                     parts[7].split(" RE ")[1]
                 )  # float(line.split(" RE ")[1].split("; ")[0]) # (option without parts, just directly using split on the line)
-                data[solver].append((time, mae, re, ppw))
+                iterations = int(parts[5].split(" Iterations ")[1])
+                data[solver].append((time, mae, re, ppw, iterations))
 
     min_re, max_re = 1.0, 1.0
     min_time, max_time = 1.0, 1.0
@@ -118,7 +120,20 @@ for benchmark in benchmarks:
     for solver, values in data.items():
         if solver not in possible_solvers:
             continue
-        times, maes, res, ppws = zip(*values)
+        times, maes, res, ppws, iterations = zip(*values)
+        # if solver is TDMS, divide time by 4
+        if "TDMS" in solver:
+            times = [t / 4 for t in times]
+        # If solver is k-Wave, remove the time after steady-state
+        if "k-Wave" in solver:
+            num_periods_record = (
+                12  # number of extra periods to record beyond steady state (to get the frequency domain solution)
+            )
+            PPP = ppw / 0.3  # points per period (default cfl = 0.3)
+            iterations_extra = num_periods_record * PPP
+            total_iterations = np.array(iterations) + iterations_extra
+            # times is actually for total iterations. Compute for just iterations (without the extra iterations) by scaling the time by the ratio of iterations to total_iterations
+            times = np.array(times) * (np.array(iterations) / total_iterations)
 
         if len(ppws) > len(previous_ppws):
             previous_ppws = ppws
@@ -227,6 +242,11 @@ for benchmark in benchmarks:
     plt.grid(True, which="major", linestyle="--", linewidth=0.5, alpha=0.7)
     plt.grid(True, which="minor", linestyle=":", linewidth=0.3, alpha=0.5, axis="y")
 
+    # if freespace_2D_200_10, leave of the ylabel and yticklabels.
+    if benchmark == "scalar_freespace_2D_200_10":
+        plt.ylabel("")
+        plt.yticks([])
+
     # # For the xticklabels, convert relative error in decimal to percentage. For example, 0.01 should be shown as 1%, 0.001 as 0.1%, etc. If relative error is less than 0.01, keep default.
     # plt.gca().xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{x*100:.0f}%" if x >= 0.01 else f"{x:.2e}"))
 
@@ -294,17 +314,49 @@ for benchmark in benchmarks:
         else:
             bbox_y = 1.09
 
-    fig.legend(
+    legend2 = fig.legend(
         handles=handles2,
         labels=labels2,
         loc="outside upper center",
         ncol=2,
         columnspacing=1.0,
         bbox_to_anchor=(0.5, bbox_y),
+        facecolor="none",
     )
 
-    # if freespace_2D_200_10, leave out the ppw legend.
-    if benchmark != "scalar_freespace_2D_200_10":
+    for text in legend2.get_texts():
+        label = text.get_text()
+        if "GPU" not in label:
+            continue
+        prefix, _, suffix = label.partition("GPU")
+        regular_font = text.get_fontproperties()
+        bold_font = regular_font.copy()
+        bold_font.set_weight("bold")
+        rich_label = HPacker(
+            children=[
+                TextArea(prefix, textprops={"fontproperties": regular_font}),
+                TextArea("GPU", textprops={"fontproperties": bold_font}),
+                TextArea(suffix, textprops={"fontproperties": regular_font}),
+            ],
+            align="baseline",
+            pad=0,
+            sep=0,
+        )
+        fig.add_artist(
+            AnnotationBbox(
+                rich_label,
+                (0, 0),
+                xycoords=lambda renderer, text=text: text.get_window_extent(renderer),
+                box_alignment=(0, 0),
+                frameon=False,
+                pad=0,
+                zorder=legend2.get_zorder() + 1,
+            )
+        )
+        text.set_alpha(0)
+
+    # if freespace_2D_50_10, leave out the ppw legend.
+    if benchmark != "scalar_freespace_2D_50_10":
         # produce a legend with a cross-section of sizes from the scatter. Scatter symbol should always be a filled circle
         handles3, _ = scatter.legend_elements(prop="sizes", alpha=0.6, num=len(previous_ppws))
         labels3 = [f"{ppw}" for ppw in previous_ppws]
@@ -318,10 +370,10 @@ for benchmark in benchmarks:
         )
         legend3.get_title().set_multialignment("center")
 
-    plt.title(
-        f"{titles[benchmark]} \n (simulation time vs relative error)",
-        y=bbox_y + 0.18,
-    )
+    # plt.title(
+    #     f"{titles[benchmark]} \n (simulation time vs relative error)",
+    #     y=bbox_y + 0.18,
+    # )
 
     # Save the plot
     plt.savefig(log_dir / f"{benchmark}_time.pdf", bbox_inches="tight", pad_inches=0.05, dpi=300)

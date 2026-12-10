@@ -7,6 +7,7 @@ from pathlib import Path
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
+from matplotlib.offsetbox import AnnotationBbox, HPacker, TextArea
 from matplotlib.ticker import MaxNLocator, ScalarFormatter, StrMethodFormatter
 
 NUMBER = r"[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?"
@@ -105,7 +106,7 @@ def read_main_log(path):
 
 
 def read_memory_log(path):
-    """Read pixel size and peak memory (in GB) from a per-solver memory log."""
+    """Read pixel size and peak memory (in GiB) from a per-solver memory log."""
     memory_by_pixel_size = []
     with path.open(newline="") as log_file:
         for row_number, fields in enumerate(csv.reader(log_file, delimiter=";"), start=1):
@@ -194,8 +195,8 @@ def main():
             warnings.warn(f"No matching accuracy and memory records found for {main_path}.")
             continue
 
-        memory_unit = "MB" if min(run[2] for run in plotted_runs) < 1e-3 else "GB"
-        memory_scale = 1024 if memory_unit == "MB" else 1
+        memory_unit = "MiB" if min(run[2] for run in plotted_runs) < 1e-3 else "GiB"
+        memory_scale = 1024 if memory_unit == "MiB" else 1
 
         fig, ax = plt.subplots(figsize=(5, 4))
         yscale_log = False  # Set to True if you want a logarithmic scale for the y-axis
@@ -415,6 +416,8 @@ def main():
             else:
                 bbox_y = 1.19
 
+        bbox_y += 0.12
+
         # handles, labels = ax.get_legend_handles_labels()
         handles.append(
             Line2D(
@@ -431,19 +434,51 @@ def main():
         )
         labels.append(f"Black outline: first PPW \nbelow {threshold_percent} relative error")
 
-        fig.legend(
+        legend = fig.legend(
             handles,
             labels,
             loc="outside upper center",
             ncol=2,
             columnspacing=1.0,
             bbox_to_anchor=(0.54, bbox_y),
+            facecolor="none",
         )
 
-        fig.suptitle(
-            f"{example_title(filename)}\n(peak memory usage)",
-            y=bbox_y + 0.1,
-        )
+        for text in legend.get_texts():
+            label = text.get_text()
+            if "GPU" not in label:
+                continue
+            prefix, _, suffix = label.partition("GPU")
+            regular_font = text.get_fontproperties()
+            bold_font = regular_font.copy()
+            bold_font.set_weight("bold")
+            rich_label = HPacker(
+                children=[
+                    TextArea(prefix, textprops={"fontproperties": regular_font}),
+                    TextArea("GPU", textprops={"fontproperties": bold_font}),
+                    TextArea(suffix, textprops={"fontproperties": regular_font}),
+                ],
+                align="baseline",
+                pad=0,
+                sep=0,
+            )
+            fig.add_artist(
+                AnnotationBbox(
+                    rich_label,
+                    (0, 0),
+                    xycoords=lambda renderer, text=text: text.get_window_extent(renderer),
+                    box_alignment=(0, 0),
+                    frameon=False,
+                    pad=0,
+                    zorder=legend.get_zorder() + 1,
+                )
+            )
+            text.set_alpha(0)
+
+        # fig.suptitle(
+        #     f"{example_title(filename)}\n(peak memory usage)",
+        #     y=bbox_y + 0.1,
+        # )
 
         fig.tight_layout()
 
