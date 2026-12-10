@@ -17,7 +17,7 @@ def memory_comparison_settings():
     os.environ["CUDA_DEVICE_ORDER"] = "PCI_BUS_ID"
     os.environ["CUDA_VISIBLE_DEVICES"] = "0"
     _, max_memory = mem_get_info(device="cuda:0")
-    max_memory = max_memory / 1024**3  # convert bytes to GB
+    max_memory = max_memory / 1024**3  # convert bytes to GiB
     mempool = cp.get_default_memory_pool()
     pinned_mempool = cp.get_default_pinned_memory_pool()
     cache = cp.fft.config.get_plan_cache()
@@ -244,5 +244,5 @@ def run_iteration(solver, params, max_iterations=10):
     results_dict = s.simulate(max_iterations=max_iterations)
     iterations = results_dict["iterations"]
     sim_time = results_dict["sim_time"]
-    peak_memory = process.memory_info().rss / (1024**3)  # in GB
+    peak_memory = process.memory_info().rss / (1024**3)  # in GiB
     return iterations, sim_time, peak_memory

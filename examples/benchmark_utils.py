@@ -124,9 +124,7 @@ def build_run_configs(
 
     if requested_devices:
         run_configs = [
-            (params, info)
-            for params, info in run_configs
-            if device_name(params, info[1]) in requested_devices
+            (params, info) for params, info in run_configs if device_name(params, info[1]) in requested_devices
         ]
         if not run_configs:
             raise ValueError(
@@ -143,7 +141,7 @@ def device_name(params: dict[str, Any], solver_name: str) -> str:
 def describe_memory_limits(run_configs: Sequence[tuple[dict[str, Any], Sequence[Any]]], limits: Sequence[float]) -> str:
     """Describe each solver configuration's available-memory threshold."""
     return ", ".join(
-        f"{name} {device_name(params, name)}={limit:.2f} GB"
+        f"{name} {device_name(params, name)}={limit:.2f} GiB"
         for (params, (_, name, _)), limit in zip(run_configs, limits)
     )
 
@@ -187,7 +185,7 @@ def run_memory_benchmark(
         peak_memory_avg = float(np.average(sorted(peaks)[:3]))
         sim_time = float(np.average(sorted(times)[:3]))
         peak_format = ".2e" if peak_memory_avg < 0.01 else ".2f"
-        stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; " f"peak memory {peak_memory_avg:{peak_format}} GB"
+        stats = f"Time {sim_time:2.2f} s; Iterations {iterations}; " f"peak memory {peak_memory_avg:{peak_format}} GiB"
         print(f"{stats} ({device})")
 
         if peak_memory_avg >= max_memory:
@@ -196,7 +194,7 @@ def run_memory_benchmark(
 
         entry = (
             f"Solver {name} {device}; sim size {sim_size}; ppw {ppw}; pixel size {pixel_size:.3f}; "
-            f"{stats}; max memory {max_memory:.2f} GB; peak memory list {peaks}\n"
+            f"{stats}; max memory {max_memory:.2f} GiB; peak memory list {peaks}\n"
         )
         log_writer(f"{filename}_memory_{name}_{device}", entry)
         return False

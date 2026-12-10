@@ -57,7 +57,7 @@ def test_gpu_memory_usage_samples_own_process_once(monkeypatch) -> None:
 
     calls = []
 
-    def run_iteration(solver, params):
+    def run_iteration(solver: type, params: dict, max_iterations: int = 10):
         calls.append((solver, params))
         state["used"] = 400
         state["device_used"] = 400
@@ -86,7 +86,7 @@ def test_gpu_memory_usage_falls_back_to_device_memory(monkeypatch, capsys) -> No
     monkeypatch.setattr(memory_usage, "_get_settings", lambda: (1, object(), object(), object()))
     monkeypatch.setattr(memory_usage, "clear_memory", lambda *args: None)
 
-    def run_iteration(solver, params):
+    def run_iteration(solver: type, params: dict, max_iterations: int = 10):
         state["used"] = 400
         return 3, 0.5, 0
 
