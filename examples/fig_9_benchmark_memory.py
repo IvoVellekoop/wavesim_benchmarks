@@ -12,7 +12,6 @@ from fig_8_memory_vs_ppw import (
     MEMORY_LOG_SUFFIXES,
     SOLVER_ORDER,
     STYLES,
-    example_title,
     read_main_log,
     read_memory_log,
 )
@@ -109,7 +108,7 @@ def plot_benchmark_memory(main_path, threshold):
             linewidth=1,
             linestyle="--" if extrapolated else "-",
         )
-        ax.bar_label(bar, labels=[f"{memory:.5g} GiB"], padding=3)
+        ax.bar_label(bar, labels=[f"{memory:.3g} GiB"], padding=3)
         if extrapolated:
             ax.text(
                 np.sqrt(baseline * memory),
@@ -152,10 +151,9 @@ def plot_benchmark_memory(main_path, threshold):
         tick.set_visible(False)
 
     ax.set_xscale("log")
-    ax.set_xlim(baseline, memories.max() * 8)
+    ax.set_xlim(baseline, memories.max() * 3)
     ax.invert_yaxis()
     ax.set_xlabel("Peak memory (GiB)")
-    # fig.suptitle(f"{example_title(str(main_path))}\n(Peak memory to reach {threshold * 100:g}% relative error)")
     ax.legend(
         handles=[
             Line2D([], [], color="#666666", marker="o", linestyle="None", markerfacecolor="white", label="CPU"),
@@ -167,11 +165,11 @@ def plot_benchmark_memory(main_path, threshold):
     ax.grid(axis="x", which="major", linestyle="--", linewidth=0.5)
     ax.grid(axis="x", which="minor", linestyle=":", linewidth=0.3)
     fig.tight_layout()
-    output = main_path.with_suffix("")
+    figname = main_path.parts[0] + f"/fig_9_{main_path.parts[1].split('.txt')[0]}_benchmark_memory"
     for extension in ("png", "pdf"):
-        fig.savefig(f"{output}_benchmark_memory.{extension}", dpi=300, bbox_inches="tight")
+        fig.savefig(f"{figname}.{extension}", dpi=300, bbox_inches="tight")
     plt.close(fig)
-    print(f"Saved {output}_benchmark_memory.png and {output}_benchmark_memory.pdf")
+    print(f"Saved {figname}.png and {figname}.pdf")
 
 
 def main():

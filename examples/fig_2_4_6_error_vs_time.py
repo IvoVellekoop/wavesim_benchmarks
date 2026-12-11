@@ -247,9 +247,6 @@ for benchmark in benchmarks:
         plt.ylabel("")
         plt.yticks([])
 
-    # # For the xticklabels, convert relative error in decimal to percentage. For example, 0.01 should be shown as 1%, 0.001 as 0.1%, etc. If relative error is less than 0.01, keep default.
-    # plt.gca().xaxis.set_major_formatter(plt.FuncFormatter(lambda x, _: f"{x*100:.0f}%" if x >= 0.01 else f"{x:.2e}"))
-
     # In the legend, we want to have the CPU and GPU labels of the same solver on the same row. To achieve this, we can create a custom legend with two columns, where the first column contains the CPU solvers and the second column contains the GPU solvers. We can use the `ncol` parameter of `plt.legend()` to specify the number of columns in the legend.
     # The order of the solvers in the legend should be: 1st column: All CPU variants in the order of WaveSim, WaveSimPro, MacroMax, k-Wave (scalar), Meep; 2nd column: WaveSim, WaveSimPro, MacroMax, k-Wave (scalar), TDMS (vector).
     # Create a custom legend with two columns. Modify order of solvers in the legend.
@@ -370,12 +367,16 @@ for benchmark in benchmarks:
         )
         legend3.get_title().set_multialignment("center")
 
-    # plt.title(
-    #     f"{titles[benchmark]} \n (simulation time vs relative error)",
-    #     y=bbox_y + 0.18,
-    # )
-
     # Save the plot
-    plt.savefig(log_dir / f"{benchmark}_time.pdf", bbox_inches="tight", pad_inches=0.05, dpi=300)
-    plt.savefig(log_dir / f"{benchmark}_time.png", bbox_inches="tight", pad_inches=0.05, dpi=300)
+    if benchmark == "scalar_cylinder":
+        fignum = "2"
+    elif benchmark == "scalar_freespace_2D_50_10":
+        fignum = "4a"
+    elif benchmark == "scalar_freespace_2D_200_10":
+        fignum = "4b"
+    elif benchmark == "vector_mie":
+        fignum = "6"
+    figname = log_dir / f"fig_{fignum}_{benchmark}_time"
+    plt.savefig(f"{figname}.pdf", bbox_inches="tight", pad_inches=0.05, dpi=300)
+    plt.savefig(f"{figname}.png", bbox_inches="tight", pad_inches=0.05, dpi=300)
     plt.close()

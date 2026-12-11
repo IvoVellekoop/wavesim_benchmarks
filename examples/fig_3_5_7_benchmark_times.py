@@ -85,8 +85,6 @@ def main():
 
             if raw_solver not in qualifying_runs and relative_error > args.threshold:
                 solver_rows = [r for r in data if r[0].split("Solver ", maxsplit=1)[-1].strip() == raw_solver]
-                # solver_rows = solver_rows[-7:]  # Use the last 5 runs for extrapolation.
-                # solver_rows = sorted(solver_rows, key=lambda r: float(value_after(r[4], "Time ")))
                 if len(solver_rows) < 2:
                     warnings.warn(f"Not enough data points to extrapolate for {raw_solver} in {log_path}.")
                     continue
@@ -153,10 +151,8 @@ def main():
         )
 
         labels = [solver_style(solver)[0] for solver, _ in runs]
-        # if solver is TDMS, divide time by 4
-        times = np.array([time_s / 4 if "TDMS" in solver else time_s for solver, (time_s, _) in runs])
+
         # If solver is k-Wave, remove the time after steady-state
-        # if "k-Wave" in [solver for solver, _ in runs]:
         num_periods_record = (
             12  # number of extra periods to record beyond steady state (to get the frequency domain solution)
         )
@@ -178,9 +174,14 @@ def main():
         )
         total_iterations = iterations + iterations_extra
         # times is actually for total iterations. Compute for just iterations (without the extra iterations) by scaling the time by the ratio of iterations to total_iterations
+        # if solver is TDMS, divide time by 4
         times = np.array(
             [
-                np.round(time_s * (iterations[i] / total_iterations[i]), 2) if "kWave" in solver else time_s
+                (
+                    np.round(time_s * (iterations[i] / total_iterations[i]), 2)
+                    if "kWave" in solver
+                    else time_s / 4 if "TDMS" in solver else time_s
+                )
                 for i, (solver, (time_s, _)) in enumerate(runs)
                 if solver in [r[0].split("Solver ", maxsplit=1)[-1].strip() for r in data]
             ]
@@ -243,37 +244,10 @@ def main():
                 )
             )
             tick.set_visible(False)
-        # bars = ax.barh(
-        #     labels,
-        #     times - baseline,
-        #     left=baseline,
-        #     color=[color if gpu else "white" for color, gpu in zip(colors, is_gpu)],
-        #     edgecolor=colors,
-        #     linewidth=1,
-        # )
         ax.set_xscale("log")
-        ax.set_xlim(baseline, times.max() * 8)
+        ax.set_xlim(baseline, times.max() * 8 if times.max() > 1e3 else times.max() * 4)
         ax.invert_yaxis()
-
-        # # ax.bar_label(bars, labels=[f"{time_s:.4g} s" for time_s in times], padding=3)
-        # threshold_percent = f"{args.threshold * 100:g}%"
         ax.set_xlabel(f"Time (s)")
-        # lower_filename = filename.lower()
-        # if "vector" in lower_filename and "mie" in lower_filename:
-        #     plot_title = "(Vector) Scattering of a plane wave by a sphere (3D)"
-        # elif "scalar" in lower_filename and "cylinder" in lower_filename:
-        #     plot_title = "(Scalar) Scattering of a plane wave by a cylinder (2D)"
-        # elif "scalar" in lower_filename and "freespace" in lower_filename:
-        #     dimension = "1D" if "1d" in lower_filename else "2D"
-        #     plot_title = f"(Scalar) Free-space propagation in {dimension}"
-        #     if "50_10" in lower_filename:
-        #         plot_title += r" (50$\lambda$x10$\lambda$)"
-        #     elif "200_10" in lower_filename:
-        #         plot_title += r" (200$\lambda$x10$\lambda$)"
-        # else:
-        #     plot_title = filename.rsplit("/", maxsplit=1)[-1].replace("_", " ")
-
-        # fig.suptitle(f"{plot_title}\n(Time to reach {threshold_percent} relative error)")
 
         cpu_gpu_legend = [
             Line2D([], [], color="#666666", marker="o", linestyle="None", markerfacecolor="white", label="CPU"),
@@ -284,11 +258,24 @@ def main():
         ax.grid(axis="x", which="minor", linestyle=":", linewidth=0.3)
         fig.tight_layout()
 
-        output = f"{filename}_benchmark_times"
+        # Save the plot
+        if "cylinder" in filename.lower():
+            fignum = "3"
+        elif "freespace" in filename.lower():
+            if "50_10" in filename.lower():
+                fignum = "5a"
+            elif "200_10" in filename.lower():
+                fignum = "5b"
+        elif "mie" in filename.lower():
+            fignum = "7"
+        figname = (
+            filename.rsplit("/", maxsplit=1)[0]
+            + f"/fig_{fignum}_{filename.rsplit('/', maxsplit=1)[-1]}_benchmark_times"
+        )
         for extension in ("png", "pdf"):
-            fig.savefig(f"{output}.{extension}", dpi=300, bbox_inches="tight")
+            fig.savefig(f"{figname}.{extension}", dpi=300, bbox_inches="tight")
         plt.close(fig)
-        print(f"Saved {output}.png and {output}.pdf")
+        print(f"Saved {figname}.png and {figname}.pdf")
 
 
 if __name__ == "__main__":

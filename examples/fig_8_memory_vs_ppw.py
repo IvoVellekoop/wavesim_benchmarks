@@ -27,18 +27,6 @@ MEMORY_LOG_SUFFIXES = {
     "WaveSimPro GPU": "WaveSimPro_GPU",
 }
 
-# STYLES = {
-#     "Meep CPU": ("Meep (CPU)", "#CCBB44", "*", ":", "white"),
-#     "TDMS CPU": ("TDMS (CPU)", "#AA3377", "s", ":", "white"),
-#     "kWave CPU": ("k-Wave (CPU)", "#AA3377", "s", ":", "white"),
-#     "MacroMax CPU": ("MacroMax (CPU)", "#4477AA", "o", ":", "white"),
-#     "WaveSim CPU": ("WaveSim (CPU)", "#228833", "X", ":", "white"),
-#     "kWave GPU": ("k-Wave (GPU)", "#AA3377", "s", "-", "#AA3377"),
-#     "MacroMax GPU": ("MacroMax (GPU)", "#4477AA", "o", "-", "#4477AA"),
-#     "WaveSim GPU": ("WaveSim (GPU)", "#228833", "X", "-", "#228833"),
-# }
-
-
 STYLES = {
     "Meep CPU": ("Meep (CPU)", "#EE6677", "o", ":", False),
     "TDMS CPU": ("TDMS (CPU)", "#AA3377", "D", ":", False),
@@ -198,7 +186,7 @@ def main():
         memory_unit = "MiB" if min(run[2] for run in plotted_runs) < 1e-3 else "GiB"
         memory_scale = 1024 if memory_unit == "MiB" else 1
 
-        fig, ax = plt.subplots(figsize=(5, 4))
+        fig, ax = plt.subplots(figsize=(5, 3))
         yscale_log = False  # Set to True if you want a logarithmic scale for the y-axis
 
         ordered_solvers = [solver for solver in SOLVER_ORDER if solver in runs]
@@ -416,9 +404,8 @@ def main():
             else:
                 bbox_y = 1.19
 
-        bbox_y += 0.12
+        bbox_y += 0.2
 
-        # handles, labels = ax.get_legend_handles_labels()
         handles.append(
             Line2D(
                 [],
@@ -475,18 +462,13 @@ def main():
             )
             text.set_alpha(0)
 
-        # fig.suptitle(
-        #     f"{example_title(filename)}\n(peak memory usage)",
-        #     y=bbox_y + 0.1,
-        # )
-
         fig.tight_layout()
 
-        output = f"{filename}_memory_vs_ppw"
+        figname = filename.rsplit("/", maxsplit=1)[0] + f"/fig_8_{filename.rsplit('/', maxsplit=1)[-1]}_memory_vs_ppw"
         for extension in ("png", "pdf"):
-            fig.savefig(f"{output}.{extension}", dpi=300, bbox_inches="tight")
+            fig.savefig(f"{figname}.{extension}", dpi=300, bbox_inches="tight")
         plt.close(fig)
-        print(f"Saved {output}.png and {output}.pdf")
+        print(f"Saved {figname}.png and {figname}.pdf")
 
 
 if __name__ == "__main__":

@@ -73,9 +73,6 @@ for ppw in ppws:
         kwave_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.3f}_kWave.npy", mmap_mode="r"))
     meep_list.append(np.load(f"logs/{filename}_pxl{pixel_size:.3f}_Meep.npy", mmap_mode="r"))
 
-# print(u_ref_list[0].shape, wavesim_list[0].shape, macromax_list[0].shape, kwave_list[0].shape, meep_list[0].shape)
-
-
 # Plot
 
 fig = plt.figure(figsize=(12, 6), constrained_layout=True)
@@ -148,8 +145,7 @@ for row, subfig in enumerate(subfigs):
         images[0], ax=axs[1:], fraction=0.0094, pad=0.01, label=r"|$\boldsymbol{x} - \boldsymbol{x}_{\mathrm{ref}}$|"
     )
 
-figname = f"logs/{filename}_grid"
+figname = f"logs/fig_1_{filename}_grid"
 plt.savefig(f"{figname}.png", bbox_inches="tight", pad_inches=0.03, dpi=300)
 plt.savefig(f"{figname}.pdf", bbox_inches="tight", pad_inches=0.03, dpi=300)
-# plt.show()
 plt.close("all")
