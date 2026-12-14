@@ -1,8 +1,12 @@
 """
-Plot a single (sub)plot
-=======================
+Figures 2, 4, and 6: Plot relative error vs time as a function of PPW
+=====================================================================
+Generate Figs. 2, 4, and 6 in the paper, which show the relative error vs time as a function of points per wavelength (PPW) for different solvers. The data is extracted from the log files generated during the benchmarking process. Each solver is represented with distinct markers and colors, with CPU runs having unfilled markers and dotted lines, while GPU runs have filled markers and continuous lines. The plots also highlight regions of insufficient accuracy and provide legends for solvers and PPW values.
+
 Plot a single (sub)plot showing relative vs time for different solvers for one of the log files (*.txt) in the logs directory. The plot is saved in the same logs directory as a .pdf and .png file.
 """
+
+# sphinx_gallery_thumbnail_path = "_static/fig_2_scalar_cylinder_time.png"
 
 import numpy as np
 from pathlib import Path

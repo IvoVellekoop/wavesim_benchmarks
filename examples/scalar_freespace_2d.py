@@ -4,6 +4,8 @@ Free-space 2D simulation (scalar)
 Compare the performance (accuracy and time, or memory) of Meep, k-Wave, MacroMax, and WaveSim for the (2D) free-space propagation of a plane wave against the analytical solution, for different pixel sizes. The results are saved in log files for further plotting and analysis, and the analytical solution and computed fields are plotted.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/scalar_freespace_2D_50_10_pxl0.333_WaveSim_real.png"
+
 import numpy as np
 
 from wavesim_compare import Source

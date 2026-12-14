@@ -4,6 +4,8 @@ Free-space 3D simulation (vector)
 Compare the performance (accuracy and time, or memory) of Meep, k-Wave, MacroMax, and WaveSim for the (3D) free-space propagation of a plane wave against the analytical solution, for different pixel sizes. The results are saved in log files for further plotting and analysis, and the analytical solution and computed fields are plotted.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/vector_freespace_pxl0.05_WaveSim.png"
+
 import numpy as np
 
 from wavesim_compare import Source

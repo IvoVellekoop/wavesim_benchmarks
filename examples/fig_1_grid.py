@@ -1,10 +1,13 @@
 """
-Plot fields in a grid layout
-=============================
-Plot the analytical solution and the relative error of the numerical solution from all the solvers in a grid layout.
+Figure 1: Plot fields in a grid layout
+======================================
+Generate Fig. 1 in the paper, which shows the analytical solution and the relative error of the numerical solution from all the solvers in a grid layout.
+
 The first row shows the analytical solution and the relative error of the numerical solutions from each solver with the analytical solution for a coarse pixel size (~ wavelength / 3 or 5).
 The second row shows the same, but for a fine pixel size (~ wavelength / 20).
 """
+
+# sphinx_gallery_thumbnail_path = "_static/fig_1_scalar_cylinder_grid.png"
 
 import numpy as np
 from timeit import default_timer
@@ -96,8 +99,12 @@ for row, _ in enumerate(subfigs):
             np.abs(wavesimpro_list[row] - u_ref_list[row]).max(),
         ]
     )
-norm = colors.Normalize(vmin=np.min(diff_list), vmax=np.max(diff_list))
-colorizer_ = colorizer.Colorizer(norm=norm, cmap="hot")
+# norm = colors.Normalize(vmin=np.min(diff_list), vmax=np.max(diff_list))
+# colorizer_ = colorizer.Colorizer(norm=norm, cmap="hot")
+
+# Use a LogNorm for the colorbar to better visualize the differences
+norm = colors.LogNorm(vmin=np.min(diff_list), vmax=np.max(diff_list))
+colorizer_ = colorizer.Colorizer(norm=norm, cmap="inferno")
 
 data_list = [None] * 5
 diff_list = [None] * 5

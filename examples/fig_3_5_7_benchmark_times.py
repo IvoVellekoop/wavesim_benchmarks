@@ -1,3 +1,18 @@
+"""
+Figures 3, 5, and 7: Plot the fastest benchmark time meeting a relative-error threshold
+=======================================================================================
+Generate Figs. 3, 5, and 7 in the paper, which show the fastest benchmark time meeting a relative-error threshold for different solvers. The data is extracted from the log files generated during the benchmarking process. Each solver is represented with distinct colors and markers, with CPU runs having unfilled markers and dotted lines, while GPU runs have filled markers and continuous lines. The plots also highlight extrapolated times for solvers that did not reach the threshold within the available data points.
+The script takes one or more log filename bases (without .txt) as command-line arguments, and an optional relative-error threshold (default: 0.1, or 10%). It saves the plots in the same directory as the log files, with filenames indicating the figure number and benchmark times.
+
+Example usage:
+    python examples/fig_3_5_7_benchmark_times.py logs/vector_mie
+
+To generate the figures for the paper:
+    python examples/fig_3_5_7_benchmark_times.py logs/vector_mie.txt logs/scalar_cylinder.txt logs/scalar_freespace_2D_50_10.txt logs/scalar_freespace_2D_200_10.txt
+"""
+
+# sphinx_gallery_thumbnail_path = "_static/fig_3_scalar_cylinder_benchmark_times.png"
+
 import argparse
 import warnings
 

@@ -1,22 +1,22 @@
 <a id="root-label"></a>
 
-# WaveSim Comparison
+# A solver-agnostic benchmarking tool for grid-based wave-equation solvers
 
 <!-- NOTE: README.MD IS AUTO-GENERATED FROM DOCS/SOURCE/README.RST. DO NOT EDIT README.MD DIRECTLY. -->
 
 ## What is this repository?
 
-In this repository, we compare WaveSim [[1](#id42)], a tool to simulate the propagation of waves in complex, inhomogeneous structures, with some open source tools based on the modified Born series (MBS) [[2](#id29), [3](#id24)], finite-difference time-domain (FDTD) [[4](#id44), [5](#id33)] and pseudospectral time-domain method [[6](#id22)]. We also benchmark WaveSimPro [[7](#id41)], the commercial version of WaveSim developed by RayFos Ltd. in collaboration with the authors. The goal is to provide a comprehensive overview of the strengths and weaknesses of each method, as well as to identify areas for future research and development.
+In this repository, we compare WaveSim [[1](#id45)], a tool to simulate the propagation of waves in complex, inhomogeneous structures, with some open source tools based on the modified Born series (MBS) [[2](#id31), [3](#id26)], finite-difference time-domain (FDTD) [[4](#id47), [5](#id36)] and pseudospectral time-domain (PSTD) method [[6](#id24)]. We also benchmark WaveSimPro [[7](#id44)], a commercial variant of WaveSim developed by Rayfos <https://www.rayfos.com/>_ Ltd. in collaboration with the authors. The goal is to provide a comprehensive overview of the strengths and weaknesses of each method, as well as to identify areas for future research and development.
 
 ## Which tools are compared?
 
-- WaveSim [[1](#id42), [3](#id24)] (MBS)
-- WaveSimPro [[7](#id41)] (MBS)
-- MacroMax [[8](#id37), [9](#id36), [10](#id25)] (MBS)
-- Meep [[11](#id28)] (FDTD)
-- k-Wave [[12](#id35)] (PSTD)
-- k-Wave-python [[13](#id21)] (PSTD)
-- TDMS [[14](#id34)] (PSTD)
+- WaveSim [[1](#id45), [3](#id26)] (MBS)
+- WaveSimPro [[7](#id44)] (MBS)
+- MacroMax [[8](#id40), [9](#id39), [10](#id27)] (MBS)
+- Meep [[11](#id30)] (FDTD)
+- k-Wave [[12](#id38)] (PSTD)
+- k-Wave-python [[13](#id23)] (PSTD)
+- TDMS [[14](#id37)] (PSTD)
 
 ## Installation
 
@@ -94,6 +94,14 @@ Available scenarios are `scalar-1d`, `scalar-2d`, `cylinder`, `vector-3d`, and `
 wavesim-compare scalar-1d --solver WaveSim --solver MacroMax --ppw 5 10
 ```
 
+Use `--device CPU` or `--device GPU` to select the device; repeat `--device` to select both. For example, to run only GPU configurations:
+
+```shell
+wavesim-compare scalar-1d --device GPU
+```
+
+GPU configurations require a usable CUDA device and are available only for solvers that support GPU execution. With no `--device` option, all available CPU and GPU configurations are run.
+
 By default, the tool compares solver accuracy and simulation time. Add `--mode memory` to measure memory instead. CPU runs use currently available system RAM as their memory threshold; GPU runs use currently free VRAM. CPU-only memory runs do not initialize CUDA. Memory results are written to separate log files with a `_memory` suffix. The full point-per-wavelength sweep can take a long time, so use `--ppw` to run a smaller test first.
 
 The cylinder and sphere accuracy benchmarks calculate a MatScat reference solution. They require the MatScat files included with the repository and a working MATLAB Engine or Octave integration. The free-space benchmarks use analytical reference solutions.
@@ -152,11 +160,15 @@ Meep is installed using conda, available in the conda-forge channel. The Meep co
 
 #### Parallel benchmark settings
 
-The shared worker count is defined as `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 1). It configures CPU threads for k-Wave and TDMS and MPI ranks for Meep. Change this single value to compare the solvers with the same requested CPU worker count. k-Wave GPU runs remain fixed at one thread.
+The shared worker count is defined as `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 4). It configures CPU threads for k-Wave and TDMS and MPI ranks for Meep. Change this single value to compare the solvers with the same requested CPU worker count. k-Wave GPU runs remain fixed at one thread.
 
 Meep runs in a separate MPI worker subprocess, so the regular benchmark script can still run all selected solvers in one invocation. Set `MPIEXEC` to the desired `mpirun` or `mpiexec` executable if it is not the default on `PATH`. The selected launcher must match the MPI implementation used by the installed Meep package.
 
-Only Meep’s MPI master rank writes the simulation result. The regular benchmark process writes benchmark logs and plots. Meep memory benchmarking samples the MPI launcher and its rank processes, reporting one aggregate peak-memory value in GB (using proportional set size where available).
+The MATLAB Engine is imported only when the MatScat analytical solution is requested, so starting a Meep worker does not initialize MATLAB.
+
+Pass `single_process=True` to `MeepSolver` to initialize and run simulations in the current Python process instead of launching the persistent worker. This is useful when the MPI subprocess cannot start reliably; the solver still uses the installed Meep library. Memory monitoring also runs locally in this mode.
+
+Only Meep’s MPI master rank writes the simulation result. The regular benchmark process writes benchmark logs and plots. By default, Meep memory benchmarking samples the MPI launcher and its rank processes, reporting one aggregate peak-memory value in GB (using proportional set size where available). With `single_process=True`, it samples the local Python process instead.
 
 <a id="kwave"></a>
 
@@ -164,7 +176,7 @@ Only Meep’s MPI master rank writes the simulation result. The regular benchmar
 
 Install the k-Wave toolbox in MATLAB (there are some posts in the k-Wave forum about installing it in Octave [here](https://www.k-wave.org/forum/forum/octave)), and if you would like to use the C++ simulation codes (CPU and GPU), [download the binaries](https://www.k-wave.org/download.php) (for Linux) and place them in the “binaries” directory within the k-Wave toolbox.
 
-The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 1) configures the number of CPU threads for k-Wave. The GPU version of k-Wave is always run with one thread.
+The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 4) configures the number of CPU threads for k-Wave. The GPU version of k-Wave is always run with one thread.
 
 <a id="kwave-python"></a>
 
@@ -172,7 +184,7 @@ The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 1) confi
 
 If it is not possible to install MATLAB and k-Wave does not work with Octave, you can use the k-Wave-python package, which is a Python implementation of the k-Wave toolbox. It is installed using pip (already part of the conda environment creation using environment.yml).
 
-The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 1) configures the number of CPU threads for k-Wave-python. The GPU version of k-Wave-python is always run with one thread.
+The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 4) configures the number of CPU threads for k-Wave-python. The GPU version of k-Wave-python is always run with one thread.
 
 <a id="tdms"></a>
 
@@ -180,16 +192,16 @@ The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 1) confi
 
 TDMS needs to be compiled ([link](https://github-pages.ucl.ac.uk/TDMS/)), and needs FFTW and MATLAB. Once compiled, it can be used with MATLAB or Octave (the latter after modifications to the TDMS code).
 
-The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 1) configures the number of CPU threads for TDMS
+The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 4) configures the number of CPU threads for TDMS
 
 When TDMS uses Octave, it prefers `octave-cli` if available. MATLAB library directories are excluded from `LD_LIBRARY_PATH` while Octave starts to avoid Qt and other library conflicts; Python’s environment is restored afterward. To choose a different Octave executable, set `OCTAVE_EXECUTABLE` before running Python. The TDMS `iteratefdtd_matrix.m` function must also use Octave’s `-mat7-binary` save format for `filesetup`; Octave does not implement MATLAB’s `-v7.3` option, and its `-hdf5` output is not readable by the TDMS binary.
 
 ## Acknowledgements
 
-This work was supported by the ERC Proof of Concept grant WAVESIM (number 101069402), Eurostars grant MOBOS (number ), and a Vici grant (number 21646) by the Dutch Research Council (NWO). This work was also supported in part by RayFos Ltd., which provided complimentary commercial software licenses for WaveSimPro and access to their computational workstations for running the benchmarking simulations.
+This work was supported by the ERC Proof of Concept grant WAVESIM (number 101069402), the Eurostars grant MOBOS (number 6630), and a Vici grant (number 21646) by the Dutch Research Council (NWO). This work was also supported in part by Rayfos Ltd., which provided complimentary commercial software licenses for WaveSimPro and access to their computational workstations for running the benchmarking simulations.
 
 ## Conflict of interest statement
 
-Authors SM and IMV are the primary developers of WaveSim. Authors MK and VS are current employees and hold financial/equity interests in RayFos Ltd., the developer of WaveSimPro, and SM was previously an employee of RayFos Ltd. WaveSimPro is a proprietary commercial software developed by RayFos Ltd. in collaboration with the authors SM and IMV that builds upon the open-source architecture of WaveSim. RayFos Ltd. provided a complimentary software license, technical support, and access to their computational workstations for running the benchmarking simulations. To ensure the objectivity and reproducibility of the benchmarking results, all simulation scripts, with standardised inputs, have been made available in the public repository cite{code_wavesim_python}. The authors declare no other competing financial or professional interests.
+Authors SM and IMV are the primary developers of WaveSim. Authors MK and VS are current employees and hold financial/equity interests in Rayfos Ltd., the developer of WaveSimPro. SM was previously an employee of Rayfos Ltd. WaveSimPro is proprietary commercial software developed by Rayfos Ltd. in collaboration with the authors SM and IMV that builds upon the open-source architecture of WaveSim. Rayfos Ltd. provided a complimentary software license, technical support, and access to their computational workstations for running the benchmarking simulations. To ensure the objectivity and reproducibility of the benchmarking results, all simulation scripts, with standardised inputs, have been made available in the public repository [[15](#id42)]. The authors declare no other competing financial or professional interests.
 
 ## References

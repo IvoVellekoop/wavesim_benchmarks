@@ -1,10 +1,21 @@
 Conclusion
 =================
-This is the conclusion of the documentation. It summarizes the key points and provides final thoughts on the project.
+We have developed a unified benchmark for wave propagation solvers and compared five popular open-source solvers based on the FDTD :cite:`yee1966numerical, taflove1995computational`, PSTD :cite:`liu1997pstd`, and MBS :cite:`osnabrugge2016convergent` methods, and one commercial solver based on MBS, for solving time-harmonic problems. We compared the performance of the six solvers using the same computer hardware and on the same three problems: two scalar problems solving the Helmholtz equation and one vector problem solving Maxwell's equations. The benchmarking compared the simulation time, memory usage, and accuracy against analytical solutions, and shows that the MBS method is better than FDTD and PSTD for time-harmonic problems.
+
+The results show that the FDTD solver is the least accurate for all problems considered and requires much higher PPW than the PSTD and MBS solvers to reach a relative error below 10\%. Additionally, more PPW are needed for simulating larger domains, which also translates to more time steps and thus longer simulation times (for a fixed Courant number). PSTD and MBS greatly improve on the accuracy over FDTD. Further, there is no numerical dispersion in MBS :cite:`osnabrugge2016convergent`. The time scaling for PSTD and MBS is more favourable than for FDTD, and for fixed contrast, the scaling for MBS is the most favourable among the three methods.
+
+In our benchmarks, the simulation time for the MBS solvers on the GPU is the fastest, followed by their CPU runs. Some runs on the CPU are faster than GPU variants for small simulation sizes when the overheads of GPU simulations dominate. Notably, the optimised code for WaveSimPro (CPU) is less than a factor of six slower than the GPU runs of the MBS solvers. As the main working memory can be expanded more flexibly to run simulations on the CPU :cite:`papp2021application, cooper2024speed`, using WaveSimPro on the CPU can be an attractive option for larger simulations.
+
+The faster simulation time of the MBS solvers shows their advantage for simulating time-harmonic problems. For broadband simulations, MBS solvers have an advantage over TDMS (PSTD) and Meep (FDTD). However, if more than 20 frequencies need to be simulated, k-Wave (PSTD) is the better choice for scalar waves. In terms of memory usage, the MBS solvers and TDMS (PSTD) are the most memory-efficient for reaching the error threshold, while Meep (FDTD) requires the most memory. The memory scaling for PSTD and MBS is more favourable than for FDTD.
+
+There exist fine-tuning opportunities for all methods, such as compiling Meep for single precision or changing the number of threads/processes/workers. However, such optimisations are unlikely to change the main conclusions of this work. For instance, although additional time and memory are needed by Meep (FDTD) due to the double-precision floating-point operations, this may only account for a difference of approximately a factor of two \cite{meep_documentation}. 
+
+Our open-source benchmarking tool was designed with a unified and simple Python interface, so that it is readily extendable to other solvers and structures. Therefore, this tool will offer the research community a systematic way to compare solvers, benchmark them against existing open-source and commercial solutions, and make an informed choice about the right solver for their simulations.
+
 It is important to remember that this project is a work in progress and will continue to evolve over time. We welcome contributions and feedback from the community to help improve the project and make it even better.
 
 Code availability
 -----------------
-The code for this project is available on GitHub :cite:`wavesim_compare`. We encourage users to explore the code, report issues, and contribute to the project. The code is licensed under the MIT License, which allows for free use, modification, and distribution.
+The code for this project is available on GitHub :cite:`wavesim_compare`. We encourage users to explore the code, report issues, and contribute to the project. The code is licensed under the `GNU Affero General Public License v3.0 <https://github.com/IvoVellekoop/wavesim_py/blob/main/LICENSE>`_ (AGPL-3.0), which means that if you distribute a modified version, or offer it to others as a network service, you must make your source code available under the same license.
 
 %endmatter%

@@ -4,6 +4,8 @@ Scattering of a plane wave by a cylinder (scalar, 2D)
 Compare the performance (accuracy and time, or memory) of Meep, k-Wave, MacroMax, and WaveSim for the (2D) scattering of a plane wave by a cylinder for different pixel sizes. The results are saved in log files for further plotting and analysis, and the analytical solution and computed fields are plotted.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/scalar_cylinder_pxl0.333_WaveSim.png"
+
 import numpy as np
 
 from wavesim_compare import Source

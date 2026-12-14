@@ -23,7 +23,7 @@ project = "wavesim_comparison"
 copyright = "2026, Ivo Vellekoop, and Swapnil Mache, University of Twente"
 # author = "Swapnil Mache, Ivo M. Vellekoop"
 release = "0.1.0-alpha"
-html_title = "WaveSim Comparison"
+html_title = "A solver-agnostic benchmarking tool for grid-based wave-equation solvers"
 
 # -- latex configuration -----------------------------------------------------
 latex_elements = {
@@ -40,7 +40,7 @@ latex_elements = {
             \normalfont\normalsize%
             \parbox{0.8\linewidth}{%
                 \vspace{0.5cm}
-                Abstract: Various grid-based numerical methods are used for wave propagation simulations. However, systematic benchmarking across different methods and implementations is lacking. In this work, we present an open-source, extendable benchmarking tool to systematically compare solver performance in terms of accuracy, runtime and memory usage. We compared open-source solvers based on the modified Born series (MBS), pseudospectral time-domain (PSTD), and finite-difference time-domain (FDTD) methods. We found that FDTD consistently performs very poorly: for samples of $24\times 24\times 24$~wavelengths, even a finely sampled simulation taking over 33 hours resulted in over 10\% error, whereas PSTD and MBS reached an accuracy of 1\% in [@insert and update@] and 11 seconds, respectively. We conclude that the MBS method is superior for computing time-harmonic solutions, whereas PSTD has an advantage for broadband simulations.
+                Abstract: Various grid-based numerical methods are used for wave propagation simulations. However, systematic benchmarking across different methods and implementations is lacking. In this work, we present an open-source, extendable benchmarking tool to systematically compare solver performance in terms of accuracy, runtime, and memory usage. We compared five open-source and one commercial solver based on the modified Born series (MBS), pseudospectral time-domain (PSTD), and finite-difference time-domain (FDTD) methods. We found that FDTD consistently performs very poorly: for a domain of size $24\times 24\times 24$~wavelengths, even a finely sampled simulation taking over 18.5 hours resulted in 10\% error, whereas PSTD and MBS reached an error of 1\% in 12 hours and 5 seconds, respectively. We conclude that MBS is superior for computing time-harmonic solutions, whereas PSTD can have an advantage for broadband simulations in cases where a high number of single-frequency simulations are required.
             }
         }
         \maketitle
@@ -59,7 +59,7 @@ latex_documents = [
     (
         "index_latex",
         "wavesim_compare.tex",
-        "WaveSim comparison",
+        "A solver-agnostic benchmarking tool for grid-based wave-equation solvers",
         "",
         "howto",
     )
@@ -101,7 +101,7 @@ html_theme = "sphinx_rtd_theme"
 # https://sphinx-gallery.github.io/stable/configuration.html
 sphinx_gallery_conf = {
     "examples_dirs": "../../examples",  # path to your example scripts
-    "ignore_pattern": "__init__.py|plot_results_grid.py|plot_scalar_freespace_2d_dual.py|plot_scalar.py|plot_vector.py",  # ignore files that match this pattern
+    "ignore_pattern": "__init__.py|run_compare.sbatch|wavesimpro_logs.py",  # ignore files that match this pattern
     "gallery_dirs": "auto_examples",  # path to where to save gallery generated output
 }
 

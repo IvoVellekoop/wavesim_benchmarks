@@ -1,3 +1,12 @@
+"""
+Figure 8: Plot peak memory against PPW
+======================================
+
+Generate Fig. 8 in the paper, which shows the peak memory usage (in GiB) as a function of points per wavelength (PPW) for different solvers. The data is extracted from the log files generated during the benchmarking process. Each solver is represented with distinct markers and colors, with CPU runs having unfilled markers and dotted lines, while GPU runs have filled markers and continuous lines. The first point with relative error below a threshold (default: 0.1, or 10%) is highlighted with a black outline.
+"""
+
+# sphinx_gallery_thumbnail_path = "_static/fig_8_vector_mie_memory_vs_ppw.png"
+
 import argparse
 import csv
 import re

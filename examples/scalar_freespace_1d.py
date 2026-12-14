@@ -4,6 +4,8 @@ Free-space 1D simulation (scalar)
 Compare the performance (accuracy and time, or memory) of Meep, k-Wave, MacroMax, and WaveSim for the (1D) free-space propagation of a point source against the analytical solution, for different pixel sizes. The results are saved in log files for further plotting and analysis.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/helmholtz_1d_analytical.png"
+
 import numpy as np
 
 from wavesim_compare import Source

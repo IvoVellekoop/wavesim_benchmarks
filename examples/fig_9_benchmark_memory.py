@@ -1,3 +1,14 @@
+"""
+Figure 9: Benchmark memory usage
+================================
+Generate Fig. 9 in the paper, which shows the peak memory usage (in GiB) needed to meet a relative-error threshold for different solvers (similar to Figs. 3, 5, and 7 for time). The data is extracted from the log files generated during the benchmarking process. Each solver is represented with distinct colors, with CPU runs having unfilled bars and GPU runs having filled bars. Extrapolated values are indicated with dashed outlines and labeled as "Extrapolated".
+
+To generate the figure for the paper:
+    python examples/fig_9_benchmark_memory.py logs/vector_mie.txt
+"""
+
+# sphinx_gallery_thumbnail_path = "_static/fig_9_vector_mie_benchmark_memory.png"
+
 import argparse
 import warnings
 from pathlib import Path

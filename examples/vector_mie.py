@@ -4,6 +4,8 @@ Mie scattering of a plane wave by a sphere (vector)
 Compare the performance (accuracy and time, or memory) of Meep, k-Wave, MacroMax, and WaveSim for the (3D) Mie scattering of a plane wave by a sphere for different pixel sizes. The results are saved in log files for further plotting and analysis, and the analytical solution and computed fields are plotted.
 """
 
+# sphinx_gallery_thumbnail_path = "_static/vector_mie_pxl0.333_WaveSim.png"
+
 import numpy as np
 from wavesim.utilities import sphere_permittivity
 
