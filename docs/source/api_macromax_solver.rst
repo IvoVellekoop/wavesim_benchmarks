@@ -1,6 +1,6 @@
-wavesim_compare.macromax_solver
+wavesim_benchmarks.macromax_solver
 ----------------------
-.. automodule:: wavesim_compare.macromax_solver
+.. automodule:: wavesim_benchmarks.macromax_solver
     :members:
     :imported-members:
     :undoc-members:

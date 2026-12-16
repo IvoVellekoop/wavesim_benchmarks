@@ -8,7 +8,7 @@ from pathlib import Path
 import meep as mp
 from mpi4py import MPI
 
-from wavesim_compare.meep_solver import MeepSolver
+from wavesim_benchmarks.meep_solver import MeepSolver
 
 
 def main() -> None:

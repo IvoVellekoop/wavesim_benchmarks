@@ -2,7 +2,7 @@ import json
 import sys
 from subprocess import CompletedProcess
 
-from wavesim_compare import benchmark_cli
+from wavesim_benchmarks import benchmark_cli
 
 
 def test_available_solvers_isolates_crashing_backend_import(monkeypatch, capsys) -> None:

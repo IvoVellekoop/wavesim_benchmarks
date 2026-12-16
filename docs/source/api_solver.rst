@@ -1,6 +1,6 @@
-wavesim_compare.solver
+wavesim_benchmarks.solver
 ----------------------
-.. automodule:: wavesim_compare.solver
+.. automodule:: wavesim_benchmarks.solver
     :members:
     :imported-members:
     :undoc-members:

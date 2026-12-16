@@ -58,7 +58,7 @@ latex_docclass = {
 latex_documents = [
     (
         "index_latex",
-        "wavesim_compare.tex",
+        "wavesim_benchmarks.tex",
         "A solver-agnostic benchmarking tool for grid-based wave-equation solvers",
         "",
         "howto",
@@ -171,7 +171,7 @@ def build_finished(app, exception):
         # The latex builder adds an empty author field to the title page.
         # This code removes it.
         # Define the path to the .tex file
-        tex_file = Path(app.outdir) / "wavesim_compare.tex"
+        tex_file = Path(app.outdir) / "wavesim_benchmarks.tex"
 
         # Read the file
         with open(tex_file, "r") as file:

@@ -15,7 +15,7 @@ from timeit import default_timer
 import matplotlib.pyplot as plt
 from matplotlib import rc, rcParams, colors, colorizer
 
-from wavesim_compare.utilities import create_cylinder, get_matscat_solution, relative_error, parula_map
+from wavesim_benchmarks.utilities import create_cylinder, get_matscat_solution, relative_error, parula_map
 
 font = {"family": "serif", "serif": ["Times New Roman"], "size": 13}
 rc("font", **font)

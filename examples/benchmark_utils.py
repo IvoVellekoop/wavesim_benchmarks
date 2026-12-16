@@ -14,9 +14,9 @@ import numpy as np
 
 def load_solver_infos(solver_names: Sequence[str]):
     """Load available solvers, optionally restricting the selection via the CLI."""
-    from wavesim_compare import import_optional_solver
+    from wavesim_benchmarks import import_optional_solver
 
-    requested = os.environ.get("WAVESIM_COMPARE_SOLVERS")
+    requested = os.environ.get("wavesim_benchmarks_SOLVERS")
     selected_names = solver_names
     if requested:
         selected_names = tuple(name for name in requested.split(",") if name)
@@ -29,23 +29,23 @@ def load_solver_infos(solver_names: Sequence[str]):
 
 def benchmark_memory_mode(default: bool = False) -> bool:
     """Read the optional memory-mode override used by the benchmark CLI."""
-    value = os.environ.get("WAVESIM_COMPARE_MEMORY")
+    value = os.environ.get("wavesim_benchmarks_MEMORY")
     if value is None:
         return default
     if value.lower() not in ("true", "false"):
-        raise ValueError("WAVESIM_COMPARE_MEMORY must be 'true' or 'false'")
+        raise ValueError("wavesim_benchmarks_MEMORY must be 'true' or 'false'")
     return value.lower() == "true"
 
 
 def benchmark_ppw_range(default: np.ndarray) -> np.ndarray:
     """Read an optional comma-separated points-per-wavelength selection."""
-    value = os.environ.get("WAVESIM_COMPARE_PPWS")
+    value = os.environ.get("wavesim_benchmarks_PPWS")
     if value is None:
         return default
     try:
         values = [int(item) for item in value.split(",")]
     except ValueError as error:
-        raise ValueError("WAVESIM_COMPARE_PPWS must contain comma-separated integers") from error
+        raise ValueError("wavesim_benchmarks_PPWS must contain comma-separated integers") from error
     if not values or any(item < 1 for item in values):
         raise ValueError("Points per wavelength must be positive integers")
     return np.asarray(values)
@@ -53,15 +53,15 @@ def benchmark_ppw_range(default: np.ndarray) -> np.ndarray:
 
 def benchmark_repeats(default: int = 5) -> int:
     """Read an optional number of repeats for each benchmark run."""
-    value = os.environ.get("WAVESIM_COMPARE_REPEATS")
+    value = os.environ.get("wavesim_benchmarks_REPEATS")
     if value is None:
         return default
     try:
         repeats = int(value)
     except ValueError as error:
-        raise ValueError("WAVESIM_COMPARE_REPEATS must be a positive integer") from error
+        raise ValueError("wavesim_benchmarks_REPEATS must be a positive integer") from error
     if repeats < 1:
-        raise ValueError("WAVESIM_COMPARE_REPEATS must be a positive integer")
+        raise ValueError("wavesim_benchmarks_REPEATS must be a positive integer")
     return repeats
 
 
@@ -103,7 +103,7 @@ def build_run_configs(
     requested_devices = tuple(
         dict.fromkeys(
             device.strip().upper()
-            for device in os.environ.get("WAVESIM_COMPARE_DEVICES", "").split(",")
+            for device in os.environ.get("wavesim_benchmarks_DEVICES", "").split(",")
             if device.strip()
         )
     )

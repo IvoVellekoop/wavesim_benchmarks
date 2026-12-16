@@ -1,7 +1,7 @@
 [project]
-name = "wavesim_compare"
+name = "wavesim_benchmarks"
 version = "0.1.0"
-description = "Benchmarking WaveSim against open-source Maxwell solvers based on grid-based numerical methods"
+description = "A solver-agnostic benchmarking tool for grid-based wave-equation solvers"
 authors = [ {name = "Ivo Vellekoop", email = "i.m.vellekoop@utwente.nl"}, 
             {name = "Swapnil Mache", email = "s.mache@utwente.nl"} ]
 readme = "README.md"
@@ -11,6 +11,7 @@ classifiers = [
 ]
 requires-python = ">=3.12, <3.13"
 dependencies = [
+    "black>=26.12.0",
     "matplotlib",
     "numpy",
     "psutil",
@@ -21,11 +22,11 @@ dependencies = [
 override-dependencies = ["scipy==1.18.1"]
 
 [project.scripts]
-wavesim-compare = "wavesim_compare.benchmark_cli:main"
+wavesim-benchmarks = "wavesim_benchmarks.benchmark_cli:main"
 
 [project.urls]
-repository = "https://github.com/swapnilsmache/wavesim_compare"
-documentation = "https://wavesim_compare.readthedocs.io/en/latest/"
+repository = "https://github.com/IvoVellekoop/wavesim_benchmarks"
+documentation = "https://wavesim_benchmarks.readthedocs.io/en/latest/"
 
 [build-system]
 requires = ["setuptools>=42"]

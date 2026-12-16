@@ -1,4 +1,4 @@
-name: wavesim_compare
+name: wavesim_benchmarks
 channels:
   - conda-forge
 dependencies:

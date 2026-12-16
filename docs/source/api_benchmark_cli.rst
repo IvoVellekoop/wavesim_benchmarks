@@ -1,6 +1,6 @@
-wavesim_compare.benchmark_cli
+wavesim_benchmarks.benchmark_cli
 ----------------------
-.. automodule:: wavesim_compare.benchmark_cli
+.. automodule:: wavesim_benchmarks.benchmark_cli
     :members:
     :imported-members:
     :undoc-members:

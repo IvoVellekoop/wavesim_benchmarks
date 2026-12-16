@@ -2,7 +2,7 @@ import os
 import sys
 from types import ModuleType, SimpleNamespace
 
-from wavesim_compare.utilities import memory_usage
+from wavesim_benchmarks.utilities import memory_usage
 
 
 class _FakeProcess:

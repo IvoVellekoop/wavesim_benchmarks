@@ -4,7 +4,7 @@ import pytest
 def test_single_process_simulation_bypasses_mpi_worker(monkeypatch) -> None:
     pytest.importorskip("meep")
 
-    from wavesim_compare.meep_solver import MeepSolver
+    from wavesim_benchmarks.meep_solver import MeepSolver
 
     solver = MeepSolver.__new__(MeepSolver)
     solver.single_process = True
@@ -28,7 +28,7 @@ def test_single_process_simulation_bypasses_mpi_worker(monkeypatch) -> None:
 def test_default_simulation_uses_mpi_worker(monkeypatch) -> None:
     pytest.importorskip("meep")
 
-    from wavesim_compare.meep_solver import MeepSolver
+    from wavesim_benchmarks.meep_solver import MeepSolver
 
     solver = MeepSolver.__new__(MeepSolver)
     solver.single_process = False

@@ -4,7 +4,7 @@ import pytest
 
 pytest.importorskip("meep")
 
-from wavesim_compare import meep_solver
+from wavesim_benchmarks import meep_solver
 
 
 def test_mpi_launcher_uses_valid_mpiexec_override(monkeypatch) -> None:

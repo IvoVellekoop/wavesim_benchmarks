@@ -55,7 +55,7 @@ def _repository_root() -> Path:
 
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        prog="wavesim-compare",
+        prog="wavesim-benchmarks",
         description="Choose and run one of the solver comparison benchmarks.",
     )
     parser.add_argument("scenario", nargs="?", choices=tuple(SCENARIOS))
@@ -123,15 +123,15 @@ def main() -> int:
         parser.error(f"benchmark script not found at {script_path}; run this command from a source checkout")
 
     environment = os.environ.copy()
-    environment["WAVESIM_COMPARE_MEMORY"] = str(args.mode == "memory").lower()
-    environment["WAVESIM_COMPARE_SOLVERS"] = ",".join(selected)
-    environment["WAVESIM_COMPARE_DEVICES"] = ",".join(args.device or [])
+    environment["wavesim_benchmarks_MEMORY"] = str(args.mode == "memory").lower()
+    environment["wavesim_benchmarks_SOLVERS"] = ",".join(selected)
+    environment["wavesim_benchmarks_DEVICES"] = ",".join(args.device or [])
     if args.ppw:
-        environment["WAVESIM_COMPARE_PPWS"] = ",".join(map(str, args.ppw))
+        environment["wavesim_benchmarks_PPWS"] = ",".join(map(str, args.ppw))
     else:
-        environment.pop("WAVESIM_COMPARE_PPWS", None)
+        environment.pop("wavesim_benchmarks_PPWS", None)
     if args.repeats:
-        environment["WAVESIM_COMPARE_REPEATS"] = str(args.repeats)
+        environment["wavesim_benchmarks_REPEATS"] = str(args.repeats)
 
     device_description = f" on {', '.join(args.device)}" if args.device else ""
     print(

@@ -10,7 +10,7 @@ from typing import Optional
 import venv
 
 ROOT = Path(__file__).resolve().parent
-CONDA_ENV_NAME = "wavesim_compare"
+CONDA_ENV_NAME = "wavesim_benchmarks"
 
 
 def _ask(question: str, default: bool = False) -> bool:
@@ -179,7 +179,7 @@ def main() -> int:
     else:
         activation_command = ".venv\\Scripts\\activate" if os.name == "nt" else "source .venv/bin/activate"
         print(f"Installation complete. Activate it with: {activation_command}")
-    print("Run `wavesim-compare --list` to see scenarios and available solver backends.")
+    print("Run `wavesim-benchmarks --list` to see scenarios and available solver backends.")
     return 0
 
 

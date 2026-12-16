@@ -1,6 +1,6 @@
-wavesim_compare.utilities
+wavesim_benchmarks.utilities
 -------------------------
-.. automodule:: wavesim_compare.utilities
+.. automodule:: wavesim_benchmarks.utilities
     :members:
     :imported-members:
     :undoc-members:

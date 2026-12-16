@@ -22,7 +22,7 @@ cd $ScratchDir
 # # Copy input and executable to the node
 # instead of copying everything, just copy the necessary files
 cp -r ${SLURM_SUBMIT_DIR}/MatScat .
-cp -r ${SLURM_SUBMIT_DIR}/wavesim_compare .
+cp -r ${SLURM_SUBMIT_DIR}/wavesim_benchmarks .
 cp -r ${SLURM_SUBMIT_DIR}/examples .
 mkdir -p logs
 cp -r ${SLURM_SUBMIT_DIR}/logs .

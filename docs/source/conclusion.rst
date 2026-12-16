@@ -16,6 +16,6 @@ It is important to remember that this project is a work in progress and will con
 
 Code availability
 -----------------
-The code for this project is available on GitHub :cite:`wavesim_compare`. We encourage users to explore the code, report issues, and contribute to the project. The code is licensed under the `GNU Affero General Public License v3.0 <https://github.com/IvoVellekoop/wavesim_py/blob/main/LICENSE>`_ (AGPL-3.0), which means that if you distribute a modified version, or offer it to others as a network service, you must make your source code available under the same license.
+The code for this project is available on GitHub :cite:`wavesim_benchmarks`. We encourage users to explore the code, report issues, and contribute to the project. The code is licensed under the `GNU Affero General Public License v3.0 <https://github.com/IvoVellekoop/wavesim_py/blob/main/LICENSE>`_ (AGPL-3.0), which means that if you distribute a modified version, or offer it to others as a network service, you must make your source code available under the same license.
 
 %endmatter%

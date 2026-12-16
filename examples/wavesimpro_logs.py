@@ -7,7 +7,7 @@ The log files are saved in the logs directory and are named according to the exa
 
 import os
 import glob
-from wavesim_compare.utilities import replace_in_log_file
+from wavesim_benchmarks.utilities import replace_in_log_file
 
 # # Load all WaveSimPro log files in the logs directory (*.log)
 # log_files = [f"logs/{file}" for file in os.listdir("logs") if file.endswith(".log")]

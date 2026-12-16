@@ -1,6 +1,6 @@
-wavesim_compare.meep_solver
+wavesim_benchmarks.meep_solver
 ----------------------
-.. automodule:: wavesim_compare.meep_solver
+.. automodule:: wavesim_benchmarks.meep_solver
     :members:
     :imported-members:
     :undoc-members:

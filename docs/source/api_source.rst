@@ -1,6 +1,6 @@
-wavesim_compare.source
+wavesim_benchmarks.source
 ----------------------
-.. automodule:: wavesim_compare.source
+.. automodule:: wavesim_benchmarks.source
     :members:
     :imported-members:
     :undoc-members:

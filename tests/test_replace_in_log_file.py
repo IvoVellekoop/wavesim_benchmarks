@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from wavesim_compare.utilities.read_log import replace_in_log_file
+from wavesim_benchmarks.utilities.read_log import replace_in_log_file
 
 
 def _write_wavesimpro_log(path: Path, iterations: int, total_s: float) -> None:

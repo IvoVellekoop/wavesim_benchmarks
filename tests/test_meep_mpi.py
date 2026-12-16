@@ -9,8 +9,8 @@ def test_meep_mpi_worker_returns_result_and_aggregate_memory() -> None:
     if shutil.which("mpirun") is None and shutil.which("mpiexec") is None:
         pytest.skip("Meep MPI launcher is not available")
 
-    from wavesim_compare import MeepSolver, Source
-    from wavesim_compare.utilities.memory_usage import _process_tree_memory_gb
+    from wavesim_benchmarks import MeepSolver, Source
+    from wavesim_benchmarks.utilities.memory_usage import _process_tree_memory_gb
 
     solver = MeepSolver(
         sim_size=(1.0, 1.0),
@@ -29,7 +29,7 @@ def test_meep_mpi_worker_returns_result_and_aggregate_memory() -> None:
         periodic=[False, True, True],
     )
 
-    from wavesim_compare.parallel import MPI_RANKS
+    from wavesim_benchmarks.parallel import MPI_RANKS
 
     assert solver.mpi_ranks == MPI_RANKS
     results, peak_memory = solver.simulate_with_memory(

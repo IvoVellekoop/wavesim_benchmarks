@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from wavesim_compare.utilities.read_log import read_wavesim_pro_log
+from wavesim_benchmarks.utilities.read_log import read_wavesim_pro_log
 
 
 def test_read_wavesim_pro_log_finds_summary_outside_fixed_line(tmp_path: Path) -> None:

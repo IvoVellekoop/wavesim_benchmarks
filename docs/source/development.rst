@@ -6,15 +6,15 @@ Development
 Running the tests and examples
 --------------------------------------------------
 To download the source code, including tests and examples, clone the repository
-from GitHub :cite:`wavesim_compare`. Project dependencies are declared in
+from GitHub :cite:`wavesim_benchmarks`. Project dependencies are declared in
 ``pyproject.toml``. The README's installation section describes the three
 supported setup methods: the guided installer, Conda with Meep, or a Python
 virtual environment without Meep.
 
 .. code-block:: shell
 
-    git clone https://github.com/swapnilsmache/wavesim_compare
-    cd wavesim_compare
+    git clone https://github.com/IvoVellekoop/wavesim_benchmarks
+    cd wavesim_benchmarks
     python install.py
 
 Install the development extra in the chosen environment before running tests.
@@ -22,7 +22,7 @@ For Conda:
 
 .. code-block:: shell
 
-    conda activate wavesim_compare
+    conda activate wavesim_benchmarks
     python -m pip install -e ".[dev]"
     python -m pytest
 
@@ -41,9 +41,9 @@ root. For example:
 
 .. code-block:: shell
 
-    wavesim-compare scalar-1d --ppw 5 10
+    wavesim-benchmarks scalar-1d --ppw 5 10
 
-The five scenarios are listed by ``wavesim-compare --list``. Benchmarks
+The five scenarios are listed by ``wavesim-benchmarks --list``. Benchmarks
 default to accuracy and timing comparisons; pass ``--mode memory`` to measure
 memory instead. See the installation section of the README for details about
 optional solvers and reference-solution dependencies.
@@ -77,9 +77,9 @@ Note that for building the pdf version of the documentation, you need to have `x
     make markdown
     make latex
     cd _build/latex
-    xelatex wavesim_compare
-    xelatex wavesim_compare
+    xelatex wavesim_benchmarks
+    xelatex wavesim_benchmarks
 
 Reporting bugs and contributing
 --------------------------------------------------
-Bugs can be reported through the GitHub issue tracking system. Better than reporting bugs, we encourage users to *contribute bug fixes, optimizations, and other improvements*. These contributions can be made in the form of a pull request :cite:`zandonellaMassiddaOpenScience2022`, which will be reviewed by the development team and integrated into the package when appropriate. Please contact the current development team through GitHub :cite:`wavesim_compare` or the `www.wavesim.org <https://www.wavesim.org/>`_ forum to coordinate such contributions.
+Bugs can be reported through the GitHub issue tracking system. Better than reporting bugs, we encourage users to *contribute bug fixes, optimizations, and other improvements*. These contributions can be made in the form of a pull request :cite:`zandonellaMassiddaOpenScience2022`, which will be reviewed by the development team and integrated into the package when appropriate. Please contact the current development team through GitHub :cite:`wavesim_benchmarks` or the `www.wavesim.org <https://www.wavesim.org/>`_ forum to coordinate such contributions.

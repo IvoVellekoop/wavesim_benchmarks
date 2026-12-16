@@ -7,7 +7,7 @@ import pytest
 
 diskcache = pytest.importorskip("diskcache")
 
-from wavesim_compare.utilities import utilities
+from wavesim_benchmarks.utilities import utilities
 
 
 class FakeMatlabEngine:

@@ -3,13 +3,13 @@ from types import SimpleNamespace
 
 
 def test_engine_is_not_initialized_during_package_import() -> None:
-    from wavesim_compare.utilities import utilities
+    from wavesim_benchmarks.utilities import utilities
 
     assert utilities._engine_checked is False
 
 
 def test_matlab_engine_is_detected_without_importing_native_module(monkeypatch) -> None:
-    from wavesim_compare.utilities import utilities
+    from wavesim_benchmarks.utilities import utilities
 
     discovered_modules = []
 
@@ -31,7 +31,7 @@ def test_matlab_engine_is_detected_without_importing_native_module(monkeypatch) 
 
 
 def test_matlab_worker_failure_is_reported_without_importing_in_parent(monkeypatch) -> None:
-    from wavesim_compare.utilities import utilities
+    from wavesim_benchmarks.utilities import utilities
 
     def failed_worker(*args, **kwargs):
         return SimpleNamespace(returncode=-11, stderr="", stdout="")

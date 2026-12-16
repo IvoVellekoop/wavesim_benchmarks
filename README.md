@@ -6,7 +6,7 @@
 
 ## What is this repository?
 
-In this repository, we compare WaveSim [[1](#id45)], a tool to simulate the propagation of waves in complex, inhomogeneous structures, with some open source tools based on the modified Born series (MBS) [[2](#id31), [3](#id26)], finite-difference time-domain (FDTD) [[4](#id47), [5](#id36)] and pseudospectral time-domain (PSTD) method [[6](#id24)]. We also benchmark WaveSimPro [[7](#id44)], a commercial variant of WaveSim developed by Rayfos <https://www.rayfos.com/>_ Ltd. in collaboration with the authors. The goal is to provide a comprehensive overview of the strengths and weaknesses of each method, as well as to identify areas for future research and development.
+In this repository, we compare WaveSim [[1](#id45)], a tool to simulate the propagation of waves in complex, inhomogeneous structures, with some open source tools based on the modified Born series (MBS) [[2](#id31), [3](#id26)], finite-difference time-domain (FDTD) [[4](#id47), [5](#id36)] and pseudospectral time-domain (PSTD) method [[6](#id24)]. We also benchmark WaveSimPro [[7](#id44)], a commercial variant of WaveSim developed by [Rayfos Ltd.](https://www.rayfos.com/) in collaboration with the authors. The goal is to provide a comprehensive overview of the strengths and weaknesses of each method, as well as to identify areas for future research and development.
 
 ## Which tools are compared?
 
@@ -25,8 +25,8 @@ Meep only works with (64-bit) Linux, MacOS, or the [Windows Subsystem for Linux 
 First, clone the repository and navigate to the directory:
 
 ```shell
-git clone https://github.com/swapnilsmache/wavesim_compare.git
-cd wavesim_compare
+git clone https://github.com/IvoVellekoop/wavesim_benchmarks.git
+cd wavesim_benchmarks
 ```
 
 Python dependencies and optional integrations are declared in `pyproject.toml`. Meep is only available through the Conda workflow. Choose one of these three installation methods:
@@ -48,11 +48,11 @@ python install.py --python-only --cpu-only --engine octave
 
 ### Conda environment with Meep
 
-This method requires [Conda](https://www.anaconda.com/docs/getting-started/getting-started) (Miniconda is a lightweight option). The YAML creates the `wavesim_compare` environment with Meep and the benchmark backends. Then activate it and add the desired optional extras from TOML:
+This method requires [Conda](https://www.anaconda.com/docs/getting-started/getting-started) (Miniconda is a lightweight option). The YAML creates the `wavesim_benchmarks` environment with Meep and the benchmark backends. Then activate it and add the desired optional extras from TOML:
 
 ```shell
 conda env create -f environment.yml
-conda activate wavesim_compare
+conda activate wavesim_benchmarks
 python -m pip install -e ".[gpu]"
 ```
 
@@ -85,19 +85,19 @@ For uv, use `uv sync --extra benchmark` and add optional extras with additional 
 The benchmark scripts write logs, plots, and (for benchmarks with large simulations) field data under `logs/` relative to the current working directory. Run the selected scenario with the command-line tool:
 
 ```shell
-wavesim-compare scalar-1d
+wavesim-benchmarks scalar-1d
 ```
 
 Available scenarios are `scalar-1d`, `scalar-2d`, `cylinder`, `vector-3d`, and `sphere`. The tool supports selecting solver backends and a smaller PPW sweep for quick checks:
 
 ```shell
-wavesim-compare scalar-1d --solver WaveSim --solver MacroMax --ppw 5 10
+wavesim-benchmarks scalar-1d --solver WaveSim --solver MacroMax --ppw 5 10
 ```
 
 Use `--device CPU` or `--device GPU` to select the device; repeat `--device` to select both. For example, to run only GPU configurations:
 
 ```shell
-wavesim-compare scalar-1d --device GPU
+wavesim-benchmarks scalar-1d --device GPU
 ```
 
 GPU configurations require a usable CUDA device and are available only for solvers that support GPU execution. With no `--device` option, all available CPU and GPU configurations are run.
@@ -160,7 +160,7 @@ Meep is installed using conda, available in the conda-forge channel. The Meep co
 
 #### Parallel benchmark settings
 
-The shared worker count is defined as `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 4). It configures CPU threads for k-Wave and TDMS and MPI ranks for Meep. Change this single value to compare the solvers with the same requested CPU worker count. k-Wave GPU runs remain fixed at one thread.
+The shared worker count is defined as `NUM_WORKERS` in `src/wavesim_benchmarks/parallel.py` (default: 4). It configures CPU threads for k-Wave and TDMS and MPI ranks for Meep. Change this single value to compare the solvers with the same requested CPU worker count. k-Wave GPU runs remain fixed at one thread.
 
 Meep runs in a separate MPI worker subprocess, so the regular benchmark script can still run all selected solvers in one invocation. Set `MPIEXEC` to the desired `mpirun` or `mpiexec` executable if it is not the default on `PATH`. The selected launcher must match the MPI implementation used by the installed Meep package.
 
@@ -176,7 +176,7 @@ Only Meep’s MPI master rank writes the simulation result. The regular benchmar
 
 Install the k-Wave toolbox in MATLAB (there are some posts in the k-Wave forum about installing it in Octave [here](https://www.k-wave.org/forum/forum/octave)), and if you would like to use the C++ simulation codes (CPU and GPU), [download the binaries](https://www.k-wave.org/download.php) (for Linux) and place them in the “binaries” directory within the k-Wave toolbox.
 
-The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 4) configures the number of CPU threads for k-Wave. The GPU version of k-Wave is always run with one thread.
+The option `NUM_WORKERS` in `src/wavesim_benchmarks/parallel.py` (default: 4) configures the number of CPU threads for k-Wave. The GPU version of k-Wave is always run with one thread.
 
 <a id="kwave-python"></a>
 
@@ -184,7 +184,7 @@ The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 4) confi
 
 If it is not possible to install MATLAB and k-Wave does not work with Octave, you can use the k-Wave-python package, which is a Python implementation of the k-Wave toolbox. It is installed using pip (already part of the conda environment creation using environment.yml).
 
-The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 4) configures the number of CPU threads for k-Wave-python. The GPU version of k-Wave-python is always run with one thread.
+The option `NUM_WORKERS` in `src/wavesim_benchmarks/parallel.py` (default: 4) configures the number of CPU threads for k-Wave-python. The GPU version of k-Wave-python is always run with one thread.
 
 <a id="tdms"></a>
 
@@ -192,7 +192,7 @@ The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 4) confi
 
 TDMS needs to be compiled ([link](https://github-pages.ucl.ac.uk/TDMS/)), and needs FFTW and MATLAB. Once compiled, it can be used with MATLAB or Octave (the latter after modifications to the TDMS code).
 
-The option `NUM_WORKERS` in `src/wavesim_compare/parallel.py` (default: 4) configures the number of CPU threads for TDMS
+The option `NUM_WORKERS` in `src/wavesim_benchmarks/parallel.py` (default: 4) configures the number of CPU threads for TDMS
 
 When TDMS uses Octave, it prefers `octave-cli` if available. MATLAB library directories are excluded from `LD_LIBRARY_PATH` while Octave starts to avoid Qt and other library conflicts; Python’s environment is restored afterward. To choose a different Octave executable, set `OCTAVE_EXECUTABLE` before running Python. The TDMS `iteratefdtd_matrix.m` function must also use Octave’s `-mat7-binary` save format for `filesetup`; Octave does not implement MATLAB’s `-v7.3` option, and its `-hdf5` output is not readable by the TDMS binary.
 
