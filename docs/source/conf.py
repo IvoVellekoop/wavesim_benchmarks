@@ -14,6 +14,7 @@ from sphinx_markdown_builder import MarkdownBuilder
 # path setup (relevant for both local and read-the-docs builds)
 docs_source_dir = os.path.dirname(__file__)
 root_dir = os.path.dirname(os.path.dirname(docs_source_dir))
+sys.path.insert(0, os.path.join(root_dir, "src"))
 sys.path.append(docs_source_dir)
 sys.path.append(root_dir)
 
