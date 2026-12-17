@@ -15,7 +15,7 @@ dependencies = [
     "matplotlib",
     "numpy",
     "psutil",
-    "wavesim==0.3.0",
+    "wavesim @ git+https://github.com/IvoVellekoop/wavesim_py_dev@simplifying-dispatch",
 ]
 
 [tool.uv]
