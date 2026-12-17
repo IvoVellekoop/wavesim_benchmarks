@@ -10,12 +10,11 @@ conda:
 
 python:
   install:
-    - method: pip
-      path: .
-      extra_requirements:
+    - method: uv
+      command: sync
+      extras:
         - benchmark
         - gpu
-        - matlab
         - octave
         - wavesimpro
         - dev
