@@ -9,8 +9,8 @@ Compare the performance (accuracy and time, or memory) of Meep, k-Wave, MacroMax
 import numpy as np
 from wavesim.utilities import sphere_permittivity
 
-from wavesim_compare import Source
-from wavesim_compare.utilities import create_mie_source, save_log
+from wavesim_benchmarks import Source
+from wavesim_benchmarks.utilities import create_mie_source, save_log
 from benchmark_utils import (
     accuracy_log_line,
     benchmark_memory_mode,
@@ -28,12 +28,12 @@ from benchmark_utils import (
 filename = "logs/vector_mie"  # for saving logs and results
 compare_memory_usage = benchmark_memory_mode()  # set True to compare memory instead of accuracy and time
 if compare_memory_usage:
-    from wavesim_compare.utilities import get_memory_usage, memory_limit_gb
+    from wavesim_benchmarks.utilities import get_memory_usage, memory_limit_gb
 
     print("Comparing memory usage...")
 else:
     from timeit import default_timer
-    from wavesim_compare.utilities import (
+    from wavesim_benchmarks.utilities import (
         get_matscat_solution,
         max_abs_error,
         relative_error,
