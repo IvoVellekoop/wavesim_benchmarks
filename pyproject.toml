@@ -15,7 +15,7 @@ dependencies = [
     "matplotlib",
     "numpy",
     "psutil",
-    "wavesim=0.3.0",
+    "wavesim==0.3.0",
 ]
 
 [tool.uv]
