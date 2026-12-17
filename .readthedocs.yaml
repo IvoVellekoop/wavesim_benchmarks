@@ -10,6 +10,16 @@ conda:
 
 python:
   install:
+    - method: pip
+      path: .
+      extra_requirements:
+        - benchmark
+        - gpu
+        - matlab
+        - octave
+        - wavesimpro
+        - dev
+        - docs
     - requirements: requirements.txt
 
 sphinx:
