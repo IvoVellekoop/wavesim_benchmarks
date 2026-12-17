@@ -205,3 +205,63 @@ This work was supported by the ERC Proof of Concept grant WAVESIM (number 101069
 Authors SM and IMV are the primary developers of WaveSim. Authors MK and VS are current employees and hold financial/equity interests in Rayfos Ltd., the developer of WaveSimPro. SM was previously an employee of Rayfos Ltd. WaveSimPro is proprietary commercial software developed by Rayfos Ltd. in collaboration with the authors SM and IMV that builds upon the open-source architecture of WaveSim. Rayfos Ltd. provided a complimentary software license, technical support, and access to their computational workstations for running the benchmarking simulations. To ensure the objectivity and reproducibility of the benchmarking results, all simulation scripts, with standardised inputs, have been made available in the public repository [[15](#id42)]. The authors declare no other competing financial or professional interests.
 
 ## References
+
+<a name="id45"></a>[1]
+
+Swapnil Mache and Ivo M. Vellekoop. WaveSim - A Python package for wave propagation simulation. URL: [https://github.com/IvoVellekoop/wavesim_py](https://github.com/IvoVellekoop/wavesim_py).
+
+<a name="id31"></a>[2]
+
+Gerwin Osnabrugge, Saroch Leedumrongwatthanakun, and Ivo M Vellekoop. A convergent Born series for solving the inhomogeneous Helmholtz equation in arbitrarily large media. *Journal of computational physics*, 322:113–124, 2016. [doi:10.1016/j.jcp.2016.06.034](https://doi.org/10.1016/j.jcp.2016.06.034).
+
+<a name="id26"></a>[3]
+
+Swapnil Mache and Ivo M. Vellekoop. Domain decomposition of the modified Born series approach for large-scale wave propagation simulations. *Journal of Computational Physics*, 550:114619, 2026.
+
+<a name="id47"></a>[4]
+
+Kane Yee. Numerical solution of initial boundary value problems involving Maxwell's equations in isotropic media. *IEEE Transactions on Antennas and Propagation*, 14(3):302–307, 1966. [doi:10.1109/TAP.1966.1138693](https://doi.org/10.1109/TAP.1966.1138693).
+
+<a name="id36"></a>[5]
+
+Allen Taflove and Susan C Hagnes. *Computational electrodynamics: The Finite-Difference Time-Domain Method*. Artech House, 1995.
+
+<a name="id24"></a>[6]
+
+Q. H. Liu. The PSTD algorithm: a time-domain method requiring only two cells per wavelength. *Microwave and Optical Technology Letters*, 15(3):158–165, 1997.
+
+<a name="id44"></a>[7]
+
+Rayfos Ltd. WaveSimPro. URL: [https://pypi.org/project/wavesimpro/](https://pypi.org/project/wavesimpro/).
+
+<a name="id40"></a>[8]
+
+T. Vettenburg, S. A. R. Horsley, and J. Bertolotti. Calculating coherent light-wave propagation in large heterogeneous media. *Opt. Express*, 27(9):11946–11967, Apr 2019. [doi:10.1364/OE.27.011946](https://doi.org/10.1364/OE.27.011946).
+
+<a name="id39"></a>[9]
+
+Laurynas Valantinas and Tom Vettenburg. Scaling up wave calculations with a scattering network. *Intelligent Computing*, 3:0098, 2024.
+
+<a name="id27"></a>[10]
+
+Tom Vettenburg. MacroMax [software]. 2019. [https://github.com/tttom/MacroMax](https://github.com/tttom/MacroMax).
+
+<a name="id30"></a>[11]
+
+Ardavan F. Oskooi, David Roundy, Mihai Ibanescu, Peter Bermel, J.D. Joannopoulos, and Steven G. Johnson. MEEP: a flexible free-software package for electromagnetic simulations by the FDTD method. *Computer Physics Communications*, 181(3):687–702, 2010. [doi:10.1016/j.cpc.2009.11.008](https://doi.org/10.1016/j.cpc.2009.11.008).
+
+<a name="id38"></a>[12]
+
+Bradley E. Treeby and Benjamin T. Cox. k-Wave: MATLAB toolbox for the simulation and reconstruction of photoacoustic wave fields. *Journal of Biomedical Optics*, 15(2):021314, 2010.
+
+<a name="id23"></a>[13]
+
+Farid Yagubbayli, David Sinden, and Walter Simson. k-Wave-Python. URL: [https://github.com/waltsims/k-wave-python](https://github.com/waltsims/k-wave-python).
+
+<a name="id37"></a>[14]
+
+Peter Munro and others. TDMS - The Time-Domain Maxwell Solver. [https://github.com/UCL/TDMS](https://github.com/UCL/TDMS).
+
+<a name="id42"></a>[15]
+
+Swapnil Mache and Ivo M. Vellekoop. WaveSim comparison. URL: [https://github.com/IvoVellekoop/wavesim_benchmarks](https://github.com/IvoVellekoop/wavesim_benchmarks).
