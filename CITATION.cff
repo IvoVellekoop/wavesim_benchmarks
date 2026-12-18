@@ -1,0 +1,36 @@
+# This CITATION.cff file was generated with cffinit.
+# Visit https://bit.ly/cffinit to generate yours today!
+
+cff-version: 1.2.0
+title: WaveSim benchmarks
+version: 0.1.0
+message: >-
+  If you use this software, please cite it using the
+  metadata from this file.
+type: software
+authors:
+  - given-names: Ivo M.
+    family-names: Vellekoop
+    email: i.m.vellekoop@utwente.nl
+    affiliation: University of Twente
+    orcid: 'https://orcid.org/0000-0002-9674-7592'
+  - given-names: Swapnil
+    family-names: Mache
+    email: s.mache@utwente.nl
+    affiliation: University of Twente
+    orcid: 'https://orcid.org/0000-0002-4274-8442'
+repository-code: 'https://github.com/IvoVellekoop/wavesim_benchmarks'
+url: 'https://wavesim_benchmarks.readthedocs.io/en/latest/'
+abstract: >-
+  In this repository, we compare WaveSim, a tool to simulate the 
+  propagation of waves in complex, inhomogeneous structures, with 
+  some open source tools based on the modified Born series (MBS), 
+  finite-difference time-domain (FDTD) and pseudospectral time-domain 
+  (PSTD) method. We also benchmark WaveSimPro, a commercial variant 
+  of WaveSim developed by Rayfos Ltd. (https://www.rayfos.com/) in 
+  collaboration with the authors. The goal is to provide a 
+  comprehensive overview of the strengths and weaknesses of each 
+  method, as well as to identify areas for future research and 
+  development.
+license: AGPL-3.0-or-later
+date-released: '2026-12-18'
